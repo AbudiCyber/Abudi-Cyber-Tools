@@ -173,6 +173,46 @@
     return value;
   }
 
+  const DNSSEC_AUXILIARY_TYPES = new Set([43, 46, 47, 48, 50, 51, 59, 60]);
+
+  function normalizeAnswerName(value, errorCode) {
+    if (typeof value !== "string" || value.length === 0) {
+      throw new Error(errorCode);
+    }
+    const name = value.toLowerCase().replace(/\\.$/, "");
+    if (
+      !name ||
+      name.length > 253 ||
+      name.split(".").some(label =>
+        label.length < 1 ||
+        label.length > 63 ||
+        !/^[a-z0-9_](?:[a-z0-9_-]*[a-z0-9_])?$/.test(label)
+      )
+    ) {
+      throw new Error(errorCode);
+    }
+    return name;
+  }
+
+  function normalizeCnameTarget(value) {
+    if (typeof value !== "string" || value.length === 0 || value !== value.trim()) {
+      throw new Error("DNS_CNAME_TARGET_INVALID");
+    }
+    const target = value.endsWith(".") ? value.slice(0, -1) : value;
+    if (
+      !target ||
+      target.length > 253 ||
+      target.split(".").some(label =>
+        label.length < 1 ||
+        label.length > 63 ||
+        !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+      )
+    ) {
+      throw new Error("DNS_CNAME_TARGET_INVALID");
+    }
+    return target.toLowerCase();
+  }
+
   function parseResponse(payload, requestedType, hostname) {
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
       throw new Error("DNS_RESPONSE_INVALID");
@@ -210,11 +250,11 @@
       throw new Error("DNS_ANSWER_SECTION_INVALID");
     }
 
-    const records = answers.map(answer => {
+    const normalizedAnswers = answers.map(answer => {
       if (
         !answer ||
         typeof answer !== "object" ||
-        typeof answer.name !== "string" ||
+        Array.isArray(answer) ||
         !Number.isInteger(answer.type) ||
         answer.type < 0 ||
         answer.type > 65535 ||
@@ -231,16 +271,76 @@
         throw new Error("DNS_RECORD_INVALID");
       }
 
-      const type = TYPE_CODES[answer.type] || "TYPE" + answer.type;
-
-      const name = validateRecordText(answer.name);
+      const name = normalizeAnswerName(answer.name, "DNS_RECORD_DATA_INVALID");
       const data = validateRecordText(answer.data);
+      const type = TYPE_CODES[answer.type] || "TYPE" + answer.type;
+      const cnameTarget = answer.type === 5
+        ? normalizeCnameTarget(data)
+        : null;
+
+      return { name, typeCode: answer.type, type, ttl: answer.TTL, data, cnameTarget };
+    });
+
+    // Follow only CNAME links reachable from the question owner. DNSSEC
+    // auxiliary records are retained, but cannot make an unrelated owner
+    // reachable or masquerade as the requested RR type.
+    const cnameTargets = new Map();
+    const ownerTypes = new Map();
+    for (const record of normalizedAnswers) {
+      if (!ownerTypes.has(record.name)) ownerTypes.set(record.name, new Set());
+      ownerTypes.get(record.name).add(record.typeCode);
+      if (record.typeCode === 5) {
+        const previous = cnameTargets.get(record.name);
+        if (previous && previous !== record.cnameTarget) {
+          throw new Error("DNS_CNAME_CONFLICT");
+        }
+        cnameTargets.set(record.name, record.cnameTarget);
+      }
+    }
+
+    for (const [owner, types] of ownerTypes) {
+      if (types.has(5) && [...types].some(type =>
+        type !== 5 && !DNSSEC_AUXILIARY_TYPES.has(type)
+      )) {
+        throw new Error("DNS_CNAME_CONFLICT");
+      }
+    }
+
+    const reachableOwners = new Set([hostname.toLowerCase().replace(/\\.$/, "")]);
+    if (requestedType !== "CNAME") {
+      let current = [...reachableOwners][0];
+      for (let hop = 0; hop < 16; hop += 1) {
+        const target = cnameTargets.get(current);
+        if (!target) break;
+        if (reachableOwners.has(target)) throw new Error("DNS_CNAME_LOOP");
+        reachableOwners.add(target);
+        current = target;
+      }
+      if (cnameTargets.has(current)) throw new Error("DNS_CNAME_CHAIN_TOO_DEEP");
+    }
+
+    const requestedTypeCode = TYPE_NUMBERS[requestedType];
+    const records = normalizedAnswers.map(record => {
+      if (!reachableOwners.has(record.name)) {
+        throw new Error("DNS_ANSWER_OWNER_MISMATCH");
+      }
+
+      const isDnssecAuxiliary = DNSSEC_AUXILIARY_TYPES.has(record.typeCode);
+      const isExpectedCname = requestedType !== "CNAME" && record.typeCode === 5;
+      const isRequestedType = record.typeCode === requestedTypeCode;
+      if (!isDnssecAuxiliary && !isExpectedCname && !isRequestedType) {
+        throw new Error("DNS_ANSWER_TYPE_MISMATCH");
+      }
+
+      if (requestedType === "CNAME" && record.name !== hostname.toLowerCase().replace(/\\.$/, "")) {
+        throw new Error("DNS_ANSWER_OWNER_MISMATCH");
+      }
 
       return Object.freeze({
-        name,
-        type,
-        ttl: answer.TTL,
-        data
+        name: record.name,
+        type: record.type,
+        ttl: record.ttl,
+        data: record.data
       });
     });
 
@@ -426,6 +526,15 @@
       if (options.signal) {
         options.signal.addEventListener("abort", abortFromCaller, { once: true });
         callerAbortListenerAttached = true;
+        // AbortSignal may change between the initial lookup check and listener
+        // registration. Re-check synchronously before constructing transport.
+        if (options.signal.aborted) abortFromCaller();
+      }
+
+      if (controller.signal.aborted) {
+        const error = new Error("DNS_OPERATION_ABORTED");
+        error.name = "AbortError";
+        throw error;
       }
 
       const url = new URL(ENDPOINT);
@@ -461,7 +570,7 @@
 
       const rawContentLength = response.headers?.get?.("content-length");
       if (rawContentLength !== null && rawContentLength !== undefined && rawContentLength !== "") {
-        if (!/^(?:0|[1-9][0-9]*)$/.test(rawContentLength)) {
+        if (!/^[0-9]+$/.test(rawContentLength)) {
           cancelResponseBody(response);
           throw new Error("DNS_CONTENT_LENGTH_INVALID");
         }
