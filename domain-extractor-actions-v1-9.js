@@ -6,6 +6,7 @@
   const COPY_PROMPT_MESSAGE = "Analyze a domain before copying the result.";
   let dnsController = null;
   let dnsRequestId = 0;
+  let lastDNSHostname = null;
 
   function cancelDNSLookup() {
     dnsRequestId += 1;
@@ -41,6 +42,7 @@
 
     analyzeButton.onclick = () => {
       cancelDNSLookup();
+      lastDNSHostname = null;
       const validation =
         window.AbudiDomainValidationService.validateInput(input.value);
 
@@ -103,6 +105,7 @@
 
     clearButton.onclick = () => {
       cancelDNSLookup();
+      lastDNSHostname = null;
       input.value = "";
       window.AbudiDomainResultService.setText(
         result,
@@ -179,17 +182,28 @@
     }
 
     input.oninput = () => {
-      if (!dnsController) return;
+      if (dnsController) {
+        cancelDNSLookup();
+        lastDNSHostname = null;
+        window.AbudiDomainResultService.setText(
+          result,
+          "DNS lookup cancelled because the hostname changed."
+        );
+        return;
+      }
 
-      cancelDNSLookup();
-      window.AbudiDomainResultService.setText(
-        result,
-        "DNS lookup cancelled because the hostname changed."
-      );
+      if (lastDNSHostname !== null) {
+        lastDNSHostname = null;
+        window.AbudiDomainResultService.setText(
+          result,
+          "DNS results cleared because hostname changed. Run DNS lookup again."
+        );
+      }
     };
 
     dnsButton.onclick = async () => {
       cancelDNSLookup();
+      lastDNSHostname = null;
       const requestId = dnsRequestId;
       const validation = window.AbudiDomainValidationService.validateInput(input.value);
 
@@ -218,6 +232,7 @@
           result,
           window.AbudiDNSIntelligence.format(report)
         );
+        lastDNSHostname = hostname;
       } catch (error) {
         if (requestId !== dnsRequestId) return;
         const message = error?.message === "DNS_LOOKUP_CANCELLED"

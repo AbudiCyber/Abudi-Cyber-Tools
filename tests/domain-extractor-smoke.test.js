@@ -1008,6 +1008,14 @@ function waitFor(condition, timeout = 5000) {
     assert.equal(dnsButton.disabled, false);
     assert.equal(dnsButton.textContent, "Resolve DNS Records");
 
+    input.value = "different.example.net";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    assert.equal(
+      result.textContent,
+      "DNS results cleared because hostname changed. Run DNS lookup again.",
+      "A completed result must be invalidated as soon as the queried hostname changes."
+    );
+
     let resolveStaleLookup;
     let staleSignal;
     window.AbudiDNSIntelligence = Object.freeze({
