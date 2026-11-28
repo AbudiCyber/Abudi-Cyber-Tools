@@ -388,9 +388,10 @@ function response(payload, options = {}) {
   );
   assert.equal(responseWithSupplementalDnssec.records.length, 0);
   assert.equal(responseWithSupplementalDnssec.dnssecRecords.length, 12);
-  assert.deepEqual(
-    responseWithSupplementalDnssec.dnssecRecords.map(record => record.type),
-    supplementalDnssecTypes.map(([, name]) => name)
+  assert.equal(
+    JSON.stringify(responseWithSupplementalDnssec.dnssecRecords.map(record => record.type)),
+    JSON.stringify(supplementalDnssecTypes.map(([, name]) => name)),
+    "DNSSEC type metadata must preserve the resolver's record order."
   );
   assert.match(
     service.format({
