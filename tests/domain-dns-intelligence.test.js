@@ -526,6 +526,44 @@ function response(payload, options = {}) {
     () => service.parseResponse({ Status: 0, Answer: [] }, "A", "example.com"),
     error => error.message === "DNS_QUESTION_SECTION_INVALID"
   );
+  const resolverCheckingDisabledResponse = service.parseResponse({
+    Status: 0,
+    CD: true,
+    AD: false,
+    Question: [{ name: "example.com.", type: 1 }],
+    Answer: [{ name: "example.com.", type: 1, TTL: 60, data: "192.0.2.25" }]
+  }, "A", "example.com");
+  assert.equal(resolverCheckingDisabledResponse.outcome, "answer");
+  assert.equal(resolverCheckingDisabledResponse.resolverCheckingDisabled, true);
+  assert.equal(resolverCheckingDisabledResponse.resolverCheckingMode, "disabled");
+  assert.equal(
+    resolverCheckingDisabledResponse.resolverAuthenticatedData,
+    false,
+    "CD and AD describe different resolver flags and must not be conflated."
+  );
+
+  const resolverCheckingFlagMissing = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "example.com.", type: 1 }],
+    Answer: [{ name: "example.com.", type: 1, TTL: 60, data: "192.0.2.26" }]
+  }, "A", "example.com");
+  assert.equal(resolverCheckingFlagMissing.resolverCheckingMode, "not-reported");
+
+  const edeDoesNotOverrideRcode = service.parseResponse({
+    Status: 0,
+    CD: false,
+    Question: [{ name: "example.com.", type: 1 }],
+    Answer: [{ name: "example.com.", type: 1, TTL: 60, data: "192.0.2.27" }],
+    extended_dns_errors: [{ info_code: 3, extra_text: "Stale answer" }]
+  }, "A", "example.com");
+  assert.equal(
+    edeDoesNotOverrideRcode.outcome,
+    "answer",
+    "EDE is diagnostic metadata; it must not change the DNS RCODE outcome."
+  );
+  assert.equal(edeDoesNotOverrideRcode.statusName, "NOERROR");
+  assert.equal(edeDoesNotOverrideRcode.extendedDnsErrors[0].infoCode, 3);
+
   const resolverErrorDiagnostics = service.parseResponse({
     Status: 2,
     TC: false,
@@ -706,6 +744,7 @@ function response(payload, options = {}) {
         Status: 0,
         Question: [{ name: "example.com.", type: type === "A" ? 1 : 15 }],
         AD: true,
+        CD: false,
         Answer: type === "A"
           ? [{ name: "example.com.", type: 1, TTL: 60, data: "192.0.2.10" }]
           : [{ name: "example.com.", type: 15, TTL: 120, data: "10 mail.example.com." }]
@@ -718,6 +757,10 @@ function response(payload, options = {}) {
   assert.equal(successful.complete, true);
   assert.equal(successful.results[0].outcome, "answer");
   assert.equal(successful.results[1].outcome, "answer");
+  assert.equal(successful.results[0].resolverAuthenticatedData, true);
+  assert.equal(successful.results[0].resolverCheckingDisabled, false);
+  assert.equal(successful.results[0].resolverCheckingMode, "not-disabled");
+  assert.equal(successful.results[0].dnssecValidation, "not-performed");
   assert.equal(successful.resolverErrors.length, 0);
   assert.equal(successful.records.length, 2);
   assert.equal(calls.length, 2);
@@ -730,6 +773,7 @@ function response(payload, options = {}) {
     assert.equal(call.options.headers.Accept, "application/x-javascript, application/json");
     assert.equal(call.url.searchParams.get("ct"), "application/x-javascript");
     assert.equal(call.url.searchParams.get("do"), "false");
+    assert.equal(call.url.searchParams.get("cd"), "false");
     assert.equal(call.url.searchParams.get("edns_client_subnet"), "0.0.0.0/0");
     assert.equal(call.options.mode, "cors");
     assert.equal(call.options.method, "GET");
@@ -738,6 +782,8 @@ function response(payload, options = {}) {
   const report = service.format(successful);
   assert.match(report, /DNS Intelligence — Google Public DNS/);
   assert.match(report, /192\.0\.2\.10/);
+  assert.match(report, /Resolver AD assertion:/);
+  assert.match(report, /Resolver CD flag: not-disabled/);
   assert.match(report, /AD is resolver-provided, not independent DNSSEC validation/);
 
   const xJavascriptContentType = await service.lookup("example.com", {

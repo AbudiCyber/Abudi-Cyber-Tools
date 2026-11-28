@@ -2,7 +2,7 @@
 (() => {
   "use strict";
 
-  const CACHE_VERSION = "1-9-30";
+  const CACHE_VERSION = "1-9-31";
 
   const files = [
     "domain-extractor-errors-v1-9.js",
@@ -91,7 +91,7 @@
   }
 
   window.AbudiDomainBootstrap = Object.freeze({
-    version: "1.9.6",
+    version: "1.9.7",
     start,
     load
   });

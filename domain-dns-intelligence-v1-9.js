@@ -484,6 +484,12 @@
       // independently validate signatures or build a DNSSEC chain of trust.
       authenticatedData: payload.AD === true,
       resolverAuthenticatedData: payload.AD === true,
+      resolverCheckingDisabled: payload.CD === true,
+      resolverCheckingMode: payload.CD === true
+        ? "disabled"
+        : payload.CD === false
+          ? "not-disabled"
+          : "not-reported",
       dnssecRecordsRequested: false,
       dnssecValidation: "not-performed",
       recursionAvailable: payload.RA === true,
@@ -680,6 +686,9 @@
       url.searchParams.set("name", hostname);
       url.searchParams.set("type", type);
       url.searchParams.set("do", "false");
+      // CD=false keeps resolver-side DNSSEC checking enabled. DO=false is
+      // independent and only controls whether DNSSEC RR material is requested.
+      url.searchParams.set("cd", "false");
       url.searchParams.set("ct", "application/x-javascript");
       url.searchParams.set("edns_client_subnet", "0.0.0.0/0");
 
@@ -815,7 +824,8 @@
       lines.push(
         item.requestedType + ": " + item.statusName +
         " | Outcome: " + item.outcome +
-        " | Resolver AD flag: " + (item.resolverAuthenticatedData ? "set" : "not set") +
+        " | Resolver AD assertion: " + (item.resolverAuthenticatedData ? "set" : "not set") +
+        " | Resolver CD flag: " + item.resolverCheckingMode +
         " | Local DNSSEC validation: not performed"
       );
 
