@@ -176,6 +176,38 @@ function response(payload, options = {}) {
     );
   }
 
+  const additionalIanaSpecialUseHostnames = [
+    "sensor.6tisch.arpa",
+    "device.eap.arpa",
+    "device.eap-noob.arpa",
+    "1.10.in-addr.arpa",
+    "1.254.169.in-addr.arpa",
+    "1.16.172.in-addr.arpa",
+    "1.31.172.in-addr.arpa",
+    "1.170.0.0.192.in-addr.arpa",
+    "1.171.0.0.192.in-addr.arpa",
+    "1.168.192.in-addr.arpa",
+    "1.8.e.f.ip6.arpa",
+    "1.9.e.f.ip6.arpa",
+    "1.a.e.f.ip6.arpa",
+    "1.b.e.f.ip6.arpa",
+    "nat64.ipv4only.arpa",
+    "host.invalid"
+  ];
+  for (const hostname of additionalIanaSpecialUseHostnames) {
+    assert.throws(
+      () => service.normalizeHostname(hostname),
+      error => error.message === "DNS_SPECIAL_USE_DOMAIN",
+      "IANA special-use namespaces must not be disclosed to the public DNS provider: " + hostname
+    );
+  }
+
+  assert.equal(
+    service.normalizeHostname("docs.example.com"),
+    "docs.example.com",
+    "RFC 6761 says applications should not treat example.com documentation names as special-use inputs."
+  );
+
   for (const hostname of [
     "localhost.example.com",
     "notlocal.example.com",
