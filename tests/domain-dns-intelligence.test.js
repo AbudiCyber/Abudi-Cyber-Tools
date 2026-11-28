@@ -917,17 +917,6 @@ function response(payload, options = {}) {
   assert.equal(refused.results[0].outcome, "resolver-error");
   assert.equal(refused.resolverErrors[0].statusName, "REFUSED");
 
-  assert.equal(cnameFollowUp.results[0].cnameFollowUp.definitive, false);
-  assert.equal(
-    cnameFollowUp.results[0].cnameFollowUp.basis,
-    "CNAME_TARGET_NOT_RESOLVED_IN_ANSWER"
-  );
-  assert.equal(
-    cnameFollowUp.records[0].type,
-    "CNAME",
-    "A CNAME-only answer must preserve the alias record as evidence."
-  );
-
   const noData = await service.lookup("example.com", {
     types: ["A"],
     fetchImpl: async () => response({
@@ -978,6 +967,17 @@ function response(payload, options = {}) {
     /CNAME follow-up required: query edge\.example\.net for the requested A RRset/
   );
   assert.match(service.format(cnameFollowUp), /CNAME follow-ups required: 1/);
+  assert.equal(cnameFollowUp.results[0].cnameFollowUp.definitive, false);
+  assert.equal(
+    cnameFollowUp.results[0].cnameFollowUp.basis,
+    "CNAME_TARGET_NOT_RESOLVED_IN_ANSWER"
+  );
+  assert.equal(
+    cnameFollowUp.records[0].type,
+    "CNAME",
+    "A CNAME-only answer must preserve the alias record as evidence."
+  );
+
 
   const badContentType = await service.lookup("example.com", {
     types: ["A"],
