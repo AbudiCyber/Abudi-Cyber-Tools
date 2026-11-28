@@ -13,12 +13,28 @@ const sourcePath = path.join(
 const source = fs.readFileSync(sourcePath, "utf8");
 
 function createService() {
+  // Deterministic PSL fixture for the domains used by this isolated DNS suite.
+  // Include .net because the suffix-boundary regression case intentionally ends in attacker.net.
+  const testPublicSuffixes = ["co.uk", "com", "net"];
+
+  function getRegistrableDomain(hostname) {
+    const labels = hostname.split(".");
+    const publicSuffix = testPublicSuffixes.find(suffix =>
+      hostname === suffix || hostname.endsWith("." + suffix)
+    );
+    if (!publicSuffix) return "none";
+
+    const suffixLabelCount = publicSuffix.split(".").length;
+    if (labels.length <= suffixLabelCount) return "none";
+    return labels.slice(-(suffixLabelCount + 1)).join(".");
+  }
+
   const window = {
     AbudiPublicSuffixService: {
       analyze(hostname) {
         return {
           hostname,
-          registrableDomain: hostname.endsWith(".com") ? hostname : "none"
+          registrableDomain: getRegistrableDomain(hostname)
         };
       }
     }
@@ -259,24 +275,27 @@ function response(payload, options = {}) {
     Answer: []
   }, "A", "example.com");
   assert.equal(unassignedRcode.statusName, "DSOTYPENI");
-  const privateUseRcode = service.parseResponse({
+  const maximumRepresentableRcode = service.parseResponse({
     Status: 4095,
     Question: [{ name: "example.com.", type: 1 }],
     Answer: []
   }, "A", "example.com");
-  assert.equal(privateUseRcode.statusName, "RCODE_4095");
-  const unassignedExtendedRcode = service.parseResponse({
-    Status: 4096,
-    Question: [{ name: "example.com.", type: 1 }],
-    Answer: []
-  }, "A", "example.com");
-  assert.equal(unassignedExtendedRcode.statusName, "RCODE_4096");
-  const highestAssignableRcode = service.parseResponse({
-    Status: 65534,
-    Question: [{ name: "example.com.", type: 1 }],
-    Answer: []
-  }, "A", "example.com");
-  assert.equal(highestAssignableRcode.statusName, "RCODE_65534");
+  assert.equal(
+    maximumRepresentableRcode.statusName,
+    "RCODE_4095",
+    "The complete 12-bit EDNS RCODE range must be representable."
+  );
+  for (const invalidRcode of [4096, 65534]) {
+    assert.throws(
+      () => service.parseResponse({
+        Status: invalidRcode,
+        Question: [{ name: "example.com.", type: 1 }],
+        Answer: []
+      }, "A", "example.com"),
+      error => error.message === "DNS_RESPONSE_STATUS_INVALID",
+      "Values outside the 12-bit DNS RCODE field must be rejected: " + invalidRcode
+    );
+  }
   assert.throws(
     () => service.parseResponse({
       Status: 0,

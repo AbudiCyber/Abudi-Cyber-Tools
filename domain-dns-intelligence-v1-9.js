@@ -69,6 +69,9 @@
   const MAX_ANSWERS = 128;
   const MAX_DATA_LENGTH = 2048;
   const MAX_CONTENT_LENGTH = 262144;
+  // DNS RCODE is 12 bits with EDNS(0): 4 header bits + 8 extended bits.
+  // Google serializes Status as a JSON integer; that does not widen the DNS RCODE field.
+  const MAX_RCODE = 0x0FFF;
   const DEFAULT_TIMEOUT_MS = 7000;
 
   function normalizeHostname(input) {
@@ -165,7 +168,7 @@
     if (
       !Number.isInteger(payload.Status) ||
       payload.Status < 0 ||
-      payload.Status > 65534
+      payload.Status > MAX_RCODE
     ) {
       throw new Error("DNS_RESPONSE_STATUS_INVALID");
     }
