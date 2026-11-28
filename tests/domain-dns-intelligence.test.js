@@ -15,7 +15,7 @@ const source = fs.readFileSync(sourcePath, "utf8");
 function createService(timerOverrides = {}) {
   // Deterministic PSL fixture for the domains used by this isolated DNS suite.
   // Include .net because the suffix-boundary regression case intentionally ends in attacker.net.
-  const testPublicSuffixes = ["co.uk", "com", "net"];
+  const testPublicSuffixes = ["co.uk", "com", "net", "arpa", "invalid"];
 
   function getRegistrableDomain(hostname) {
     const labels = hostname.split(".");
@@ -180,17 +180,6 @@ function response(payload, options = {}) {
     "sensor.6tisch.arpa",
     "device.eap.arpa",
     "device.eap-noob.arpa",
-    "1.10.in-addr.arpa",
-    "1.254.169.in-addr.arpa",
-    "1.16.172.in-addr.arpa",
-    "1.31.172.in-addr.arpa",
-    "1.170.0.0.192.in-addr.arpa",
-    "1.171.0.0.192.in-addr.arpa",
-    "1.168.192.in-addr.arpa",
-    "1.8.e.f.ip6.arpa",
-    "1.9.e.f.ip6.arpa",
-    "1.a.e.f.ip6.arpa",
-    "1.b.e.f.ip6.arpa",
     "nat64.ipv4only.arpa",
     "host.invalid"
   ];

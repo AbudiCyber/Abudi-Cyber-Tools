@@ -60,9 +60,14 @@
   const SPECIAL_USE_SUFFIXES = Object.freeze([
     "localhost",
     "local",
+    "invalid",
     "home.arpa",
     "onion",
     "alt",
+    "6tisch.arpa",
+    "eap.arpa",
+    "eap-noob.arpa",
+    "ipv4only.arpa",
     "resolver.arpa",
     "service.arpa",
   ]);
