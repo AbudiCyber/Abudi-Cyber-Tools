@@ -222,7 +222,7 @@
   function normalizeDiagnosticText(value) {
     if (typeof value !== "string") return null;
 
-    const sanitized = value.replace(/[\\x00-\\x1f\\x7f\\u2028\\u2029]/g, " ").trim();
+    const sanitized = value.replace(/[\x00-\x1f\x7f\u2028\u2029]/g, " ").trim();
     return Object.freeze({
       text: sanitized.slice(0, MAX_DIAGNOSTIC_TEXT_LENGTH),
       sanitized: sanitized !== value,

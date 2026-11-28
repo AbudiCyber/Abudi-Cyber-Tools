@@ -542,11 +542,11 @@ function response(payload, options = {}) {
     Status: 0,
     Question: [{ name: "example.com.", type: 1 }],
     Answer: [],
-    Comment: "safe\\u0000comment",
+    Comment: "safe\u0000comment",
     extended_dns_errors: [
       { info_code: 65535, extra_text: "<script>alert(1)</script>" },
       { info_code: -1, extra_text: "invalid-code" },
-      { info_code: 7, extra_text: "line\\nbreak" }
+      { info_code: 7, extra_text: "line\nbreak" }
     ]
   }, "A", "example.com");
   assert.equal(diagnosticsWithUnsafeText.comment, "safe comment");
