@@ -218,6 +218,10 @@
       throw new Error("DNS_RESPONSE_INVALID");
     }
 
+    if (payload.TC === true) {
+      throw new Error("DNS_RESPONSE_TRUNCATED");
+    }
+
     if (
       !Number.isInteger(payload.Status) ||
       payload.Status < 0 ||
@@ -309,7 +313,9 @@
     const reachableOwners = new Set([hostname.toLowerCase().replace(/\.$/, "")]);
     if (requestedType !== "CNAME") {
       let current = [...reachableOwners][0];
-      for (let hop = 0; hop < 16; hop += 1) {
+      // The answer section is bounded by MAX_ANSWERS; do not impose
+      // a smaller arbitrary CNAME hop ceiling.
+      for (let hop = 0; hop < normalizedAnswers.length; hop += 1) {
         const target = cnameTargets.get(current);
         if (!target) break;
         if (reachableOwners.has(target)) throw new Error("DNS_CNAME_LOOP");
