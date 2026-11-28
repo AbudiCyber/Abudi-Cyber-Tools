@@ -256,7 +256,51 @@
     });
   }
 
-  async function readJSONResponse(response) {
+  function awaitWithAbort(value, signal, onAbort) {
+    if (signal.aborted) {
+      if (typeof onAbort === "function") onAbort();
+      const error = new Error("DNS_OPERATION_ABORTED");
+      error.name = "AbortError";
+      return Promise.reject(error);
+    }
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+
+      const cleanup = () => {
+        signal.removeEventListener("abort", abort);
+      };
+
+      const finish = (callback, result) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        callback(result);
+      };
+
+      const abort = () => {
+        try {
+          if (typeof onAbort === "function") onAbort();
+        } catch {
+          // Preserve cancellation as the primary outcome.
+        }
+        const error = new Error("DNS_OPERATION_ABORTED");
+        error.name = "AbortError";
+        finish(reject, error);
+      };
+
+      signal.addEventListener("abort", abort, { once: true });
+      Promise.resolve(value).then(
+        result => finish(resolve, result),
+        error => finish(reject, error)
+      );
+
+      // Close the race between the initial check and listener registration.
+      if (signal.aborted) abort();
+    });
+  }
+
+  async function readJSONResponse(response, signal) {
     const reader = response.body?.getReader?.();
     if (!reader) throw new Error("DNS_RESPONSE_STREAM_UNAVAILABLE");
 
@@ -276,7 +320,7 @@
 
     try {
       while (true) {
-        const part = await reader.read();
+        const part = await awaitWithAbort(reader.read(), signal, cancelReader);
         if (part.done) break;
 
         const chunk = part.value;
@@ -305,7 +349,8 @@
     } catch (error) {
       if (
         error?.message === "DNS_RESPONSE_TOO_LARGE" ||
-        error?.message === "DNS_RESPONSE_STREAM_UNAVAILABLE"
+        error?.message === "DNS_RESPONSE_STREAM_UNAVAILABLE" ||
+        error?.name === "AbortError"
       ) {
         throw error;
       }
@@ -351,7 +396,7 @@
       const fetcher = options.fetchImpl || window.fetch?.bind(window);
       if (typeof fetcher !== "function") throw new Error("DNS_FETCH_UNAVAILABLE");
 
-      const response = await fetcher(url.toString(), {
+      const response = await awaitWithAbort(fetcher(url.toString(), {
         method: "GET",
         mode: "cors",
         credentials: "omit",
@@ -359,7 +404,7 @@
         referrerPolicy: "no-referrer",
         headers: { Accept: "application/x-javascript, application/json" },
         signal: controller.signal
-      });
+      }), controller.signal);
 
       if (!response || response.ok !== true) {
         throw new Error("DNS_HTTP_ERROR");
@@ -375,7 +420,7 @@
         throw new Error("DNS_RESPONSE_TOO_LARGE");
       }
 
-      const payload = await readJSONResponse(response);
+      const payload = await readJSONResponse(response, controller.signal);
       return parseResponse(payload, type, hostname);
     } catch (error) {
       if (timedOut) throw new Error("DNS_TIMEOUT");
