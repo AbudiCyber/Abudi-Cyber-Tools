@@ -695,6 +695,9 @@ function response(payload, options = {}) {
   assert.equal(successful.hostname, "example.com");
   assert.equal(successful.provider, "Google Public DNS");
   assert.equal(successful.complete, true);
+  assert.equal(successful.results[0].outcome, "answer");
+  assert.equal(successful.results[1].outcome, "answer");
+  assert.equal(successful.resolverErrors.length, 0);
   assert.equal(successful.records.length, 2);
   assert.equal(calls.length, 2);
 
@@ -714,7 +717,7 @@ function response(payload, options = {}) {
   const report = service.format(successful);
   assert.match(report, /DNS Intelligence — Google Public DNS/);
   assert.match(report, /192\.0\.2\.10/);
-  assert.match(report, /AD is a resolver-provided flag/);
+  assert.match(report, /AD is resolver-provided, not independent DNSSEC validation/);
 
   const xJavascriptContentType = await service.lookup("example.com", {
     types: ["A"],

@@ -454,7 +454,7 @@
     const diagnostics = parseResolverDiagnostics(payload);
     const statusName = STATUS_NAMES[status] || "RCODE_" + status;
     const outcome = status === 0
-      ? (records.some(record => record.typeCode === TYPE_NUMBERS[requestedType])
+      ? (records.some(record => record.type === requestedType)
         ? "answer"
         : "no-data")
       : status === 3
