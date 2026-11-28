@@ -12,7 +12,7 @@ const sourcePath = path.join(
 );
 const source = fs.readFileSync(sourcePath, "utf8");
 
-function createService() {
+function createService(timerOverrides = {}) {
   // Deterministic PSL fixture for the domains used by this isolated DNS suite.
   // Include .net because the suffix-boundary regression case intentionally ends in attacker.net.
   const testPublicSuffixes = ["co.uk", "com", "net"];
@@ -44,8 +44,8 @@ function createService() {
     window,
     URL,
     AbortController,
-    setTimeout,
-    clearTimeout,
+    setTimeout: timerOverrides.setTimeout || setTimeout,
+    clearTimeout: timerOverrides.clearTimeout || clearTimeout,
     Date,
     Object,
     Array,
@@ -560,6 +560,7 @@ function response(payload, options = {}) {
     notifyBodyRead = resolve;
   });
   const bodyAbortController = new AbortController();
+  let callerAbortReaderReleaseCount = 0;
   const pendingBodyLookup = service.lookup("example.com", {
     types: ["A"],
     signal: bodyAbortController.signal,
@@ -586,7 +587,9 @@ function response(payload, options = {}) {
               });
             },
             async cancel() {},
-            releaseLock() {}
+            releaseLock() {
+              callerAbortReaderReleaseCount += 1;
+            }
           };
         }
       }
@@ -599,6 +602,88 @@ function response(payload, options = {}) {
     error => error.message === "DNS_LOOKUP_CANCELLED",
     "Caller cancellation must remain observable while the response body is being consumed."
   );
+  assert.equal(
+    callerAbortReaderReleaseCount,
+    1,
+    "The response reader lock must be released after caller cancellation."
+  );
+
+  let timeoutBodyReadStarted;
+  const timeoutBodyRead = new Promise(resolve => {
+    timeoutBodyReadStarted = resolve;
+  });
+  let timeoutBodySignal;
+  let timeoutBodyReaderReleaseCount = 0;
+  const timeoutDuringBody = await service.lookup("example.com", {
+    types: ["A"],
+    timeoutMs: 500,
+    fetchImpl: async (requestUrl, options) => {
+      timeoutBodySignal = options.signal;
+      return {
+        ok: true,
+        headers: {
+          get(name) {
+            if (name.toLowerCase() === "content-type") return "application/dns-json";
+            if (name.toLowerCase() === "content-length") return "128";
+            return null;
+          }
+        },
+        body: {
+          getReader() {
+            return {
+              read() {
+                timeoutBodyReadStarted();
+                return new Promise((resolve, reject) => {
+                  options.signal.addEventListener("abort", () => {
+                    const error = new Error("stream read timed out");
+                    error.name = "AbortError";
+                    reject(error);
+                  }, { once: true });
+                });
+              },
+              async cancel() {},
+              releaseLock() {
+                timeoutBodyReaderReleaseCount += 1;
+              }
+            };
+          }
+        }
+      };
+    }
+  });
+  await timeoutBodyRead;
+  assert.equal(timeoutDuringBody.complete, false);
+  assert.equal(timeoutDuringBody.failures[0].error, "DNS_TIMEOUT");
+  assert.equal(timeoutBodySignal.aborted, true);
+  assert.equal(
+    timeoutBodyReaderReleaseCount,
+    1,
+    "The response reader lock must be released when the request timeout aborts body consumption."
+  );
+
+  let invalidSignalTimerStarts = 0;
+  const signalValidationService = createService({
+    setTimeout(callback, timeout) {
+      invalidSignalTimerStarts += 1;
+      return setTimeout(callback, timeout);
+    },
+    clearTimeout
+  });
+  let invalidSignalFetchCalls = 0;
+  await assert.rejects(
+    signalValidationService.lookup("example.com", {
+      types: ["A"],
+      signal: 17,
+      fetchImpl: async () => {
+        invalidSignalFetchCalls += 1;
+        return response({ Status: 0, Question: [{ name: "example.com.", type: 1 }] });
+      }
+    }),
+    error => error.message === "DNS_ABORT_SIGNAL_INVALID",
+    "Malformed AbortSignal inputs must be rejected explicitly before query resources are allocated."
+  );
+  assert.equal(invalidSignalTimerStarts, 0);
+  assert.equal(invalidSignalFetchCalls, 0);
 
 
   await assert.rejects(

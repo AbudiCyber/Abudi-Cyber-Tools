@@ -74,6 +74,19 @@
   const MAX_RCODE = 0x0FFF;
   const DEFAULT_TIMEOUT_MS = 7000;
 
+  function validateAbortSignal(signal) {
+    if (signal === undefined || signal === null) return;
+
+    if (
+      typeof signal !== "object" ||
+      typeof signal.aborted !== "boolean" ||
+      typeof signal.addEventListener !== "function" ||
+      typeof signal.removeEventListener !== "function"
+    ) {
+      throw new Error("DNS_ABORT_SIGNAL_INVALID");
+    }
+  }
+
   function normalizeHostname(input) {
     if (typeof input !== "string") throw new Error("INVALID_INPUT_TYPE");
     const raw = input.trim();
@@ -320,9 +333,14 @@
     }, timeoutMs);
 
     const abortFromCaller = () => controller.abort();
-    options.signal?.addEventListener("abort", abortFromCaller, { once: true });
+    let callerAbortListenerAttached = false;
 
     try {
+      if (options.signal) {
+        options.signal.addEventListener("abort", abortFromCaller, { once: true });
+        callerAbortListenerAttached = true;
+      }
+
       const url = new URL(ENDPOINT);
       url.searchParams.set("name", hostname);
       url.searchParams.set("type", type);
@@ -366,11 +384,18 @@
       throw error;
     } finally {
       clearTimeout(timeoutId);
-      options.signal?.removeEventListener("abort", abortFromCaller);
+      if (callerAbortListenerAttached) {
+        try {
+          options.signal.removeEventListener("abort", abortFromCaller);
+        } catch {
+          // Listener cleanup must not replace the primary lookup result.
+        }
+      }
     }
   }
 
   async function lookup(input, options = {}) {
+    validateAbortSignal(options.signal);
     const hostname = normalizeHostname(input);
     const types = normalizeTypes(options.types || DEFAULT_TYPES);
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
