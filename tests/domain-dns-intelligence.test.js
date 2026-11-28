@@ -352,6 +352,41 @@ function response(payload, options = {}) {
     "A CNAME query asks for the alias RR itself and must not follow the target chain."
   );
 
+  const longCnameAnswers = Array.from({ length: 17 }, (_, index) => ({
+    name: "alias" + index + ".example.com.",
+    type: 5,
+    TTL: 60,
+    data: "alias" + (index + 1) + ".example.com."
+  }));
+  longCnameAnswers.push({
+    name: "alias17.example.com.",
+    type: 1,
+    TTL: 60,
+    data: "192.0.2.117"
+  });
+  const longCnameChain = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "alias0.example.com.", type: 1 }],
+    Answer: longCnameAnswers
+  }, "A", "alias0.example.com");
+  assert.equal(
+    longCnameChain.records.length,
+    18,
+    "A valid 17-hop CNAME chain present in the bounded answer must not be rejected by an arbitrary 16-hop ceiling."
+  );
+  assert.equal(longCnameChain.records.at(-1).data, "192.0.2.117");
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      TC: true,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [{ name: "example.com.", type: 1, TTL: 60, data: "192.0.2.118" }]
+    }, "A", "example.com"),
+    error => error.message === "DNS_RESPONSE_TRUNCATED",
+    "A truncated DNS response must not be presented as a complete result."
+  );
+
   const dnssecResponse = service.parseResponse({
     Status: 0,
     Question: [{ name: "example.com.", type: 1 }],
