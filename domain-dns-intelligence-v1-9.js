@@ -294,7 +294,9 @@
         rrsetTtls.set(rrsetKey, answer.TTL);
       }
 
-      const recordKey = rrsetKey + "|" + answer.TTL + "|" + data;
+      // TTL is not part of an RR's identity. In particular, RRSIG
+      // records may carry different TTLs without becoming distinct data.
+      const recordKey = rrsetKey + "|" + data;
       if (seenRecords.has(recordKey)) {
         throw new Error("DNS_RR_DUPLICATE");
       }

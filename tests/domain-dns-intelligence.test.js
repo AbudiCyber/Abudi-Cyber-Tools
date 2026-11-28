@@ -265,6 +265,19 @@ function response(payload, options = {}) {
     "All records in the same RRset must have the same TTL."
   );
 
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [
+        { name: "example.com.", type: 46, TTL: 300, data: "a 13 2 300 1795991714 1795811714 34505 example.com. same-signature" },
+        { name: "example.com.", type: 46, TTL: 120, data: "a 13 2 300 1795991714 1795811714 34505 example.com. same-signature" }
+      ]
+    }, "A", "example.com"),
+    error => error.message === "DNS_RR_DUPLICATE",
+    "The same RRSIG RDATA must not be repeated merely with a different TTL."
+  );
+
   const rrsigTtlVariation = service.parseResponse({
     Status: 0,
     Question: [{ name: "example.com.", type: 1 }],
