@@ -520,12 +520,11 @@ function response(payload, options = {}) {
   }, "A", "dnssec-failed.org");
   assert.equal(resolverErrorDiagnostics.statusName, "SERVFAIL");
   assert.equal(resolverErrorDiagnostics.comment, "DNSSEC validation failure.");
-  assert.deepEqual(
-    Array.from(resolverErrorDiagnostics.extendedDnsErrors),
-    [{
-      infoCode: 9,
-      extraText: "No DNSKEY matches DS RRs of dnssec-failed.org"
-    }]
+  assert.equal(resolverErrorDiagnostics.extendedDnsErrors.length, 1);
+  assert.equal(resolverErrorDiagnostics.extendedDnsErrors[0].infoCode, 9);
+  assert.equal(
+    resolverErrorDiagnostics.extendedDnsErrors[0].extraText,
+    "No DNSKEY matches DS RRs of dnssec-failed.org"
   );
   assert.equal(
     service.format({
