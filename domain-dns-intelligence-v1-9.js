@@ -18,6 +18,9 @@
     15: "MX",
     16: "TXT",
     28: "AAAA",
+    24: "SIG",
+    25: "KEY",
+    30: "NXT",
     33: "SRV",
     43: "DS",
     46: "RRSIG",
@@ -27,7 +30,8 @@
     51: "NSEC3PARAM",
     59: "CDS",
     60: "CDNSKEY",
-    257: "CAA"
+    257: "CAA",
+    32769: "DLV"
   });
   const TYPE_NUMBERS = Object.freeze(Object.fromEntries(
     Object.entries(TYPE_CODES).map(([number, name]) => [name, Number(number)])
@@ -239,10 +243,14 @@
     return value;
   }
 
-  // Only signature and denial-of-existence records may accompany ordinary
-  // answer RRsets here. DS/DNSKEY/CDS/CDNSKEY are delegation/key material,
-  // not auxiliary data for an A/AAAA/etc. answer.
-  const DNSSEC_AUXILIARY_TYPES = new Set([46, 47, 50, 51]);
+  // Google documents that clients must tolerate DNSSEC RRs in JSON even
+  // when DO=false. Keep known DNSSEC RRs separate from the requested answer.
+  const DNSSEC_AUXILIARY_TYPES = new Set([
+    24, 25, 30, 43, 46, 47, 48, 50, 51, 59, 60, 32769
+  ]);
+  // DNSSEC companions permitted at a CNAME owner under RFC 2181/modern
+  // DNSSEC semantics. Other DNSSEC metadata cannot legitimize CNAME coexistence.
+  const DNSSEC_CNAME_COMPANION_TYPES = new Set([24, 25, 30, 46, 47]);
 
   function normalizeAnswerName(value, errorCode) {
     if (typeof value !== "string" || value.length === 0) {
@@ -461,6 +469,7 @@
     const cnameTargets = new Map();
     const ownerTypes = new Map();
     for (const record of normalizedAnswers) {
+      if (DNSSEC_AUXILIARY_TYPES.has(record.typeCode)) continue;
       if (!ownerTypes.has(record.name)) ownerTypes.set(record.name, new Set());
       ownerTypes.get(record.name).add(record.typeCode);
       if (record.typeCode === 5) {
@@ -473,9 +482,17 @@
     }
 
     for (const [owner, types] of ownerTypes) {
-      if (types.has(5) && [...types].some(type =>
-        type !== 5 && !DNSSEC_AUXILIARY_TYPES.has(type)
-      )) {
+      if (types.has(5) && [...types].some(type => type !== 5)) {
+        throw new Error("DNS_CNAME_CONFLICT");
+      }
+    }
+
+    for (const record of normalizedAnswers) {
+      if (
+        cnameTargets.has(record.name) &&
+        DNSSEC_AUXILIARY_TYPES.has(record.typeCode) &&
+        !DNSSEC_CNAME_COMPANION_TYPES.has(record.typeCode)
+      ) {
         throw new Error("DNS_CNAME_CONFLICT");
       }
     }
@@ -498,15 +515,31 @@
     }
 
     const requestedTypeCode = TYPE_NUMBERS[requestedType];
-    const records = normalizedAnswers.map(record => {
+    const records = [];
+    const dnssecRecords = [];
+
+    for (const record of normalizedAnswers) {
+      const publicRecord = Object.freeze({
+        name: record.name,
+        type: record.type,
+        ttl: record.ttl,
+        data: record.data
+      });
+
+      if (DNSSEC_AUXILIARY_TYPES.has(record.typeCode)) {
+        // Preserve resolver-provided DNSSEC RRs as metadata only. They are
+        // not query answers and are not cryptographically validated here.
+        dnssecRecords.push(publicRecord);
+        continue;
+      }
+
       if (!reachableOwners.has(record.name)) {
         throw new Error("DNS_ANSWER_OWNER_MISMATCH");
       }
 
-      const isDnssecAuxiliary = DNSSEC_AUXILIARY_TYPES.has(record.typeCode);
       const isExpectedCname = requestedType !== "CNAME" && record.typeCode === 5;
       const isRequestedType = record.typeCode === requestedTypeCode;
-      if (!isDnssecAuxiliary && !isExpectedCname && !isRequestedType) {
+      if (!isExpectedCname && !isRequestedType) {
         throw new Error("DNS_ANSWER_TYPE_MISMATCH");
       }
 
@@ -514,13 +547,8 @@
         throw new Error("DNS_ANSWER_OWNER_MISMATCH");
       }
 
-      return Object.freeze({
-        name: record.name,
-        type: record.type,
-        ttl: record.ttl,
-        data: record.data
-      });
-    });
+      records.push(publicRecord);
+    }
 
     const diagnostics = parseResolverDiagnostics(payload);
     const statusName = STATUS_NAMES[status] || "RCODE_" + status;
@@ -577,7 +605,8 @@
       comment: diagnostics.comment,
       extendedDnsErrors: diagnostics.extendedDnsErrors,
       diagnosticWarnings: diagnostics.diagnosticWarnings,
-      records: Object.freeze(records)
+      records: Object.freeze(records),
+      dnssecRecords: Object.freeze(dnssecRecords)
     });
   }
 
@@ -867,6 +896,7 @@
     const negativeAnswers = results.filter(result => result.outcome === "nxdomain");
     const noDataCandidates = results.filter(result => result.outcome === "no-data-candidate");
     const cnameFollowUps = results.filter(result => result.outcome === "cname-follow-up-required");
+    const dnssecRecords = results.flatMap(result => result.dnssecRecords || []);
     return Object.freeze({
       hostname,
       provider: "Google Public DNS",
@@ -879,6 +909,7 @@
       negativeAnswers: Object.freeze(negativeAnswers),
       noDataCandidates: Object.freeze(noDataCandidates),
       cnameFollowUps: Object.freeze(cnameFollowUps),
+      dnssecRecords: Object.freeze(dnssecRecords),
       complete: failures.length === 0
     });
   }
@@ -919,6 +950,14 @@
         lines.push(
           "  Resolver EDE " + diagnostic.infoCode +
           (diagnostic.extraText ? ": " + diagnostic.extraText : "")
+        );
+      }
+
+      if (item.dnssecRecords?.length) {
+        const dnssecTypes = [...new Set(item.dnssecRecords.map(record => record.type))];
+        lines.push(
+          "  DNSSEC supplemental records (unverified): " +
+          item.dnssecRecords.length + " [" + dnssecTypes.join(", ") + "]"
         );
       }
 
@@ -969,7 +1008,10 @@
       "CNAME follow-ups required: " + (result.cnameFollowUps?.length || 0)
     );
     lines.push(
-      "Note: transport completeness does not imply DNS resolution success. AD is resolver-provided, not independent DNSSEC validation."
+      "DNSSEC supplemental records (unverified): " + (result.dnssecRecords?.length || 0)
+    );
+    lines.push(
+      "Note: DNSSEC supplemental records are resolver-provided and have not been cryptographically validated. Transport completeness does not imply DNS resolution success. AD is resolver-provided, not independent DNSSEC validation."
     );
 
     return lines.join("\n");

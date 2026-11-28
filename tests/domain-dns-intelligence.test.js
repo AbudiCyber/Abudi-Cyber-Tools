@@ -365,24 +365,45 @@ function response(payload, options = {}) {
     "CNAME RDATA names may contain valid DNS labels that are not host labels, including underscore labels."
   );
 
-  assert.throws(
-    () => service.parseResponse({
-      Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
-      Answer: [{ name: "example.com.", type: 48, TTL: 300, data: "257 3 8 AwEAAQ==" }]
-    }, "A", "example.com"),
-    error => error.message === "DNS_ANSWER_TYPE_MISMATCH",
-    "DNSKEY is not a supplemental answer RR type for an A query."
+  const supplementalDnssecTypes = [
+    [24, "SIG"], [25, "KEY"], [30, "NXT"], [43, "DS"],
+    [46, "RRSIG"], [47, "NSEC"], [48, "DNSKEY"], [50, "NSEC3"],
+    [51, "NSEC3PARAM"], [59, "CDS"], [60, "CDNSKEY"], [32769, "DLV"]
+  ];
+  const responseWithSupplementalDnssec = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "example.com.", type: 1 }],
+    Answer: supplementalDnssecTypes.map(([type]) => ({
+      name: "unrelated-proof.example.net.",
+      type,
+      TTL: 300,
+      data: "bounded opaque DNSSEC data"
+    }))
+  }, "A", "example.com");
+  assert.equal(
+    responseWithSupplementalDnssec.outcome,
+    "no-data-candidate",
+    "DNSSEC extras must not be misclassified as A answers."
   );
-
-  assert.throws(
-    () => service.parseResponse({
-      Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
-      Answer: [{ name: "example.com.", type: 43, TTL: 300, data: "12345 8 2 AABB" }]
-    }, "A", "example.com"),
-    error => error.message === "DNS_ANSWER_TYPE_MISMATCH",
-    "DS is not a supplemental answer RR type for an A query."
+  assert.equal(responseWithSupplementalDnssec.records.length, 0);
+  assert.equal(responseWithSupplementalDnssec.dnssecRecords.length, 12);
+  assert.deepEqual(
+    responseWithSupplementalDnssec.dnssecRecords.map(record => record.type),
+    supplementalDnssecTypes.map(([, name]) => name)
+  );
+  assert.match(
+    service.format({
+      hostname: "example.com",
+      records: [],
+      results: [responseWithSupplementalDnssec],
+      resolverErrors: [],
+      negativeAnswers: [],
+      noDataCandidates: [responseWithSupplementalDnssec],
+      cnameFollowUps: [],
+      dnssecRecords: responseWithSupplementalDnssec.dnssecRecords,
+      complete: true
+    }),
+    /DNSSEC supplemental records \(unverified\): 12/
   );
 
   const validAAAAResponse = service.parseResponse({
@@ -515,6 +536,19 @@ function response(payload, options = {}) {
     }, "A", "example.com"),
     error => error.message === "DNS_CNAME_TARGET_INVALID",
     "CNAME RDATA must contain one valid DNS target name."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [
+        { name: "example.com.", type: 5, TTL: 60, data: "edge.example.net." },
+        { name: "example.com.", type: 48, TTL: 300, data: "257 3 8 AwEAAQ==" }
+      ]
+    }, "A", "example.com"),
+    error => error.message === "DNS_CNAME_CONFLICT",
+    "DNSKEY is not a permissible CNAME companion RR."
   );
 
   const directCnameResponse = service.parseResponse({
