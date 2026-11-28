@@ -332,10 +332,11 @@ function response(payload, options = {}) {
       { name: "example.com.", type: 46, TTL: 120, data: "a 13 2 300 1795991714 1795811714 34505 example.com. signature-two" }
     ]
   }, "A", "example.com");
+  assert.equal(rrsigTtlVariation.records.length, 1);
   assert.equal(
-    rrsigTtlVariation.records.length,
-    3,
-    "RRSIG records do not form RRsets and may legitimately carry different TTLs."
+    rrsigTtlVariation.dnssecRecords.length,
+    2,
+    "RRSIG records are retained separately and do not form RRsets; their TTLs may vary."
   );
 
   assert.throws(
@@ -615,10 +616,11 @@ function response(payload, options = {}) {
       { name: "example.com.", type: 50, TTL: 300, data: "1 0 0 1234 5678" }
     ]
   }, "A", "example.com");
+  assert.equal(dnssecResponse.records.length, 0);
   assert.deepEqual(
-    dnssecResponse.records.map(record => record.type),
+    dnssecResponse.dnssecRecords.map(record => record.type),
     ["RRSIG", "NSEC3"],
-    "DNSSEC records returned by the resolver must not invalidate an otherwise valid JSON response."
+    "DNSSEC records returned by the resolver must be retained separately from ordinary answers."
   );
 
   assert.throws(
