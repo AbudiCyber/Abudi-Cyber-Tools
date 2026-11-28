@@ -737,6 +737,182 @@ function response(payload, options = {}) {
   });
   assert.equal(timeoutResult.failures[0].error, "DNS_TIMEOUT");
 
+  // A fetch implementation that ignores AbortSignal must not publish a response after timeout.
+  let delayedFetchTimeout;
+  let delayedFetchStarted;
+  let resolveDelayedFetch;
+  const delayedFetchStartedPromise = new Promise(resolve => {
+    delayedFetchStarted = resolve;
+  });
+  const delayedFetchService = createService({
+    setTimeout(callback, timeoutMs) {
+      assert.equal(timeoutMs, 500);
+      delayedFetchTimeout = callback;
+      return "delayed-fetch-timeout";
+    },
+    clearTimeout(timerId) {
+      assert.equal(timerId, "delayed-fetch-timeout");
+    }
+  });
+  const delayedFetchLookup = delayedFetchService.lookup("example.com", {
+    types: ["A"],
+    timeoutMs: 500,
+    fetchImpl: async () => {
+      delayedFetchStarted();
+      return new Promise(resolve => {
+        resolveDelayedFetch = resolve;
+      });
+    }
+  });
+  await delayedFetchStartedPromise;
+  delayedFetchTimeout();
+  resolveDelayedFetch(response({
+    Status: 0,
+    Question: [{ name: "example.com.", type: 1 }],
+    Answer: [{ name: "example.com.", type: 1, TTL: 30, data: "192.0.2.90" }]
+  }));
+  const delayedFetchResult = await delayedFetchLookup;
+  assert.equal(
+    delayedFetchResult.failures[0].error,
+    "DNS_TIMEOUT",
+    "A fetch response arriving after the deadline must not be accepted, even if the fetcher ignores AbortSignal."
+  );
+  assert.equal(delayedFetchResult.records.length, 0);
+
+  // A response body that ignores abort must not be accepted after the deadline either.
+  let delayedBodyTimeout;
+  let delayedBodyReadStarted;
+  let resolveDelayedBodyRead;
+  let delayedBodyCancelCalls = 0;
+  let delayedBodyReleaseCalls = 0;
+  const delayedBodyReadStartedPromise = new Promise(resolve => {
+    delayedBodyReadStarted = resolve;
+  });
+  const delayedBodyService = createService({
+    setTimeout(callback, timeoutMs) {
+      assert.equal(timeoutMs, 500);
+      delayedBodyTimeout = callback;
+      return "delayed-body-timeout";
+    },
+    clearTimeout(timerId) {
+      assert.equal(timerId, "delayed-body-timeout");
+    }
+  });
+  const delayedBodyLookup = delayedBodyService.lookup("example.com", {
+    types: ["A"],
+    timeoutMs: 500,
+    fetchImpl: async () => ({
+      ok: true,
+      headers: {
+        get(name) {
+          if (name.toLowerCase() === "content-type") return "application/dns-json";
+          if (name.toLowerCase() === "content-length") return "128";
+          return null;
+        }
+      },
+      body: {
+        getReader() {
+          let firstRead = true;
+          return {
+            read() {
+              if (!firstRead) return Promise.resolve({ done: true });
+              firstRead = false;
+              delayedBodyReadStarted();
+              return new Promise(resolve => {
+                resolveDelayedBodyRead = resolve;
+              });
+            },
+            cancel() {
+              delayedBodyCancelCalls += 1;
+              return Promise.resolve();
+            },
+            releaseLock() {
+              delayedBodyReleaseCalls += 1;
+            }
+          };
+        }
+      }
+    })
+  });
+  await delayedBodyReadStartedPromise;
+  delayedBodyTimeout();
+  const delayedBodyResult = await delayedBodyLookup;
+  assert.equal(
+    delayedBodyResult.failures[0].error,
+    "DNS_TIMEOUT",
+    "A response body completing after the deadline must not be accepted."
+  );
+  assert.equal(delayedBodyResult.records.length, 0);
+  assert.equal(delayedBodyCancelCalls, 1, "Timed-out body reads must cancel their reader.");
+  assert.equal(delayedBodyReleaseCalls, 1, "Timed-out body reads must release their reader lock.");
+
+  // Caller cancellation must settle even when the injected fetcher ignores its signal.
+  const ignoredAbortController = new AbortController();
+  let ignoredAbortFetchCount = 0;
+  const ignoredAbortSignals = [];
+  const ignoredAbortLookup = service.lookup("example.com", {
+    types: ["A", "MX", "TXT"],
+    signal: ignoredAbortController.signal,
+    fetchImpl: async (requestUrl, options) => {
+      ignoredAbortFetchCount += 1;
+      ignoredAbortSignals.push(options.signal);
+      return new Promise(() => {});
+    }
+  });
+  assert.equal(ignoredAbortFetchCount, 3, "All record queries must start concurrently.");
+  ignoredAbortController.abort();
+  await assert.rejects(
+    ignoredAbortLookup,
+    error => error.message === "DNS_LOOKUP_CANCELLED",
+    "Caller cancellation must settle the lookup even if a custom fetcher ignores AbortSignal."
+  );
+  assert.equal(ignoredAbortSignals.every(signal => signal.aborted), true);
+
+  // Completion order must not change requested query order or discard independent successes.
+  const concurrentStarted = [];
+  const concurrentResolvers = {};
+  const concurrentLookup = service.lookup("example.com", {
+    types: ["A", "MX", "TXT"],
+    fetchImpl: requestUrl => {
+      const type = new URL(requestUrl).searchParams.get("type");
+      concurrentStarted.push(type);
+      return new Promise(resolve => {
+        concurrentResolvers[type] = resolve;
+      });
+    }
+  });
+  assert.deepEqual(concurrentStarted, ["A", "MX", "TXT"]);
+  concurrentResolvers.TXT(response({
+    Status: 0,
+    Question: [{ name: "example.com.", type: 16 }],
+    Answer: [{ name: "example.com.", type: 16, TTL: 60, data: "\"v=spf1 -all\"" }]
+  }));
+  concurrentResolvers.MX(response({
+    Status: 0,
+    Question: [{ name: "example.com.", type: 15 }]
+  }, { ok: false }));
+  concurrentResolvers.A(response({
+    Status: 0,
+    Question: [{ name: "example.com.", type: 1 }],
+    Answer: [{ name: "example.com.", type: 1, TTL: 60, data: "192.0.2.91" }]
+  }));
+  const concurrentResult = await concurrentLookup;
+  assert.deepEqual(
+    concurrentResult.results.map(result => result.requestedType),
+    ["A", "MX", "TXT"],
+    "Results must preserve request order regardless of completion order."
+  );
+  assert.deepEqual(
+    concurrentResult.results.map(result => result.error || "SUCCESS"),
+    ["SUCCESS", "DNS_HTTP_ERROR", "SUCCESS"]
+  );
+  assert.equal(concurrentResult.complete, false);
+  assert.deepEqual(
+    concurrentResult.records.map(record => record.data),
+    ["192.0.2.91", "\"v=spf1 -all\""],
+    "Independent successful records must survive a sibling query failure."
+  );
+
   console.log("DNS Intelligence regression test: PASS");
 })().catch(error => {
   console.error(error);
