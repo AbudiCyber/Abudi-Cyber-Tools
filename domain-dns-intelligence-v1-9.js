@@ -461,10 +461,17 @@
     const outcome = status === 0
       ? (records.some(record => record.type === requestedType)
         ? "answer"
-        : "no-data")
+        : "no-data-candidate")
       : status === 3
         ? "nxdomain"
         : "resolver-error";
+    const negativeEvidence = outcome === "no-data-candidate"
+      ? Object.freeze({
+        basis: "NOERROR_WITHOUT_REQUESTED_RRSET_IN_ANSWER",
+        authoritySection: "not-exposed-by-google-json-api",
+        definitive: false
+      })
+      : null;
 
     return Object.freeze({
       hostname,
@@ -472,6 +479,7 @@
       status,
       statusName,
       outcome,
+      negativeEvidence,
       // AD is asserted by the recursive resolver; this client does not
       // independently validate signatures or build a DNSSEC chain of trust.
       authenticatedData: payload.AD === true,
@@ -768,7 +776,7 @@
     const failures = results.filter(result => result.error);
     const resolverErrors = results.filter(result => result.outcome === "resolver-error");
     const negativeAnswers = results.filter(result => result.outcome === "nxdomain");
-    const noDataAnswers = results.filter(result => result.outcome === "no-data");
+    const noDataCandidates = results.filter(result => result.outcome === "no-data-candidate");
     return Object.freeze({
       hostname,
       provider: "Google Public DNS",
@@ -779,7 +787,7 @@
       failures: Object.freeze(failures),
       resolverErrors: Object.freeze(resolverErrors),
       negativeAnswers: Object.freeze(negativeAnswers),
-      noDataAnswers: Object.freeze(noDataAnswers),
+      noDataCandidates: Object.freeze(noDataCandidates),
       complete: failures.length === 0
     });
   }
@@ -826,7 +834,12 @@
         lines.push("  Diagnostic metadata warning: " + warning);
       }
 
-      if (item.records.length === 0) {
+      if (item.outcome === "no-data-candidate") {
+        lines.push(
+          "  NODATA candidate: NOERROR with no requested RRset in Answer; " +
+          "Authority SOA/referral evidence is not exposed by Google JSON."
+        );
+      } else if (item.records.length === 0) {
         lines.push("  No answer records returned");
       }
 
@@ -851,7 +864,8 @@
       "NXDOMAIN answers: " + (result.negativeAnswers?.length || 0)
     );
     lines.push(
-      "NOERROR/NODATA answers: " + (result.noDataAnswers?.length || 0)
+      "NODATA candidates (Authority evidence unavailable): " +
+      (result.noDataCandidates?.length || 0)
     );
     lines.push(
       "Note: transport completeness does not imply DNS resolution success. AD is resolver-provided, not independent DNSSEC validation."

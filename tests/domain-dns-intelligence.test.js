@@ -806,9 +806,20 @@ function response(payload, options = {}) {
       Answer: []
     })
   });
-  assert.equal(noData.results[0].outcome, "no-data");
-  assert.equal(noData.noDataAnswers.length, 1);
+  assert.equal(noData.results[0].outcome, "no-data-candidate");
+  assert.equal(noData.noDataCandidates.length, 1);
   assert.equal(noData.resolverErrors.length, 0);
+  assert.equal(noData.results[0].negativeEvidence.basis, "NOERROR_WITHOUT_REQUESTED_RRSET_IN_ANSWER");
+  assert.equal(noData.results[0].negativeEvidence.authoritySection, "not-exposed-by-google-json-api");
+  assert.equal(noData.results[0].negativeEvidence.definitive, false);
+  assert.match(
+    service.format(noData),
+    /NODATA candidate: NOERROR with no requested RRset in Answer; Authority SOA\/referral evidence is not exposed by Google JSON/
+  );
+  assert.match(
+    service.format(noData),
+    /NODATA candidates \(Authority evidence unavailable\): 1/
+  );
 
   const badContentType = await service.lookup("example.com", {
     types: ["A"],
