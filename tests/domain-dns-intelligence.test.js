@@ -505,6 +505,67 @@ function response(payload, options = {}) {
     () => service.parseResponse({ Status: 0, Answer: [] }, "A", "example.com"),
     error => error.message === "DNS_QUESTION_SECTION_INVALID"
   );
+  const resolverErrorDiagnostics = service.parseResponse({
+    Status: 2,
+    TC: false,
+    Question: [{ name: "dnssec-failed.org.", type: 1 }],
+    Answer: [],
+    AD: false,
+    RA: true,
+    Comment: "DNSSEC validation failure.",
+    extended_dns_errors: [{
+      info_code: 9,
+      extra_text: "No DNSKEY matches DS RRs of dnssec-failed.org"
+    }]
+  }, "A", "dnssec-failed.org");
+  assert.equal(resolverErrorDiagnostics.statusName, "SERVFAIL");
+  assert.equal(resolverErrorDiagnostics.comment, "DNSSEC validation failure.");
+  assert.deepEqual(
+    Array.from(resolverErrorDiagnostics.extendedDnsErrors),
+    [{
+      infoCode: 9,
+      extraText: "No DNSKEY matches DS RRs of dnssec-failed.org"
+    }]
+  );
+  assert.equal(
+    service.format({
+      hostname: "dnssec-failed.org",
+      records: [],
+      results: [resolverErrorDiagnostics],
+      complete: true
+    }).includes("Resolver EDE 9: No DNSKEY matches DS RRs of dnssec-failed.org"),
+    true,
+    "Resolver EDE diagnostics must be visible in formatted output without being presented as local validation."
+  );
+
+  const diagnosticsWithUnsafeText = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "example.com.", type: 1 }],
+    Answer: [],
+    Comment: "safe\\u0000comment",
+    extended_dns_errors: [
+      { info_code: 65535, extra_text: "<script>alert(1)</script>" },
+      { info_code: -1, extra_text: "invalid-code" },
+      { info_code: 7, extra_text: "line\\nbreak" }
+    ]
+  }, "A", "example.com");
+  assert.equal(diagnosticsWithUnsafeText.comment, "safe comment");
+  assert.equal(diagnosticsWithUnsafeText.extendedDnsErrors.length, 2);
+  assert.deepEqual(
+    Array.from(diagnosticsWithUnsafeText.diagnosticWarnings),
+    ["DNS_COMMENT_SANITIZED", "DNS_EXTENDED_ERROR_ENTRY_INVALID", "DNS_EXTENDED_ERROR_TEXT_SANITIZED"]
+  );
+  assert.equal(
+    service.format({
+      hostname: "example.com",
+      records: [],
+      results: [diagnosticsWithUnsafeText],
+      complete: true
+    }).includes("<script>alert(1)</script>"),
+    true,
+    "Diagnostic strings remain plain text; rendering uses the text-only result service."
+  );
+
   const extendedRcode = service.parseResponse({
     Status: 23,
     Question: [{ name: "example.com.", type: 1 }],

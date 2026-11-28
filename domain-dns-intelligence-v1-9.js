@@ -216,6 +216,83 @@
     return target.toLowerCase();
   }
 
+  const MAX_EXTENDED_DNS_ERRORS = 16;
+  const MAX_DIAGNOSTIC_TEXT_LENGTH = 512;
+
+  function normalizeDiagnosticText(value) {
+    if (typeof value !== "string") return null;
+
+    const sanitized = value.replace(/[\\x00-\\x1f\\x7f\\u2028\\u2029]/g, " ").trim();
+    return Object.freeze({
+      text: sanitized.slice(0, MAX_DIAGNOSTIC_TEXT_LENGTH),
+      sanitized: sanitized !== value,
+      truncated: sanitized.length > MAX_DIAGNOSTIC_TEXT_LENGTH
+    });
+  }
+
+  function parseResolverDiagnostics(payload) {
+    const warnings = [];
+    let comment = null;
+    const extendedErrors = [];
+
+    if (payload.Comment !== undefined) {
+      const normalized = normalizeDiagnosticText(payload.Comment);
+      if (normalized === null || !normalized.text) {
+        warnings.push("DNS_COMMENT_INVALID");
+      } else {
+        comment = normalized.text;
+        if (normalized.sanitized) warnings.push("DNS_COMMENT_SANITIZED");
+        if (normalized.truncated) warnings.push("DNS_COMMENT_TRUNCATED");
+      }
+    }
+
+    if (payload.extended_dns_errors !== undefined) {
+      if (
+        !Array.isArray(payload.extended_dns_errors) ||
+        payload.extended_dns_errors.length > MAX_EXTENDED_DNS_ERRORS
+      ) {
+        warnings.push("DNS_EXTENDED_ERRORS_SECTION_INVALID");
+      } else {
+        for (const entry of payload.extended_dns_errors) {
+          if (
+            !entry ||
+            typeof entry !== "object" ||
+            Array.isArray(entry) ||
+            !Number.isInteger(entry.info_code) ||
+            entry.info_code < 0 ||
+            entry.info_code > 65535
+          ) {
+            warnings.push("DNS_EXTENDED_ERROR_ENTRY_INVALID");
+            continue;
+          }
+
+          let extraText = "";
+          if (entry.extra_text !== undefined) {
+            const normalized = normalizeDiagnosticText(entry.extra_text);
+            if (normalized === null) {
+              warnings.push("DNS_EXTENDED_ERROR_TEXT_INVALID");
+            } else {
+              extraText = normalized.text;
+              if (normalized.sanitized) warnings.push("DNS_EXTENDED_ERROR_TEXT_SANITIZED");
+              if (normalized.truncated) warnings.push("DNS_EXTENDED_ERROR_TEXT_TRUNCATED");
+            }
+          }
+
+          extendedErrors.push(Object.freeze({
+            infoCode: entry.info_code,
+            extraText
+          }));
+        }
+      }
+    }
+
+    return Object.freeze({
+      comment,
+      extendedDnsErrors: Object.freeze(extendedErrors),
+      diagnosticWarnings: Object.freeze([...new Set(warnings)])
+    });
+  }
+
   function parseResponse(payload, requestedType, hostname) {
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
       throw new Error("DNS_RESPONSE_INVALID");
@@ -374,6 +451,8 @@
       });
     });
 
+    const diagnostics = parseResolverDiagnostics(payload);
+
     return Object.freeze({
       hostname,
       requestedType,
@@ -387,6 +466,9 @@
       dnssecValidation: "not-performed",
       recursionAvailable: payload.RA === true,
       truncated: payload.TC === true,
+      comment: diagnostics.comment,
+      extendedDnsErrors: diagnostics.extendedDnsErrors,
+      diagnosticWarnings: diagnostics.diagnosticWarnings,
       records: Object.freeze(records)
     });
   }
@@ -704,6 +786,21 @@
         " | Resolver AD flag: " + (item.resolverAuthenticatedData ? "set" : "not set") +
         " | Local DNSSEC validation: not performed"
       );
+
+      if (item.comment) {
+        lines.push("  Resolver comment (unverified): " + item.comment);
+      }
+
+      for (const diagnostic of item.extendedDnsErrors || []) {
+        lines.push(
+          "  Resolver EDE " + diagnostic.infoCode +
+          (diagnostic.extraText ? ": " + diagnostic.extraText : "")
+        );
+      }
+
+      for (const warning of item.diagnosticWarnings || []) {
+        lines.push("  Diagnostic metadata warning: " + warning);
+      }
 
       if (item.records.length === 0) {
         lines.push("  No answer records returned");
