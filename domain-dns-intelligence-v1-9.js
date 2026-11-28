@@ -325,21 +325,23 @@
       cancellationStarted = true;
 
       if (pendingRead) {
+        // A reader cannot release its lock while a read request is pending.
+        // Release as soon as that read settles; do not wait for the source's
+        // cancellation promise, which may never settle for a broken source.
         Promise.resolve(pendingRead).then(
           releaseReaderLock,
           releaseReaderLock
         );
+      } else {
+        releaseReaderLock();
       }
 
       try {
         const cancellation = reader.cancel();
-        if (cancellation && typeof cancellation.then === "function") {
-          cancellation.then(releaseReaderLock, releaseReaderLock);
-        } else {
-          releaseReaderLock();
+        if (cancellation && typeof cancellation.catch === "function") {
+          cancellation.catch(() => {});
         }
       } catch {
-        releaseReaderLock();
         // Preserve the primary validation error when stream cleanup also fails.
       }
     }
@@ -393,6 +395,17 @@
     }
   }
 
+  function cancelResponseBody(response) {
+    try {
+      const cancellation = response?.body?.cancel?.();
+      if (cancellation && typeof cancellation.catch === "function") {
+        cancellation.catch(() => {});
+      }
+    } catch {
+      // A rejected response remains the primary outcome if body cleanup fails.
+    }
+  }
+
   async function queryType(hostname, type, options) {
     const controller = new AbortController();
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -436,24 +449,29 @@
       }), controller.signal);
 
       if (!response || response.ok !== true) {
+        cancelResponseBody(response);
         throw new Error("DNS_HTTP_ERROR");
       }
 
       const contentType = response.headers?.get?.("content-type") || "";
       if (!/application\/(?:dns-json|json|x-javascript)(?:\s*;|$)/i.test(contentType)) {
+        cancelResponseBody(response);
         throw new Error("DNS_CONTENT_TYPE_INVALID");
       }
 
       const rawContentLength = response.headers?.get?.("content-length");
       if (rawContentLength !== null && rawContentLength !== undefined && rawContentLength !== "") {
         if (!/^(?:0|[1-9][0-9]*)$/.test(rawContentLength)) {
+          cancelResponseBody(response);
           throw new Error("DNS_CONTENT_LENGTH_INVALID");
         }
         const contentLength = Number(rawContentLength);
         if (!Number.isSafeInteger(contentLength)) {
+          cancelResponseBody(response);
           throw new Error("DNS_CONTENT_LENGTH_INVALID");
         }
         if (contentLength > MAX_CONTENT_LENGTH) {
+          cancelResponseBody(response);
           throw new Error("DNS_RESPONSE_TOO_LARGE");
         }
       }

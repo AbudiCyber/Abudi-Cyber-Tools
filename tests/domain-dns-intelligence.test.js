@@ -66,6 +66,11 @@ function streamBody(chunks, options = {}) {
   let index = 0;
 
   return {
+    cancel() {
+      options.onBodyCancel?.();
+      if (options.bodyCancelNeverResolves) return new Promise(() => {});
+      return Promise.resolve();
+    },
     getReader() {
       return {
         async read() {
@@ -73,10 +78,13 @@ function streamBody(chunks, options = {}) {
           return { done: false, value: chunks[index++] };
         },
         async cancel() {
+          options.onReaderCancel?.();
           if (options.cancelError) throw new Error("STREAM_CANCEL_FAILED");
           if (options.cancelNeverResolves) return new Promise(() => {});
         },
-        releaseLock() {}
+        releaseLock() {
+          options.onReaderRelease?.();
+        }
       };
     }
   };
@@ -449,6 +457,22 @@ function response(payload, options = {}) {
   assert.equal(badContentType.complete, false);
   assert.equal(badContentType.failures[0].error, "DNS_CONTENT_TYPE_INVALID");
 
+  let rejectedContentTypeBodyCancelled = 0;
+  const rejectedContentType = await service.lookup("example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }]
+    }, {
+      contentType: "text/html",
+      onBodyCancel() {
+        rejectedContentTypeBodyCancelled += 1;
+      }
+    })
+  });
+  assert.equal(rejectedContentType.failures[0].error, "DNS_CONTENT_TYPE_INVALID");
+  assert.equal(rejectedContentTypeBodyCancelled, 1);
+
   const httpFailure = await service.lookup("example.com", {
     types: ["A"],
     fetchImpl: async () => response({
@@ -471,6 +495,22 @@ function response(payload, options = {}) {
     "Content-Length must use the HTTP decimal integer grammar, not permissive Number() syntax."
   );
 
+  let oversizedHeaderBodyCancelled = 0;
+  const oversizedHeaderBody = await service.lookup("example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }]
+    }, {
+      contentLength: "300000",
+      onBodyCancel() {
+        oversizedHeaderBodyCancelled += 1;
+      }
+    })
+  });
+  assert.equal(oversizedHeaderBody.failures[0].error, "DNS_RESPONSE_TOO_LARGE");
+  assert.equal(oversizedHeaderBodyCancelled, 1);
+
   const negativeContentLength = await service.lookup("example.com", {
     types: ["A"],
     fetchImpl: async () => response({
@@ -490,6 +530,32 @@ function response(payload, options = {}) {
     })
   });
   assert.equal(tooLarge.failures[0].error, "DNS_RESPONSE_TOO_LARGE");
+  let neverSettlingCancelReleaseCount = 0;
+  let neverSettlingCancelCallCount = 0;
+  const oversizedWithNeverSettlingCancel = await service.lookup("example.com", {
+    types: ["A"],
+    fetchImpl: async () => responseFromChunks(
+      [new Uint8Array(262145)],
+      {
+        contentLength: null,
+        cancelNeverResolves: true,
+        onReaderCancel() {
+          neverSettlingCancelCallCount += 1;
+        },
+        onReaderRelease() {
+          neverSettlingCancelReleaseCount += 1;
+        }
+      }
+    )
+  });
+  assert.equal(oversizedWithNeverSettlingCancel.failures[0].error, "DNS_RESPONSE_TOO_LARGE");
+  assert.equal(neverSettlingCancelCallCount, 1);
+  assert.equal(
+    neverSettlingCancelReleaseCount,
+    1,
+    "A settled read must release its reader lock without waiting for a never-settling cancellation promise."
+  );
+
   const oversizedStream = await service.lookup("example.com", {
     types: ["A"],
     fetchImpl: async () => responseFromChunks(
