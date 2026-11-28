@@ -234,7 +234,7 @@ function response(payload, options = {}) {
     RA: true,
     Answer: [
       { name: "example.com.", type: 1, TTL: 300, data: "192.0.2.10" },
-      { name: "example.com.", type: 28, TTL: 60, data: "2001:db8::10" }
+      { name: "example.com.", type: 1, TTL: 60, data: "192.0.2.11" }
     ]
   }, "A", "example.com");
 
@@ -248,17 +248,121 @@ function response(payload, options = {}) {
   assert.equal(Object.isFrozen(parsed.records), true);
   assert.equal(Object.isFrozen(parsed.records[0]), true);
 
+  const cnameChainResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "www.example.com.", type: 1 }],
+    Answer: [
+      { name: "edge.example.net.", type: 1, TTL: 30, data: "192.0.2.88" },
+      { name: "www.example.com.", type: 5, TTL: 60, data: "edge.example.net." }
+    ]
+  }, "A", "www.example.com");
+  assert.deepEqual(
+    cnameChainResponse.records.map(record => record.type),
+    ["A", "CNAME"],
+    "A response must accept records owned by a reachable CNAME target even when the answer array is not ordered."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [{ name: "unrelated.example.net.", type: 1, TTL: 60, data: "192.0.2.90" }]
+    }, "A", "example.com"),
+    error => error.message === "DNS_ANSWER_OWNER_MISMATCH",
+    "Answer records from unrelated owner names must not be attributed to the queried hostname."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [{ name: "example.com.", type: 28, TTL: 60, data: "2001:db8::90" }]
+    }, "A", "example.com"),
+    error => error.message === "DNS_ANSWER_TYPE_MISMATCH",
+    "An A query must not expose an unrelated AAAA record as an A-query answer."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [
+        { name: "example.com.", type: 5, TTL: 60, data: "one.example.net." },
+        { name: "example.com.", type: 5, TTL: 60, data: "two.example.net." }
+      ]
+    }, "A", "example.com"),
+    error => error.message === "DNS_CNAME_CONFLICT",
+    "A CNAME owner cannot resolve to multiple canonical targets."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [
+        { name: "example.com.", type: 5, TTL: 60, data: "edge.example.net." },
+        { name: "example.com.", type: 1, TTL: 60, data: "192.0.2.91" }
+      ]
+    }, "A", "example.com"),
+    error => error.message === "DNS_CNAME_CONFLICT",
+    "A CNAME owner must not also carry ordinary A data."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [
+        { name: "example.com.", type: 5, TTL: 60, data: "edge.example.net." },
+        { name: "edge.example.net.", type: 5, TTL: 60, data: "example.com." }
+      ]
+    }, "A", "example.com"),
+    error => error.message === "DNS_CNAME_LOOP",
+    "CNAME loops must be reported instead of being accepted as a valid resolution chain."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [{ name: "example.com.", type: 5, TTL: 60, data: "not a domain" }]
+    }, "A", "example.com"),
+    error => error.message === "DNS_CNAME_TARGET_INVALID",
+    "CNAME RDATA must contain one valid DNS target name."
+  );
+
+  const directCnameResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "alias.example.com.", type: 5 }],
+    Answer: [{ name: "alias.example.com.", type: 5, TTL: 60, data: "target.example.net." }]
+  }, "CNAME", "alias.example.com");
+  assert.equal(directCnameResponse.records.length, 1);
+  assert.equal(directCnameResponse.records[0].type, "CNAME");
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "alias.example.com.", type: 5 }],
+      Answer: [
+        { name: "alias.example.com.", type: 5, TTL: 60, data: "target.example.net." },
+        { name: "target.example.net.", type: 5, TTL: 60, data: "final.example.net." }
+      ]
+    }, "CNAME", "alias.example.com"),
+    error => error.message === "DNS_ANSWER_OWNER_MISMATCH",
+    "A CNAME query asks for the alias RR itself and must not follow the target chain."
+  );
+
   const dnssecResponse = service.parseResponse({
     Status: 0,
     Question: [{ name: "example.com.", type: 1 }],
     Answer: [
       { name: "example.com.", type: 46, TTL: 300, data: "A 8 2 300 20300101000000 20260101000000 12345 example.com. signature" },
-      { name: "example.com.", type: 48, TTL: 300, data: "257 3 8 AwEAAQ==" }
+      { name: "example.com.", type: 50, TTL: 300, data: "1 0 0 1234 5678" }
     ]
   }, "A", "example.com");
   assert.deepEqual(
     dnssecResponse.records.map(record => record.type),
-    ["RRSIG", "DNSKEY"],
+    ["RRSIG", "NSEC3"],
     "DNSSEC records returned by the resolver must not invalidate an otherwise valid JSON response."
   );
 
@@ -323,13 +427,15 @@ function response(payload, options = {}) {
     }, "A", "example.com"),
     error => error.message === "DNS_RECORD_INVALID"
   );
-  const unknownRecordType = service.parseResponse({
-    Status: 0,
-    Question: [{ name: "example.com.", type: 1 }],
-    Answer: [{ name: "example.com.", type: 65000, TTL: 10, data: "opaque" }]
-  }, "A", "example.com");
-  assert.equal(unknownRecordType.records[0].type, "TYPE65000");
-  assert.equal(unknownRecordType.records[0].data, "opaque");
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [{ name: "example.com.", type: 65000, TTL: 10, data: "opaque" }]
+    }, "A", "example.com"),
+    error => error.message === "DNS_ANSWER_TYPE_MISMATCH",
+    "Unknown RR types must not be silently included as answers to an unrelated query type."
+  );
   assert.throws(
     () => service.parseResponse({
       Status: 0,
@@ -513,6 +619,20 @@ function response(payload, options = {}) {
   });
   assert.equal(oversizedHeaderBody.failures[0].error, "DNS_RESPONSE_TOO_LARGE");
   assert.equal(oversizedHeaderBodyCancelled, 1);
+
+  const leadingZeroContentLength = await service.lookup("example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [{ name: "example.com.", type: 1, TTL: 60, data: "192.0.2.92" }]
+    }, { contentLength: "000128" })
+  });
+  assert.equal(
+    leadingZeroContentLength.complete,
+    true,
+    "HTTP Content-Length uses 1*DIGIT; leading zeroes are valid decimal syntax."
+  );
 
   const negativeContentLength = await service.lookup("example.com", {
     types: ["A"],
@@ -961,6 +1081,42 @@ function response(payload, options = {}) {
     "Caller cancellation must settle the lookup even if a custom fetcher ignores AbortSignal."
   );
   assert.equal(ignoredAbortSignals.every(signal => signal.aborted), true);
+
+  // Abort can happen in the gap between lookup's initial check and listener registration.
+  let registrationRaceAborted = false;
+  let registrationRaceFetchCalls = 0;
+  const registrationRaceSignal = {
+    get aborted() {
+      return registrationRaceAborted;
+    },
+    addEventListener(type, listener) {
+      if (type === "abort") {
+        // Simulate an abort immediately before the listener is attached.
+        registrationRaceAborted = true;
+      }
+    },
+    removeEventListener() {}
+  };
+  await assert.rejects(
+    service.lookup("example.com", {
+      types: ["A"],
+      signal: registrationRaceSignal,
+      fetchImpl: async () => {
+        registrationRaceFetchCalls += 1;
+        return response({
+          Status: 0,
+          Question: [{ name: "example.com.", type: 1 }]
+        });
+      }
+    }),
+    error => error.message === "DNS_LOOKUP_CANCELLED",
+    "An AbortSignal that becomes aborted during listener registration must cancel before transport starts."
+  );
+  assert.equal(
+    registrationRaceFetchCalls,
+    0,
+    "No DNS network request may start after caller cancellation wins the registration race."
+  );
 
   // Completion order must not change requested query order or discard independent successes.
   const concurrentStarted = [];
