@@ -326,23 +326,23 @@
 
       if (pendingRead) {
         // A reader cannot release its lock while a read request is pending.
-        // Release as soon as that read settles; do not wait for the source's
-        // cancellation promise, which may never settle for a broken source.
         Promise.resolve(pendingRead).then(
           releaseReaderLock,
           releaseReaderLock
         );
-      } else {
-        releaseReaderLock();
       }
 
       try {
+        // Cancel while the reader still owns the stream lock. Do not await a
+        // cancellation promise: a broken source may never settle it.
         const cancellation = reader.cancel();
         if (cancellation && typeof cancellation.catch === "function") {
           cancellation.catch(() => {});
         }
       } catch {
-        // Preserve the primary validation error when stream cleanup also fails.
+        // Preserve the primary validation error when stream cleanup fails.
+      } finally {
+        if (!pendingRead) releaseReaderLock();
       }
     }
 

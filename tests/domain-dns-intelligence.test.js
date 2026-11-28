@@ -79,6 +79,9 @@ function streamBody(chunks, options = {}) {
         },
         async cancel() {
           options.onReaderCancel?.();
+          if (options.onReaderReleaseCount && options.onReaderReleaseCount() !== 0) {
+            throw new Error("READER_RELEASED_BEFORE_CANCEL");
+          }
           if (options.cancelError) throw new Error("STREAM_CANCEL_FAILED");
           if (options.cancelNeverResolves) return new Promise(() => {});
         },
@@ -541,6 +544,9 @@ function response(payload, options = {}) {
         cancelNeverResolves: true,
         onReaderCancel() {
           neverSettlingCancelCallCount += 1;
+        },
+        onReaderReleaseCount() {
+          return neverSettlingCancelReleaseCount;
         },
         onReaderRelease() {
           neverSettlingCancelReleaseCount += 1;
