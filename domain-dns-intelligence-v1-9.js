@@ -443,6 +443,7 @@
     }
 
     const reachableOwners = new Set([hostname.toLowerCase().replace(/\.$/, "")]);
+    let finalCnameTarget = null;
     if (requestedType !== "CNAME") {
       let current = [...reachableOwners][0];
       // The answer section is bounded by MAX_ANSWERS; do not impose
@@ -455,6 +456,7 @@
         current = target;
       }
       if (cnameTargets.has(current)) throw new Error("DNS_CNAME_CHAIN_TOO_DEEP");
+      if (reachableOwners.size > 1) finalCnameTarget = current;
     }
 
     const requestedTypeCode = TYPE_NUMBERS[requestedType];
@@ -484,10 +486,23 @@
 
     const diagnostics = parseResolverDiagnostics(payload);
     const statusName = STATUS_NAMES[status] || "RCODE_" + status;
+    const hasRequestedRrset = records.some(record => record.type === requestedType);
+    const cnameFollowUp = status === 0 &&
+      requestedType !== "CNAME" &&
+      !hasRequestedRrset &&
+      finalCnameTarget
+      ? Object.freeze({
+        target: finalCnameTarget,
+        basis: "CNAME_TARGET_NOT_RESOLVED_IN_ANSWER",
+        definitive: false
+      })
+      : null;
     const outcome = status === 0
-      ? (records.some(record => record.type === requestedType)
+      ? (hasRequestedRrset
         ? "answer"
-        : "no-data-candidate")
+        : cnameFollowUp
+          ? "cname-follow-up-required"
+          : "no-data-candidate")
       : status === 3
         ? "nxdomain"
         : "resolver-error";
@@ -506,6 +521,7 @@
       statusName,
       outcome,
       negativeEvidence,
+      cnameFollowUp,
       // AD is asserted by the recursive resolver; this client does not
       // independently validate signatures or build a DNSSEC chain of trust.
       authenticatedData: payload.AD === true,
@@ -812,6 +828,7 @@
     const resolverErrors = results.filter(result => result.outcome === "resolver-error");
     const negativeAnswers = results.filter(result => result.outcome === "nxdomain");
     const noDataCandidates = results.filter(result => result.outcome === "no-data-candidate");
+    const cnameFollowUps = results.filter(result => result.outcome === "cname-follow-up-required");
     return Object.freeze({
       hostname,
       provider: "Google Public DNS",
@@ -823,6 +840,7 @@
       resolverErrors: Object.freeze(resolverErrors),
       negativeAnswers: Object.freeze(negativeAnswers),
       noDataCandidates: Object.freeze(noDataCandidates),
+      cnameFollowUps: Object.freeze(cnameFollowUps),
       complete: failures.length === 0
     });
   }
@@ -870,7 +888,13 @@
         lines.push("  Diagnostic metadata warning: " + warning);
       }
 
-      if (item.outcome === "no-data-candidate") {
+      if (item.outcome === "cname-follow-up-required") {
+        lines.push(
+          "  CNAME follow-up required: query " + item.cnameFollowUp.target +
+          " for the requested " + item.requestedType + " RRset; " +
+          "the current Answer section did not include it."
+        );
+      } else if (item.outcome === "no-data-candidate") {
         lines.push(
           "  NODATA candidate: NOERROR with no requested RRset in Answer; " +
           "Authority SOA/referral evidence is not exposed by Google JSON."
@@ -902,6 +926,9 @@
     lines.push(
       "NODATA candidates (Authority evidence unavailable): " +
       (result.noDataCandidates?.length || 0)
+    );
+    lines.push(
+      "CNAME follow-ups required: " + (result.cnameFollowUps?.length || 0)
     );
     lines.push(
       "Note: transport completeness does not imply DNS resolution success. AD is resolver-provided, not independent DNSSEC validation."

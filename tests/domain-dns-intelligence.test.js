@@ -891,6 +891,34 @@ function response(payload, options = {}) {
     /NODATA candidates \(Authority evidence unavailable\): 1/
   );
 
+  const cnameFollowUp = await service.lookup("alias.example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "alias.example.com.", type: 1 }],
+      Answer: [{
+        name: "alias.example.com.",
+        type: 5,
+        TTL: 60,
+        data: "edge.example.net."
+      }]
+    })
+  });
+  assert.equal(
+    cnameFollowUp.results[0].outcome,
+    "cname-follow-up-required",
+    "A CNAME-only NOERROR response must not be classified as NODATA."
+  );
+  assert.equal(cnameFollowUp.cnameFollowUps.length, 1);
+  assert.equal(cnameFollowUp.cnameFollowUps[0].cnameFollowUp.target, "edge.example.net");
+  assert.equal(cnameFollowUp.noDataCandidates.length, 0);
+  assert.equal(cnameFollowUp.results[0].negativeEvidence, null);
+  assert.match(
+    service.format(cnameFollowUp),
+    /CNAME follow-up required: query edge\.example\.net for the requested A RRset/
+  );
+  assert.match(service.format(cnameFollowUp), /CNAME follow-ups required: 1/);
+
   const badContentType = await service.lookup("example.com", {
     types: ["A"],
     fetchImpl: async () => response({
