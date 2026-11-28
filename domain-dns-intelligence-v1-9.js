@@ -179,7 +179,7 @@
     if (typeof value !== "string" || value.length === 0) {
       throw new Error(errorCode);
     }
-    const name = value.toLowerCase().replace(/\\.$/, "");
+    const name = value.toLowerCase().replace(/\.$/, "");
     if (
       !name ||
       name.length > 253 ||
@@ -306,7 +306,7 @@
       }
     }
 
-    const reachableOwners = new Set([hostname.toLowerCase().replace(/\\.$/, "")]);
+    const reachableOwners = new Set([hostname.toLowerCase().replace(/\.$/, "")]);
     if (requestedType !== "CNAME") {
       let current = [...reachableOwners][0];
       for (let hop = 0; hop < 16; hop += 1) {
@@ -332,7 +332,7 @@
         throw new Error("DNS_ANSWER_TYPE_MISMATCH");
       }
 
-      if (requestedType === "CNAME" && record.name !== hostname.toLowerCase().replace(/\\.$/, "")) {
+      if (requestedType === "CNAME" && record.name !== hostname.toLowerCase().replace(/\.$/, "")) {
         throw new Error("DNS_ANSWER_OWNER_MISMATCH");
       }
 
