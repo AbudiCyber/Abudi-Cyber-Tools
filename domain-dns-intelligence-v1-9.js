@@ -192,6 +192,41 @@
     return normalized;
   }
 
+  function validateAddressRdata(typeCode, value) {
+    if (typeCode === 1) {
+      const octets = value.split(".");
+      if (
+        octets.length !== 4 ||
+        octets.some(octet =>
+          !/^(?:0|[1-9][0-9]{0,2})$/.test(octet) ||
+          Number(octet) > 255
+        )
+      ) {
+        throw new Error("DNS_RECORD_RDATA_INVALID");
+      }
+      return;
+    }
+
+    if (typeCode === 28) {
+      // Use the platform URL IPv6 parser, but require an actual bracketed
+      // IPv6 host. Zone identifiers and IPv4-only literals are not AAAA RDATA.
+      try {
+        const parsed = new URL("http://[" + value + "]/");
+        if (
+          !parsed.hostname.startsWith("[") ||
+          !parsed.hostname.endsWith("]") ||
+          parsed.username ||
+          parsed.password ||
+          parsed.port
+        ) {
+          throw new Error("DNS_RECORD_RDATA_INVALID");
+        }
+      } catch {
+        throw new Error("DNS_RECORD_RDATA_INVALID");
+      }
+    }
+  }
+
   function validateRecordText(value) {
     if (
       typeof value !== "string" ||
@@ -390,6 +425,9 @@
 
       const name = normalizeAnswerName(answer.name, "DNS_RECORD_DATA_INVALID");
       const data = validateRecordText(answer.data);
+      if (answer.type === 1 || answer.type === 28) {
+        validateAddressRdata(answer.type, data);
+      }
       const type = TYPE_CODES[answer.type] || "TYPE" + answer.type;
       const rrsetKey = name + "|" + answer.type;
       // RRSIG records are associated with RRsets but do not themselves

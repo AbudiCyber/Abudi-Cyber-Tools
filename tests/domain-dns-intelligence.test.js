@@ -385,6 +385,55 @@ function response(payload, options = {}) {
     "DS is not a supplemental answer RR type for an A query."
   );
 
+  const validAAAAResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "example.com.", type: 28 }],
+    Answer: [
+      { name: "example.com.", type: 28, TTL: 60, data: "2001:db8::1" },
+      { name: "example.com.", type: 28, TTL: 60, data: "::ffff:192.0.2.1" },
+      { name: "example.com.", type: 28, TTL: 60, data: "2001:DB8:0:0:0:0:0:2" }
+    ]
+  }, "AAAA", "example.com");
+  assert.equal(validAAAAResponse.outcome, "answer");
+  assert.equal(validAAAAResponse.records.length, 3);
+
+  for (const invalidAddress of [
+    "256.0.0.1",
+    "192.0.2",
+    "192.0.2.1.5",
+    "192.00.2.1",
+    "192.0.2.1garbage",
+    "999.999.999.999"
+  ]) {
+    assert.throws(
+      () => service.parseResponse({
+        Status: 0,
+        Question: [{ name: "example.com.", type: 1 }],
+        Answer: [{ name: "example.com.", type: 1, TTL: 60, data: invalidAddress }]
+      }, "A", "example.com"),
+      error => error.message === "DNS_RECORD_RDATA_INVALID",
+      "Malformed A RDATA must be rejected rather than exposed as an address: " + invalidAddress
+    );
+  }
+
+  for (const invalidAddress of [
+    "2001:db8::g",
+    "1:2:3",
+    "192.0.2.1",
+    "2001:db8::1%eth0",
+    "[2001:db8::1]"
+  ]) {
+    assert.throws(
+      () => service.parseResponse({
+        Status: 0,
+        Question: [{ name: "example.com.", type: 28 }],
+        Answer: [{ name: "example.com.", type: 28, TTL: 60, data: invalidAddress }]
+      }, "AAAA", "example.com"),
+      error => error.message === "DNS_RECORD_RDATA_INVALID",
+      "Malformed AAAA RDATA must be rejected rather than exposed as an address: " + invalidAddress
+    );
+  }
+
   const cnameChainResponse = service.parseResponse({
     Status: 0,
     Question: [{ name: "www.example.com.", type: 1 }],
@@ -867,6 +916,17 @@ function response(payload, options = {}) {
   assert.equal(refused.complete, true);
   assert.equal(refused.results[0].outcome, "resolver-error");
   assert.equal(refused.resolverErrors[0].statusName, "REFUSED");
+
+  assert.equal(cnameFollowUp.results[0].cnameFollowUp.definitive, false);
+  assert.equal(
+    cnameFollowUp.results[0].cnameFollowUp.basis,
+    "CNAME_TARGET_NOT_RESOLVED_IN_ANSWER"
+  );
+  assert.equal(
+    cnameFollowUp.records[0].type,
+    "CNAME",
+    "A CNAME-only answer must preserve the alias record as evidence."
+  );
 
   const noData = await service.lookup("example.com", {
     types: ["A"],
