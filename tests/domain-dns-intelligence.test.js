@@ -265,6 +265,21 @@ function response(payload, options = {}) {
     "All records in the same RRset must have the same TTL."
   );
 
+  const rrsigTtlVariation = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "example.com.", type: 1 }],
+    Answer: [
+      { name: "example.com.", type: 1, TTL: 300, data: "192.0.2.24" },
+      { name: "example.com.", type: 46, TTL: 300, data: "a 13 2 300 1795991714 1795811714 34505 example.com. signature-one" },
+      { name: "example.com.", type: 46, TTL: 120, data: "a 13 2 300 1795991714 1795811714 34505 example.com. signature-two" }
+    ]
+  }, "A", "example.com");
+  assert.equal(
+    rrsigTtlVariation.records.length,
+    3,
+    "RRSIG records do not form RRsets and may legitimately carry different TTLs."
+  );
+
   assert.throws(
     () => service.parseResponse({
       Status: 0,

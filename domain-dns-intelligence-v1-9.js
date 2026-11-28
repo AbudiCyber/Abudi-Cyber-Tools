@@ -284,11 +284,15 @@
       const data = validateRecordText(answer.data);
       const type = TYPE_CODES[answer.type] || "TYPE" + answer.type;
       const rrsetKey = name + "|" + answer.type;
-      const previousTtl = rrsetTtls.get(rrsetKey);
-      if (previousTtl !== undefined && previousTtl !== answer.TTL) {
-        throw new Error("DNS_RRSET_TTL_MISMATCH");
+      // RRSIG records are associated with RRsets but do not themselves
+      // form RRsets; RFC 4035 explicitly exempts their TTLs from RRset rules.
+      if (answer.type !== 46) {
+        const previousTtl = rrsetTtls.get(rrsetKey);
+        if (previousTtl !== undefined && previousTtl !== answer.TTL) {
+          throw new Error("DNS_RRSET_TTL_MISMATCH");
+        }
+        rrsetTtls.set(rrsetKey, answer.TTL);
       }
-      rrsetTtls.set(rrsetKey, answer.TTL);
 
       const recordKey = rrsetKey + "|" + answer.TTL + "|" + data;
       if (seenRecords.has(recordKey)) {
