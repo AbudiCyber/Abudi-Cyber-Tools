@@ -306,21 +306,54 @@
 
     const chunks = [];
     let totalBytes = 0;
+    let pendingRead = null;
+    let cancellationStarted = false;
+    let readerLockReleased = false;
+
+    function releaseReaderLock() {
+      if (readerLockReleased) return;
+      try {
+        reader.releaseLock?.();
+        readerLockReleased = true;
+      } catch {
+        // A pending read can temporarily prevent release; retry when it settles.
+      }
+    }
 
     function cancelReader() {
+      if (cancellationStarted) return;
+      cancellationStarted = true;
+
+      if (pendingRead) {
+        Promise.resolve(pendingRead).then(
+          releaseReaderLock,
+          releaseReaderLock
+        );
+      }
+
       try {
         const cancellation = reader.cancel();
-        if (cancellation && typeof cancellation.catch === "function") {
-          cancellation.catch(() => {});
+        if (cancellation && typeof cancellation.then === "function") {
+          cancellation.then(releaseReaderLock, releaseReaderLock);
+        } else {
+          releaseReaderLock();
         }
       } catch {
+        releaseReaderLock();
         // Preserve the primary validation error when stream cleanup also fails.
       }
     }
 
     try {
       while (true) {
-        const part = await awaitWithAbort(reader.read(), signal, cancelReader);
+        pendingRead = reader.read();
+        let part;
+        try {
+          part = await awaitWithAbort(pendingRead, signal, cancelReader);
+        } finally {
+          pendingRead = null;
+          if (cancellationStarted) releaseReaderLock();
+        }
         if (part.done) break;
 
         const chunk = part.value;
@@ -356,11 +389,7 @@
       }
       throw new Error("DNS_RESPONSE_INVALID");
     } finally {
-      try {
-        reader.releaseLock?.();
-      } catch {
-        // A stream cleanup error must not replace the response validation result.
-      }
+      if (!cancellationStarted) releaseReaderLock();
     }
   }
 
@@ -415,9 +444,18 @@
         throw new Error("DNS_CONTENT_TYPE_INVALID");
       }
 
-      const contentLength = Number(response.headers?.get?.("content-length"));
-      if (Number.isFinite(contentLength) && contentLength > MAX_CONTENT_LENGTH) {
-        throw new Error("DNS_RESPONSE_TOO_LARGE");
+      const rawContentLength = response.headers?.get?.("content-length");
+      if (rawContentLength !== null && rawContentLength !== undefined && rawContentLength !== "") {
+        if (!/^(?:0|[1-9][0-9]*)$/.test(rawContentLength)) {
+          throw new Error("DNS_CONTENT_LENGTH_INVALID");
+        }
+        const contentLength = Number(rawContentLength);
+        if (!Number.isSafeInteger(contentLength)) {
+          throw new Error("DNS_CONTENT_LENGTH_INVALID");
+        }
+        if (contentLength > MAX_CONTENT_LENGTH) {
+          throw new Error("DNS_RESPONSE_TOO_LARGE");
+        }
       }
 
       const payload = await readJSONResponse(response, controller.signal);

@@ -458,6 +458,28 @@ function response(payload, options = {}) {
   });
   assert.equal(httpFailure.failures[0].error, "DNS_HTTP_ERROR");
 
+  const malformedContentLength = await service.lookup("example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }]
+    }, { contentLength: "1e6" })
+  });
+  assert.equal(
+    malformedContentLength.failures[0].error,
+    "DNS_CONTENT_LENGTH_INVALID",
+    "Content-Length must use the HTTP decimal integer grammar, not permissive Number() syntax."
+  );
+
+  const negativeContentLength = await service.lookup("example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }]
+    }, { contentLength: "-1" })
+  });
+  assert.equal(negativeContentLength.failures[0].error, "DNS_CONTENT_LENGTH_INVALID");
+
   const tooLarge = await service.lookup("example.com", {
     types: ["A"],
     fetchImpl: async () => response({
