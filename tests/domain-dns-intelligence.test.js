@@ -234,7 +234,7 @@ function response(payload, options = {}) {
     RA: true,
     Answer: [
       { name: "example.com.", type: 1, TTL: 300, data: "192.0.2.10" },
-      { name: "example.com.", type: 1, TTL: 60, data: "192.0.2.11" }
+      { name: "example.com.", type: 1, TTL: 300, data: "192.0.2.11" }
     ]
   }, "A", "example.com");
 
@@ -247,6 +247,70 @@ function response(payload, options = {}) {
   assert.equal(Object.isFrozen(parsed), true);
   assert.equal(Object.isFrozen(parsed.records), true);
   assert.equal(Object.isFrozen(parsed.records[0]), true);
+
+  assert.equal(parsed.resolverAuthenticatedData, true);
+  assert.equal(parsed.dnssecRecordsRequested, false);
+  assert.equal(parsed.dnssecValidation, "not-performed");
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [
+        { name: "example.com.", type: 1, TTL: 300, data: "192.0.2.20" },
+        { name: "example.com.", type: 1, TTL: 60, data: "192.0.2.21" }
+      ]
+    }, "A", "example.com"),
+    error => error.message === "DNS_RRSET_TTL_MISMATCH",
+    "All records in the same RRset must have the same TTL."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [
+        { name: "example.com.", type: 1, TTL: 300, data: "192.0.2.22" },
+        { name: "example.com.", type: 1, TTL: 300, data: "192.0.2.22" }
+      ]
+    }, "A", "example.com"),
+    error => error.message === "DNS_RR_DUPLICATE",
+    "Duplicate resource records must not be published as distinct answers."
+  );
+
+  const underscoreCname = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "alias.example.com.", type: 1 }],
+    Answer: [
+      { name: "alias.example.com.", type: 5, TTL: 60, data: "_service.example.net." },
+      { name: "_service.example.net.", type: 1, TTL: 60, data: "192.0.2.23" }
+    ]
+  }, "A", "alias.example.com");
+  assert.equal(
+    underscoreCname.records.length,
+    2,
+    "CNAME RDATA names may contain valid DNS labels that are not host labels, including underscore labels."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [{ name: "example.com.", type: 48, TTL: 300, data: "257 3 8 AwEAAQ==" }]
+    }, "A", "example.com"),
+    error => error.message === "DNS_ANSWER_TYPE_MISMATCH",
+    "DNSKEY is not a supplemental answer RR type for an A query."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [{ name: "example.com.", type: 43, TTL: 300, data: "12345 8 2 AABB" }]
+    }, "A", "example.com"),
+    error => error.message === "DNS_ANSWER_TYPE_MISMATCH",
+    "DS is not a supplemental answer RR type for an A query."
+  );
 
   const cnameChainResponse = service.parseResponse({
     Status: 0,
