@@ -15,7 +15,7 @@ const source = fs.readFileSync(sourcePath, "utf8");
 function createService(timerOverrides = {}) {
   // Deterministic PSL fixture for the domains used by this isolated DNS suite.
   // Include .net because the suffix-boundary regression case intentionally ends in attacker.net.
-  const testPublicSuffixes = ["co.uk", "com", "net", "arpa", "invalid"];
+  const testPublicSuffixes = ["co.uk", "com", "net", "arpa", "invalid", "test"];
 
   function getRegistrableDomain(hostname) {
     const labels = hostname.split(".");
@@ -177,11 +177,25 @@ function response(payload, options = {}) {
   }
 
   const additionalIanaSpecialUseHostnames = [
+    "device.test",
     "sensor.6tisch.arpa",
     "device.eap.arpa",
     "device.eap-noob.arpa",
     "nat64.ipv4only.arpa",
     "host.invalid"
+  ];
+
+  const ianaReverseDnsSpecialUseSuffixes = [
+    "10.in-addr.arpa",
+    "254.169.in-addr.arpa",
+    ...Array.from({ length: 16 }, (_, index) => (index + 16) + ".172.in-addr.arpa"),
+    "170.0.0.192.in-addr.arpa",
+    "171.0.0.192.in-addr.arpa",
+    "168.192.in-addr.arpa",
+    "8.e.f.ip6.arpa",
+    "9.e.f.ip6.arpa",
+    "a.e.f.ip6.arpa",
+    "b.e.f.ip6.arpa"
   ];
   for (const hostname of additionalIanaSpecialUseHostnames) {
     assert.throws(
@@ -189,6 +203,16 @@ function response(payload, options = {}) {
       error => error.message === "DNS_SPECIAL_USE_DOMAIN",
       "IANA special-use namespaces must not be disclosed to the public DNS provider: " + hostname
     );
+  }
+
+  for (const suffix of ianaReverseDnsSpecialUseSuffixes) {
+    for (const hostname of [suffix, "host." + suffix]) {
+      assert.throws(
+        () => service.normalizeHostname(hostname),
+        error => error.message === "DNS_SPECIAL_USE_DOMAIN",
+        "IANA reverse-DNS special-use namespaces and their subdomains must be blocked: " + hostname
+      );
+    }
   }
 
   assert.equal(
