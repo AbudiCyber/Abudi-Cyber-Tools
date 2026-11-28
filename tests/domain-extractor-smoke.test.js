@@ -80,7 +80,7 @@ function waitFor(condition, timeout = 5000) {
     );
 
     assert.ok(window.AbudiDomainBootstrap);
-    assert.equal(window.AbudiDomainBootstrap.version, "1.9.3");
+    assert.equal(window.AbudiDomainBootstrap.version, "1.9.4");
     assert.equal(
       window.document.querySelector('script[src^="domain-extractor-bootstrap-v1-9.js"]').getAttribute("src"),
       "domain-extractor-bootstrap-v1-9.js?v=1-9-28",
