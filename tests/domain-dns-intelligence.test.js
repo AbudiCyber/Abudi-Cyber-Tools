@@ -466,7 +466,7 @@ function response(payload, options = {}) {
     ]
   }, "A", "www.example.com");
   assert.deepEqual(
-    cnameChainResponse.records.map(record => record.type),
+    Array.from(cnameChainResponse.records, record => record.type),
     ["A", "CNAME"],
     "A response must accept records owned by a reachable CNAME target even when the answer array is not ordered."
   );
@@ -619,7 +619,7 @@ function response(payload, options = {}) {
   }, "A", "example.com");
   assert.equal(dnssecResponse.records.length, 0);
   assert.deepEqual(
-    dnssecResponse.dnssecRecords.map(record => record.type),
+    Array.from(dnssecResponse.dnssecRecords, record => record.type),
     ["RRSIG", "NSEC3"],
     "DNSSEC records returned by the resolver must be retained separately from ordinary answers."
   );
@@ -1610,17 +1610,17 @@ function response(payload, options = {}) {
   }));
   const concurrentResult = await concurrentLookup;
   assert.deepEqual(
-    concurrentResult.results.map(result => result.requestedType),
+    Array.from(concurrentResult.results, result => result.requestedType),
     ["A", "MX", "TXT"],
     "Results must preserve request order regardless of completion order."
   );
   assert.deepEqual(
-    concurrentResult.results.map(result => result.error || "SUCCESS"),
+    Array.from(concurrentResult.results, result => result.error || "SUCCESS"),
     ["SUCCESS", "DNS_HTTP_ERROR", "SUCCESS"]
   );
   assert.equal(concurrentResult.complete, false);
   assert.deepEqual(
-    concurrentResult.records.map(record => record.data),
+    Array.from(concurrentResult.records, record => record.data),
     ["192.0.2.91", "\"v=spf1 -all\""],
     "Independent successful records must survive a sibling query failure."
   );
