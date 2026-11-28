@@ -173,7 +173,10 @@
     return value;
   }
 
-  const DNSSEC_AUXILIARY_TYPES = new Set([43, 46, 47, 48, 50, 51, 59, 60]);
+  // Only signature and denial-of-existence records may accompany ordinary
+  // answer RRsets here. DS/DNSKEY/CDS/CDNSKEY are delegation/key material,
+  // not auxiliary data for an A/AAAA/etc. answer.
+  const DNSSEC_AUXILIARY_TYPES = new Set([46, 47, 50, 51]);
 
   function normalizeAnswerName(value, errorCode) {
     if (typeof value !== "string" || value.length === 0) {
@@ -205,7 +208,7 @@
       target.split(".").some(label =>
         label.length < 1 ||
         label.length > 63 ||
-        !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+        !/^[a-z0-9_](?:[a-z0-9_-]*[a-z0-9_])?$/.test(label)
       )
     ) {
       throw new Error("DNS_CNAME_TARGET_INVALID");
@@ -254,6 +257,8 @@
       throw new Error("DNS_ANSWER_SECTION_INVALID");
     }
 
+    const rrsetTtls = new Map();
+    const seenRecords = new Set();
     const normalizedAnswers = answers.map(answer => {
       if (
         !answer ||
@@ -278,6 +283,19 @@
       const name = normalizeAnswerName(answer.name, "DNS_RECORD_DATA_INVALID");
       const data = validateRecordText(answer.data);
       const type = TYPE_CODES[answer.type] || "TYPE" + answer.type;
+      const rrsetKey = name + "|" + answer.type;
+      const previousTtl = rrsetTtls.get(rrsetKey);
+      if (previousTtl !== undefined && previousTtl !== answer.TTL) {
+        throw new Error("DNS_RRSET_TTL_MISMATCH");
+      }
+      rrsetTtls.set(rrsetKey, answer.TTL);
+
+      const recordKey = rrsetKey + "|" + answer.TTL + "|" + data;
+      if (seenRecords.has(recordKey)) {
+        throw new Error("DNS_RR_DUPLICATE");
+      }
+      seenRecords.add(recordKey);
+
       const cnameTarget = answer.type === 5
         ? normalizeCnameTarget(data)
         : null;
@@ -355,7 +373,12 @@
       requestedType,
       status,
       statusName: STATUS_NAMES[status] || "RCODE_" + status,
+      // AD is asserted by the recursive resolver; this client does not
+      // independently validate signatures or build a DNSSEC chain of trust.
       authenticatedData: payload.AD === true,
+      resolverAuthenticatedData: payload.AD === true,
+      dnssecRecordsRequested: false,
+      dnssecValidation: "not-performed",
       recursionAvailable: payload.RA === true,
       truncated: payload.TC === true,
       records: Object.freeze(records)
@@ -672,7 +695,8 @@
 
       lines.push(
         item.requestedType + ": " + item.statusName +
-        " | DNSSEC AD flag: " + (item.authenticatedData ? "set" : "not set")
+        " | Resolver AD flag: " + (item.resolverAuthenticatedData ? "set" : "not set") +
+        " | Local DNSSEC validation: not performed"
       );
 
       if (item.records.length === 0) {
