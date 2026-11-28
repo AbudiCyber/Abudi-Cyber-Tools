@@ -452,12 +452,21 @@
     });
 
     const diagnostics = parseResolverDiagnostics(payload);
+    const statusName = STATUS_NAMES[status] || "RCODE_" + status;
+    const outcome = status === 0
+      ? (records.some(record => record.typeCode === TYPE_NUMBERS[requestedType])
+        ? "answer"
+        : "no-data")
+      : status === 3
+        ? "nxdomain"
+        : "resolver-error";
 
     return Object.freeze({
       hostname,
       requestedType,
       status,
-      statusName: STATUS_NAMES[status] || "RCODE_" + status,
+      statusName,
+      outcome,
       // AD is asserted by the recursive resolver; this client does not
       // independently validate signatures or build a DNSSEC chain of trust.
       authenticatedData: payload.AD === true,
@@ -748,7 +757,13 @@
     if (options.signal?.aborted) throw new Error("DNS_LOOKUP_CANCELLED");
 
     const records = results.flatMap(result => result.records);
+    // Transport/protocol failures mean no trustworthy DNS response was
+    // obtained. Resolver RCODE failures are tracked separately: a SERVFAIL
+    // response is complete at the transport layer, but did not resolve.
     const failures = results.filter(result => result.error);
+    const resolverErrors = results.filter(result => result.outcome === "resolver-error");
+    const negativeAnswers = results.filter(result => result.outcome === "nxdomain");
+    const noDataAnswers = results.filter(result => result.outcome === "no-data");
     return Object.freeze({
       hostname,
       provider: "Google Public DNS",
@@ -757,6 +772,9 @@
       results: Object.freeze(results),
       records: Object.freeze(records),
       failures: Object.freeze(failures),
+      resolverErrors: Object.freeze(resolverErrors),
+      negativeAnswers: Object.freeze(negativeAnswers),
+      noDataAnswers: Object.freeze(noDataAnswers),
       complete: failures.length === 0
     });
   }
@@ -783,6 +801,7 @@
 
       lines.push(
         item.requestedType + ": " + item.statusName +
+        " | Outcome: " + item.outcome +
         " | Resolver AD flag: " + (item.resolverAuthenticatedData ? "set" : "not set") +
         " | Local DNSSEC validation: not performed"
       );
@@ -818,10 +837,19 @@
 
     lines.push("");
     lines.push(
-      "Completeness: " + (result.complete ? "all queries completed" : "some queries failed")
+      "Transport completeness: " + (result.complete ? "all responses received and parsed" : "one or more transport/parser failures")
     );
     lines.push(
-      "Note: AD is a resolver-provided flag, not independent DNSSEC validation."
+      "Resolver errors: " + (result.resolverErrors?.length || 0)
+    );
+    lines.push(
+      "NXDOMAIN answers: " + (result.negativeAnswers?.length || 0)
+    );
+    lines.push(
+      "NOERROR/NODATA answers: " + (result.noDataAnswers?.length || 0)
+    );
+    lines.push(
+      "Note: transport completeness does not imply DNS resolution success. AD is resolver-provided, not independent DNSSEC validation."
     );
 
     return lines.join("\n");

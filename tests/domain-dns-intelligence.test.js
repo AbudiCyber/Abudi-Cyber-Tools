@@ -738,8 +738,53 @@ function response(payload, options = {}) {
     })
   });
   assert.equal(nxdomain.results[0].statusName, "NXDOMAIN");
+  assert.equal(nxdomain.results[0].outcome, "nxdomain");
   assert.equal(nxdomain.records.length, 0);
   assert.equal(nxdomain.complete, true);
+  assert.equal(nxdomain.failures.length, 0);
+  assert.equal(nxdomain.resolverErrors.length, 0);
+  assert.equal(nxdomain.negativeAnswers.length, 1);
+
+  const servfail = await service.lookup("example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 2,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [],
+      Comment: "Resolver could not complete the query."
+    })
+  });
+  assert.equal(servfail.complete, true, "A valid SERVFAIL response completed at the transport/protocol layer.");
+  assert.equal(servfail.failures.length, 0, "SERVFAIL is not a transport or parser failure.");
+  assert.equal(servfail.results[0].outcome, "resolver-error");
+  assert.equal(servfail.resolverErrors.length, 1);
+  assert.equal(servfail.resolverErrors[0].statusName, "SERVFAIL");
+  assert.match(service.format(servfail), /Resolver errors: 1/);
+  assert.match(service.format(servfail), /Outcome: resolver-error/);
+
+  const refused = await service.lookup("example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 5,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: []
+    })
+  });
+  assert.equal(refused.complete, true);
+  assert.equal(refused.results[0].outcome, "resolver-error");
+  assert.equal(refused.resolverErrors[0].statusName, "REFUSED");
+
+  const noData = await service.lookup("example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: []
+    })
+  });
+  assert.equal(noData.results[0].outcome, "no-data");
+  assert.equal(noData.noDataAnswers.length, 1);
+  assert.equal(noData.resolverErrors.length, 0);
 
   const badContentType = await service.lookup("example.com", {
     types: ["A"],
