@@ -31,6 +31,7 @@
     59: "CDS",
     60: "CDNSKEY",
     257: "CAA",
+    32768: "TA",
     32769: "DLV"
   });
   const TYPE_NUMBERS = Object.freeze(Object.fromEntries(
