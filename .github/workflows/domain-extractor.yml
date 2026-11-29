@@ -24,7 +24,7 @@ jobs:
           node-version: 22
 
       - name: Install test dependencies
-        run: npm install
+        run: npm ci
 
       - name: Validate repository JavaScript syntax
         run: npm run check:js-syntax
