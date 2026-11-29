@@ -514,7 +514,8 @@ function response(payload, options = {}) {
   const supplementalDnssecTypes = [
     [24, "SIG"], [25, "KEY"], [30, "NXT"], [43, "DS"],
     [46, "RRSIG"], [47, "NSEC"], [48, "DNSKEY"], [50, "NSEC3"],
-    [51, "NSEC3PARAM"], [59, "CDS"], [60, "CDNSKEY"], [32769, "DLV"]
+    [51, "NSEC3PARAM"], [59, "CDS"], [60, "CDNSKEY"],
+    [32768, "TA"], [32769, "DLV"]
   ];
   const responseWithSupplementalDnssec = service.parseResponse({
     Status: 0,

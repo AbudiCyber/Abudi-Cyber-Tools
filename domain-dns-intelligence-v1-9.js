@@ -297,7 +297,7 @@
   // Google documents that clients must tolerate DNSSEC RRs in JSON even
   // when DO=false. Keep known DNSSEC RRs separate from the requested answer.
   const DNSSEC_AUXILIARY_TYPES = new Set([
-    24, 25, 30, 43, 46, 47, 48, 50, 51, 59, 60, 32769
+    24, 25, 30, 43, 46, 47, 48, 50, 51, 59, 60, 32768, 32769
   ]);
   // DNSSEC companions permitted at a CNAME owner under RFC 2181/modern
   // DNSSEC semantics. Other DNSSEC metadata cannot legitimize CNAME coexistence.
