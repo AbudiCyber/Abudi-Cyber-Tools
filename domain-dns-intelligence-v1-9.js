@@ -28,11 +28,15 @@
     48: "DNSKEY",
     50: "NSEC3",
     51: "NSEC3PARAM",
+    54: "DELEGPARAM",
     59: "CDS",
     60: "CDNSKEY",
+    69: "UNECE",
+    70: "ISO",
     257: "CAA",
     32768: "TA",
-    32769: "DLV"
+    32769: "DLV",
+    61440: "DELEG"
   });
   const TYPE_NUMBERS = Object.freeze(Object.fromEntries(
     Object.entries(TYPE_CODES).map(([number, name]) => [name, Number(number)])
@@ -256,13 +260,15 @@
     EID: 31, NIMLOC: 32, ATMA: 34, NAPTR: 35, KX: 36, CERT: 37,
     A6: 38, DNAME: 39, SINK: 40, APL: 42, SSHFP: 44,
     IPSECKEY: 45, DHCID: 49, TLSA: 52, SMIMEA: 53,
-    HIP: 55, NINFO: 56, RKEY: 57, TALINK: 58, OPENPGPKEY: 61,
-    CSYNC: 62, ZONEMD: 63, SVCB: 64, HTTPS: 65, DSYNC: 66,
-    HHIT: 67, BRID: 68, SPF: 99,
+    DELEGPARAM: 54, HIP: 55, NINFO: 56, RKEY: 57, TALINK: 58,
+    OPENPGPKEY: 61, CSYNC: 62, ZONEMD: 63, SVCB: 64,
+    HTTPS: 65, DSYNC: 66, HHIT: 67, BRID: 68, UNECE: 69,
+    ISO: 70, SPF: 99,
     UINFO: 100, UID: 101, GID: 102, UNSPEC: 103, NID: 104,
     L32: 105, L64: 106, LP: 107, EUI48: 108, EUI64: 109,
     NXNAME: 128, URI: 256, AVC: 258, DOA: 259, AMTRELAY: 260,
-    RESINFO: 261, WALLET: 262, CLA: 263, IPN: 264, TA: 32768
+    RESINFO: 261, WALLET: 262, CLA: 263, IPN: 264,
+    TA: 32768, DELEG: 61440
   });
 
 

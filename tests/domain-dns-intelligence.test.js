@@ -351,20 +351,52 @@ function response(payload, options = {}) {
     "Unregistered mnemonic text must not be accepted as a Type Covered value."
   );
 
-  assert.throws(
-    () => service.parseResponse({
+  const registeredTypeCoveredCases = [
+    ["DELEGPARAM", 54],
+    ["UNECE", 69],
+    ["ISO", 70],
+    ["DELEG", 61440]
+  ];
+  for (const [mnemonic, code] of registeredTypeCoveredCases) {
+    const accepted = service.parseResponse({
       Status: 0,
       Question: [{ name: "example.com.", type: 1 }],
       Answer: [{
         name: "example.com.",
         type: 46,
         TTL: 300,
-        data: "DELEGPARAM 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
+        data: mnemonic + " 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
       }]
-    }, "A", "example.com"),
-    error => error.message === "DNS_RRSIG_DATA_INVALID",
-    "The unassigned IANA RR type 54 must not be accepted under a mnemonic."
-  );
+    }, "A", "example.com");
+    assert.equal(
+      accepted.dnssecRecords[0].type,
+      "RRSIG",
+      "IANA-registered Type Covered mnemonic must be accepted: " + mnemonic
+    );
+
+    assert.throws(
+      () => service.parseResponse({
+        Status: 0,
+        Question: [{ name: "example.com.", type: 1 }],
+        Answer: [
+          {
+            name: "example.com.",
+            type: 46,
+            TTL: 300,
+            data: mnemonic + " 13 2 300 20300101000000 20260101000000 12345 example.com. signature-one"
+          },
+          {
+            name: "example.com.",
+            type: 46,
+            TTL: 120,
+            data: "TYPE" + code + " 13 2 300 20300101000000 20260101000000 12345 example.com. signature-two"
+          }
+        ]
+      }, "A", "example.com"),
+      error => error.message === "DNS_RRSIG_TTL_MISMATCH",
+      "Registered mnemonics and their TYPE<number> forms must map to the same code: " + mnemonic
+    );
+  }
 
   const unassignedTypeCovered = service.parseResponse({
     Status: 0,
@@ -373,7 +405,7 @@ function response(payload, options = {}) {
       name: "example.com.",
       type: 46,
       TTL: 300,
-      data: "TYPE54 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
+      data: "TYPE71 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
     }]
   }, "A", "example.com");
   assert.equal(
