@@ -399,6 +399,40 @@ function response(payload, options = {}) {
     );
   }
 
+  for (const nonCoverableType of ["OPT", "TYPE41"]) {
+    assert.throws(
+      () => service.parseResponse({
+        Status: 0,
+        Question: [{ name: "example.com.", type: 1 }],
+        Answer: [{
+          name: "example.com.",
+          type: 46,
+          TTL: 300,
+          data: nonCoverableType + " 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
+        }]
+      }, "A", "example.com"),
+      error => error.message === "DNS_RRSIG_DATA_INVALID",
+      "OPT pseudo-RR must not be accepted as a signable RRset: " + nonCoverableType
+    );
+  }
+
+  for (const nonCoverableType of ["TYPE0", "TYPE249", "TYPE250", "TYPE251", "TYPE252", "TYPE253", "TYPE254", "TYPE255"]) {
+    assert.throws(
+      () => service.parseResponse({
+        Status: 0,
+        Question: [{ name: "example.com.", type: 1 }],
+        Answer: [{
+          name: "example.com.",
+          type: 46,
+          TTL: 300,
+          data: nonCoverableType + " 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
+        }]
+      }, "A", "example.com"),
+      error => error.message === "DNS_RRSIG_DATA_INVALID",
+      "Reserved and transaction meta RR types must not be accepted as covered data RRsets: " + nonCoverableType
+    );
+  }
+
   const privateTypeCovered = service.parseResponse({
     Status: 0,
     Question: [{ name: "example.com.", type: 1 }],

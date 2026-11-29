@@ -253,7 +253,7 @@
     HINFO: 13, MINFO: 14, RP: 17, AFSDB: 18, X25: 19, ISDN: 20,
     RT: 21, NSAP: 22, "NSAP-PTR": 23, PX: 26, GPOS: 27, LOC: 29,
     EID: 31, NIMLOC: 32, ATMA: 34, NAPTR: 35, KX: 36, CERT: 37,
-    A6: 38, DNAME: 39, SINK: 40, OPT: 41, APL: 42, SSHFP: 44,
+    A6: 38, DNAME: 39, SINK: 40, APL: 42, SSHFP: 44,
     IPSECKEY: 45, DHCID: 49, TLSA: 52, SMIMEA: 53,
     HIP: 55, NINFO: 56, RKEY: 57, TALINK: 58, OPENPGPKEY: 61,
     CSYNC: 62, ZONEMD: 63, SVCB: 64, HTTPS: 65, DSYNC: 66,
@@ -263,6 +263,11 @@
     NXNAME: 128, URI: 256, AVC: 258, DOA: 259, AMTRELAY: 260,
     RESINFO: 261, WALLET: 262, CLA: 263, IPN: 264, TA: 32768
   });
+
+
+  // These values identify reserved or transaction-control pseudo types,
+  // not signable DNS data RRsets (RFC 4034 / RFC 6891 / RFC 8945).
+  const NON_COVERABLE_RR_TYPES = new Set([0, 41, 249, 250, 251, 252, 253, 254, 255]);
 
   function normalizeRrsigTypeCovered(data) {
     const fields = data.trim().split(/\s+/);
@@ -277,7 +282,12 @@
     if (!generic) throw new Error("DNS_RRSIG_DATA_INVALID");
 
     const code = Number(generic[1]);
-    if (!Number.isInteger(code) || code < 0 || code > 65535) {
+    if (
+      !Number.isInteger(code) ||
+      code < 0 ||
+      code > 65535 ||
+      NON_COVERABLE_RR_TYPES.has(code)
+    ) {
       throw new Error("DNS_RRSIG_DATA_INVALID");
     }
 
