@@ -323,6 +323,46 @@ function response(payload, options = {}) {
     "The same RRSIG RDATA must not be repeated merely with a different TTL."
   );
 
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [
+        { name: "example.com.", type: 46, TTL: 300, data: "SVCB 13 2 300 20300101000000 20260101000000 12345 example.com. signature-one" },
+        { name: "example.com.", type: 46, TTL: 120, data: "TYPE64 13 2 300 20300101000000 20260101000000 12345 example.com. signature-two" }
+      ]
+    }, "A", "example.com"),
+    error => error.message === "DNS_RRSIG_TTL_MISMATCH",
+    "An IANA RR mnemonic and its TYPE<number> form must identify the same covered RRset."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [{
+        name: "example.com.",
+        type: 46,
+        TTL: 300,
+        data: "NOT-REGISTERED 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
+      }]
+    }, "A", "example.com"),
+    error => error.message === "DNS_RRSIG_DATA_INVALID",
+    "Unregistered mnemonic text must not be accepted as a Type Covered value."
+  );
+
+  const privateTypeCovered = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "example.com.", type: 1 }],
+    Answer: [{
+      name: "example.com.",
+      type: 46,
+      TTL: 300,
+      data: "TYPE65280 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
+    }]
+  }, "A", "example.com");
+  assert.equal(privateTypeCovered.dnssecRecords[0].type, "RRSIG");
+
   const rrsigTtlVariation = service.parseResponse({
     Status: 0,
     Question: [{ name: "example.com.", type: 1 }],

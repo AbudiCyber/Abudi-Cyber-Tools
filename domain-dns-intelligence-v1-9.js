@@ -243,26 +243,45 @@
     return value;
   }
 
-  // Parse only the RRSIG Type Covered field needed for TTL association.
-  // This does not validate signatures, keys, algorithms, or a DNSSEC trust chain.
+  // RRSIG Type Covered uses RR type mnemonics from the IANA registry;
+  // unknown/unassigned values use RFC 3597's TYPE<number> representation.
+  // This table is separate from query support: signatures can cover types
+  // that this client does not itself query.
+  const RRSIG_TYPE_CODES = Object.freeze({
+    ...TYPE_NUMBERS,
+    MD: 3, MF: 4, MB: 7, MG: 8, MR: 9, NULL: 10, WKS: 11,
+    HINFO: 13, MINFO: 14, RP: 17, AFSDB: 18, X25: 19, ISDN: 20,
+    RT: 21, NSAP: 22, "NSAP-PTR": 23, PX: 26, GPOS: 27, LOC: 29,
+    EID: 31, NIMLOC: 32, ATMA: 34, NAPTR: 35, KX: 36, CERT: 37,
+    A6: 38, DNAME: 39, SINK: 40, OPT: 41, APL: 42, SSHFP: 44,
+    IPSECKEY: 45, DHCID: 49, TLSA: 52, SMIMEA: 53, DELEGPARAM: 54,
+    HIP: 55, NINFO: 56, RKEY: 57, TALINK: 58, OPENPGPKEY: 61,
+    CSYNC: 62, ZONEMD: 63, SVCB: 64, HTTPS: 65, DSYNC: 66,
+    HHIT: 67, BRID: 68, UNECE: 69, ISO: 70, SPF: 99,
+    UINFO: 100, UID: 101, GID: 102, UNSPEC: 103, NID: 104,
+    L32: 105, L64: 106, LP: 107, EUI48: 108, EUI64: 109,
+    NXNAME: 128, URI: 256, AVC: 258, DOA: 259, AMTRELAY: 260,
+    RESINFO: 261, WALLET: 262, CLA: 263, IPN: 264, TA: 32768
+  });
+
   function normalizeRrsigTypeCovered(data) {
-    // Only the first presentation token identifies Type Covered. The
-    // remaining signature text may contain whitespace in its Base64 encoding.
     const fields = data.trim().split(/\s+/);
     if (fields.length < 9) throw new Error("DNS_RRSIG_DATA_INVALID");
     const name = fields[0].toUpperCase();
-    if (!/^(?:[A-Z][A-Z0-9-]*|TYPE[0-9]{1,5})$/.test(name)) {
+
+    if (Object.prototype.hasOwnProperty.call(RRSIG_TYPE_CODES, name)) {
+      return Object.freeze({ name, code: RRSIG_TYPE_CODES[name] });
+    }
+
+    const generic = /^TYPE([0-9]{1,5})$/.exec(name);
+    if (!generic) throw new Error("DNS_RRSIG_DATA_INVALID");
+
+    const code = Number(generic[1]);
+    if (!Number.isInteger(code) || code < 0 || code > 65535) {
       throw new Error("DNS_RRSIG_DATA_INVALID");
     }
-    let code = TYPE_NUMBERS[name];
-    if (code === undefined) {
-      const generic = /^TYPE([0-9]{1,5})$/.exec(name);
-      if (generic) code = Number(generic[1]);
-    }
-    if (code !== undefined && (!Number.isInteger(code) || code < 0 || code > 65535)) {
-      throw new Error("DNS_RRSIG_DATA_INVALID");
-    }
-    return Object.freeze({ name, code: code === undefined ? null : code });
+
+    return Object.freeze({ name, code });
   }
 
   // Google documents that clients must tolerate DNSSEC RRs in JSON even
