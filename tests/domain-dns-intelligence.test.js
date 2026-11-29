@@ -351,6 +351,37 @@ function response(payload, options = {}) {
     "Unregistered mnemonic text must not be accepted as a Type Covered value."
   );
 
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [{
+        name: "example.com.",
+        type: 46,
+        TTL: 300,
+        data: "DELEGPARAM 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
+      }]
+    }, "A", "example.com"),
+    error => error.message === "DNS_RRSIG_DATA_INVALID",
+    "The unassigned IANA RR type 54 must not be accepted under a mnemonic."
+  );
+
+  const unassignedTypeCovered = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "example.com.", type: 1 }],
+    Answer: [{
+      name: "example.com.",
+      type: 46,
+      TTL: 300,
+      data: "TYPE54 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
+    }]
+  }, "A", "example.com");
+  assert.equal(
+    unassignedTypeCovered.dnssecRecords[0].type,
+    "RRSIG",
+    "Unassigned Type Covered values remain representable using RFC 3597 TYPE notation."
+  );
+
   const privateTypeCovered = service.parseResponse({
     Status: 0,
     Question: [{ name: "example.com.", type: 1 }],
