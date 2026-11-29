@@ -329,14 +329,37 @@ function response(payload, options = {}) {
     Answer: [
       { name: "example.com.", type: 1, TTL: 300, data: "192.0.2.24" },
       { name: "example.com.", type: 46, TTL: 300, data: "a 13 2 300 1795991714 1795811714 34505 example.com. signature-one" },
-      { name: "example.com.", type: 46, TTL: 120, data: "a 13 2 300 1795991714 1795811714 34505 example.com. signature-two" }
+      { name: "example.com.", type: 46, TTL: 120, data: "aaaa 13 2 120 1795991714 1795811714 34505 example.com. signature-two" }
     ]
   }, "A", "example.com");
   assert.equal(rrsigTtlVariation.records.length, 1);
   assert.equal(
     rrsigTtlVariation.dnssecRecords.length,
     2,
-    "RRSIG records are retained separately and do not form RRsets; their TTLs may vary."
+    "RRSIGs covering different RRset types at one owner may have different TTLs."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [
+        { name: "example.com.", type: 46, TTL: 120, data: "a 13 2 300 1795991714 1795811714 34505 example.com. signature" },
+        { name: "example.com.", type: 1, TTL: 300, data: "192.0.2.25" }
+      ]
+    }, "A", "example.com"),
+    error => error.message === "DNS_RRSIG_TTL_MISMATCH",
+    "An RRSIG covering A must carry the same received TTL as the A RRset, regardless of answer order."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [{ name: "example.com.", type: 46, TTL: 300, data: "A 8 2" }]
+    }, "A", "example.com"),
+    error => error.message === "DNS_RRSIG_DATA_INVALID",
+    "Malformed RRSIG presentation data must be rejected."
   );
 
   assert.throws(
@@ -378,7 +401,9 @@ function response(payload, options = {}) {
       name: "unrelated-proof.example.net.",
       type,
       TTL: 300,
-      data: "bounded opaque DNSSEC data"
+      data: type === 46
+        ? "A 8 2 300 20300101000000 20260101000000 12345 example.com. signature"
+        : "bounded opaque DNSSEC data"
     }))
   }, "A", "example.com");
   assert.equal(

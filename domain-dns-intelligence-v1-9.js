@@ -243,6 +243,26 @@
     return value;
   }
 
+  // Parse only the RRSIG Type Covered field needed for TTL association.
+  // This does not validate signatures, keys, algorithms, or a DNSSEC trust chain.
+  function normalizeRrsigTypeCovered(data) {
+    const fields = data.trim().split(/\s+/);
+    if (fields.length !== 9) throw new Error("DNS_RRSIG_DATA_INVALID");
+    const name = fields[0].toUpperCase();
+    if (!/^(?:[A-Z][A-Z0-9-]*|TYPE[0-9]{1,5})$/.test(name)) {
+      throw new Error("DNS_RRSIG_DATA_INVALID");
+    }
+    let code = TYPE_NUMBERS[name];
+    if (code === undefined) {
+      const generic = /^TYPE([0-9]{1,5})$/.exec(name);
+      if (generic) code = Number(generic[1]);
+    }
+    if (code !== undefined && (!Number.isInteger(code) || code < 0 || code > 65535)) {
+      throw new Error("DNS_RRSIG_DATA_INVALID");
+    }
+    return Object.freeze({ name, code: code === undefined ? null : code });
+  }
+
   // Google documents that clients must tolerate DNSSEC RRs in JSON even
   // when DO=false. Keep known DNSSEC RRs separate from the requested answer.
   const DNSSEC_AUXILIARY_TYPES = new Set([
@@ -437,9 +457,11 @@
         validateAddressRdata(answer.type, data);
       }
       const type = TYPE_CODES[answer.type] || "TYPE" + answer.type;
+      const rrsigTypeCovered = answer.type === 46
+        ? normalizeRrsigTypeCovered(data)
+        : null;
       const rrsetKey = name + "|" + answer.type;
-      // RRSIG records are associated with RRsets but do not themselves
-      // form RRsets; RFC 4035 explicitly exempts their TTLs from RRset rules.
+
       if (answer.type !== 46) {
         const previousTtl = rrsetTtls.get(rrsetKey);
         if (previousTtl !== undefined && previousTtl !== answer.TTL) {
@@ -448,8 +470,6 @@
         rrsetTtls.set(rrsetKey, answer.TTL);
       }
 
-      // TTL is not part of an RR's identity. In particular, RRSIG
-      // records may carry different TTLs without becoming distinct data.
       const recordKey = rrsetKey + "|" + data;
       if (seenRecords.has(recordKey)) {
         throw new Error("DNS_RR_DUPLICATE");
@@ -460,8 +480,32 @@
         ? normalizeCnameTarget(data)
         : null;
 
-      return { name, typeCode: answer.type, type, ttl: answer.TTL, data, cnameTarget };
+      return {
+        name, typeCode: answer.type, type, ttl: answer.TTL, data, cnameTarget,
+        rrsigTypeCovered
+      };
     });
+
+    // RFC 4034 §3: each RRSIG TTL is associated with its Type Covered RRset.
+    // Different covered types at one owner may legitimately have different TTLs.
+    const rrsigTtls = new Map();
+    for (const record of normalizedAnswers) {
+      if (record.typeCode !== 46) continue;
+      const covered = record.rrsigTypeCovered;
+      const coveredKey = record.name + "|" +
+        (covered.code === null ? covered.name : "TYPECODE:" + covered.code);
+      const previousTtl = rrsigTtls.get(coveredKey);
+      if (previousTtl !== undefined && previousTtl !== record.ttl) {
+        throw new Error("DNS_RRSIG_TTL_MISMATCH");
+      }
+      rrsigTtls.set(coveredKey, record.ttl);
+      if (covered.code !== null) {
+        const coveredRrsetTtl = rrsetTtls.get(record.name + "|" + covered.code);
+        if (coveredRrsetTtl !== undefined && coveredRrsetTtl !== record.ttl) {
+          throw new Error("DNS_RRSIG_TTL_MISMATCH");
+        }
+      }
+    }
 
     // Follow only CNAME links reachable from the question owner. DNSSEC
     // auxiliary records are retained, but cannot make an unrelated owner
