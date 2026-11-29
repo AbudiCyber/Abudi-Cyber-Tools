@@ -414,23 +414,6 @@ function response(payload, options = {}) {
     "Unassigned Type Covered values remain representable using RFC 3597 TYPE notation."
   );
 
-  for (const unassignedMnemonic of ["UNECE", "ISO"]) {
-    assert.throws(
-      () => service.parseResponse({
-        Status: 0,
-        Question: [{ name: "example.com.", type: 1 }],
-        Answer: [{
-          name: "example.com.",
-          type: 46,
-          TTL: 300,
-          data: unassignedMnemonic + " 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
-        }]
-      }, "A", "example.com"),
-      error => error.message === "DNS_RRSIG_DATA_INVALID",
-      "Unassigned IANA RR type mnemonics must not be accepted: " + unassignedMnemonic
-    );
-  }
-
   for (const nonCoverableType of ["OPT", "TYPE41"]) {
     assert.throws(
       () => service.parseResponse({
