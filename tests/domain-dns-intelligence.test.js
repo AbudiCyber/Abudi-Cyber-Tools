@@ -1486,6 +1486,10 @@ function response(payload, options = {}) {
   let lateResponseFetchStarted;
   let resolveLateResponse;
   let lateResponseBodyCancelCalls = 0;
+  let resolveLateResponseBodyCancelled;
+  const lateResponseBodyCancelled = new Promise(resolve => {
+    resolveLateResponseBodyCancelled = resolve;
+  });
   const lateResponseFetchStartedPromise = new Promise(resolve => {
     lateResponseFetchStarted = resolve;
   });
@@ -1519,11 +1523,20 @@ function response(payload, options = {}) {
     body: {
       cancel() {
         lateResponseBodyCancelCalls += 1;
+        resolveLateResponseBodyCancelled();
         return Promise.resolve();
       }
     }
   });
-  await Promise.resolve();
+  const lateResponseCleanupObserved = await Promise.race([
+    lateResponseBodyCancelled.then(() => true),
+    new Promise(resolve => setTimeout(() => resolve(false), 100))
+  ]);
+  assert.equal(
+    lateResponseCleanupObserved,
+    true,
+    "A Response arriving after abort must eventually have its unread body cancelled."
+  );
   assert.equal(
     lateResponseBodyCancelCalls,
     1,
