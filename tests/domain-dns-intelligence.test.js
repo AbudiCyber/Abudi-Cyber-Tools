@@ -535,7 +535,7 @@ function response(payload, options = {}) {
     "DNSSEC extras must not be misclassified as A answers."
   );
   assert.equal(responseWithSupplementalDnssec.records.length, 0);
-  assert.equal(responseWithSupplementalDnssec.dnssecRecords.length, 12);
+  assert.equal(responseWithSupplementalDnssec.dnssecRecords.length, 13);
   assert.equal(
     JSON.stringify(responseWithSupplementalDnssec.dnssecRecords.map(record => record.type)),
     JSON.stringify(supplementalDnssecTypes.map(([, name]) => name)),
@@ -553,7 +553,7 @@ function response(payload, options = {}) {
       dnssecRecords: responseWithSupplementalDnssec.dnssecRecords,
       complete: true
     }),
-    /DNSSEC supplemental records \(unverified\): 12/
+    /DNSSEC supplemental records \(unverified\): 13/
   );
 
   const validAAAAResponse = service.parseResponse({
