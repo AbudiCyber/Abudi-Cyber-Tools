@@ -248,9 +248,9 @@
   function normalizeRrsigTypeCovered(data) {
     // Only the first presentation token identifies Type Covered. The
     // remaining signature text may contain whitespace in its Base64 encoding.
-    const firstField = /^\S+/.exec(data.trim());
-    if (!firstField) throw new Error("DNS_RRSIG_DATA_INVALID");
-    const name = firstField[0].toUpperCase();
+    const fields = data.trim().split(/\s+/);
+    if (fields.length < 9) throw new Error("DNS_RRSIG_DATA_INVALID");
+    const name = fields[0].toUpperCase();
     if (!/^(?:[A-Z][A-Z0-9-]*|TYPE[0-9]{1,5})$/.test(name)) {
       throw new Error("DNS_RRSIG_DATA_INVALID");
     }
