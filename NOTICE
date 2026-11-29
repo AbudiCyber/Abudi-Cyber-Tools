@@ -1,0 +1,8 @@
+Abudi Cyber Tools
+Copyright 2026 AbudiCyber
+
+This repository's original project code and documentation are licensed under the Apache License, Version 2.0. See the accompanying LICENSE file.
+
+Third-party components and data retain their own applicable licenses and notices. In particular, the Public Suffix List-derived data embedded in public-suffix-list-v1-9.js is separately identified in THIRD_PARTY_NOTICES.md and remains subject to the Mozilla Public License, Version 2.0 (MPL-2.0). The Apache License does not replace or relicense that third-party material.
+
+The Abudi Cyber Tools name and associated branding are not licensed by the Apache License except for the limited descriptive use permitted by its terms.

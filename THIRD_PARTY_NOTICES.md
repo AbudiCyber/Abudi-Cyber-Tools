@@ -1,5 +1,11 @@
 # Third-Party Notices
 
+## Project license and third-party materials
+
+Original Abudi Cyber Tools project code and documentation are licensed under the Apache License, Version 2.0, as stated in the repository's `LICENSE` and `NOTICE` files.
+
+Third-party components and data are not automatically relicensed under Apache-2.0. Their original licenses and notices continue to apply to those materials.
+
 ## Public Suffix List data
 
 The data embedded in `public-suffix-list-v1-9.js` is derived from the Public Suffix List maintained by the Public Suffix List project:
@@ -10,6 +16,6 @@ The data embedded in `public-suffix-list-v1-9.js` is derived from the Public Suf
 - Applicable license for that derived data file: Mozilla Public License 2.0 (MPL-2.0)
 - License text: https://www.mozilla.org/MPL/2.0/
 
-The MPL-2.0 notice in `public-suffix-list-v1-9.js` must be preserved when that file is copied or redistributed. This notice identifies the licensing of that third-party data file; it does not declare a license for the rest of Abudi Cyber Tools.
+The MPL-2.0 notice embedded in `public-suffix-list-v1-9.js` must be preserved. That file remains separately subject to MPL-2.0; the repository's Apache-2.0 project license does not replace, override, or relicense it.
 
-The repository's own project-wide license has not yet been selected. Until a project license is added, do not assume that the remaining project files are licensed for unrestricted reuse.
+When redistributing the repository or a derivative, preserve the applicable third-party license and attribution notices for the materials included in that distribution.
