@@ -328,7 +328,7 @@ function response(payload, options = {}) {
     Question: [{ name: "example.com.", type: 1 }],
     Answer: [
       { name: "example.com.", type: 1, TTL: 300, data: "192.0.2.24" },
-      { name: "example.com.", type: 46, TTL: 300, data: "a 13 2 300 1795991714 1795811714 34505 example.com. signature-one" },
+      { name: "example.com.", type: 46, TTL: 300, data: "a 13 2 300 1795991714 1795811714 34505 example.com. QUJD REVG" },
       { name: "example.com.", type: 46, TTL: 120, data: "aaaa 13 2 120 1795991714 1795811714 34505 example.com. signature-two" }
     ]
   }, "A", "example.com");
@@ -1479,6 +1479,56 @@ function response(payload, options = {}) {
     "A fetch response arriving after the deadline must not be accepted, even if the fetcher ignores AbortSignal."
   );
   assert.equal(delayedFetchResult.records.length, 0);
+
+  // If an injected fetcher ignores abort and later yields a Response, its
+  // unused body must still be cancelled to avoid retaining transport resources.
+  let lateResponseTimeout;
+  let lateResponseFetchStarted;
+  let resolveLateResponse;
+  let lateResponseBodyCancelCalls = 0;
+  const lateResponseFetchStartedPromise = new Promise(resolve => {
+    lateResponseFetchStarted = resolve;
+  });
+  const lateResponseService = createService({
+    setTimeout(callback, timeoutMs) {
+      assert.equal(timeoutMs, 500);
+      lateResponseTimeout = callback;
+      return "late-response-timeout";
+    },
+    clearTimeout(timerId) {
+      assert.equal(timerId, "late-response-timeout");
+    }
+  });
+  const lateResponseLookup = lateResponseService.lookup("example.com", {
+    types: ["A"],
+    timeoutMs: 500,
+    fetchImpl: async () => {
+      lateResponseFetchStarted();
+      return new Promise(resolve => {
+        resolveLateResponse = resolve;
+      });
+    }
+  });
+  await lateResponseFetchStartedPromise;
+  lateResponseTimeout();
+  const lateResponseResult = await lateResponseLookup;
+  assert.equal(lateResponseResult.failures[0].error, "DNS_TIMEOUT");
+  resolveLateResponse({
+    ok: true,
+    headers: { get: () => "application/dns-json" },
+    body: {
+      cancel() {
+        lateResponseBodyCancelCalls += 1;
+        return Promise.resolve();
+      }
+    }
+  });
+  await Promise.resolve();
+  assert.equal(
+    lateResponseBodyCancelCalls,
+    1,
+    "A Response arriving after abort must have its unread body cancelled exactly once."
+  );
 
   // A response body that ignores abort must not be accepted after the deadline either.
   let delayedBodyTimeout;

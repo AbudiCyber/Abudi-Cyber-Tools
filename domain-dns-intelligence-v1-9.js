@@ -246,9 +246,11 @@
   // Parse only the RRSIG Type Covered field needed for TTL association.
   // This does not validate signatures, keys, algorithms, or a DNSSEC trust chain.
   function normalizeRrsigTypeCovered(data) {
-    const fields = data.trim().split(/\s+/);
-    if (fields.length !== 9) throw new Error("DNS_RRSIG_DATA_INVALID");
-    const name = fields[0].toUpperCase();
+    // Only the first presentation token identifies Type Covered. The
+    // remaining signature text may contain whitespace in its Base64 encoding.
+    const firstField = /^\S+/.exec(data.trim());
+    if (!firstField) throw new Error("DNS_RRSIG_DATA_INVALID");
+    const name = firstField[0].toUpperCase();
     if (!/^(?:[A-Z][A-Z0-9-]*|TYPE[0-9]{1,5})$/.test(name)) {
       throw new Error("DNS_RRSIG_DATA_INVALID");
     }
@@ -654,7 +656,7 @@
     });
   }
 
-  function awaitWithAbort(value, signal, onAbort) {
+  function awaitWithAbort(value, signal, onAbort, onLateResolve) {
     if (signal.aborted) {
       if (typeof onAbort === "function") onAbort();
       const error = new Error("DNS_OPERATION_ABORTED");
@@ -664,6 +666,7 @@
 
     return new Promise((resolve, reject) => {
       let settled = false;
+      let aborted = false;
 
       const cleanup = () => {
         signal.removeEventListener("abort", abort);
@@ -677,6 +680,7 @@
       };
 
       const abort = () => {
+        aborted = true;
         try {
           if (typeof onAbort === "function") onAbort();
         } catch {
@@ -689,7 +693,19 @@
 
       signal.addEventListener("abort", abort, { once: true });
       Promise.resolve(value).then(
-        result => finish(resolve, result),
+        result => {
+          if (settled) {
+            if (aborted && typeof onLateResolve === "function") {
+              try {
+                onLateResolve(result);
+              } catch {
+                // Late resource cleanup must not replace the primary abort.
+              }
+            }
+            return;
+          }
+          finish(resolve, result);
+        },
         error => finish(reject, error)
       );
 
@@ -856,7 +872,7 @@
         referrerPolicy: "no-referrer",
         headers: { Accept: "application/x-javascript, application/json" },
         signal: controller.signal
-      }), controller.signal);
+      }), controller.signal, undefined, cancelResponseBody);
 
       if (!response || response.ok !== true) {
         cancelResponseBody(response);
