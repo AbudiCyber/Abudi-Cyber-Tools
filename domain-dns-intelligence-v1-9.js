@@ -294,6 +294,7 @@
       !Number.isInteger(code) ||
       code < 0 ||
       code > 65535 ||
+      (code >= 61440 && code <= 65279) ||
       NON_COVERABLE_RR_TYPES.has(code)
     ) {
       throw new Error("DNS_RRSIG_DATA_INVALID");
