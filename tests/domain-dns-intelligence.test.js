@@ -768,6 +768,22 @@ function response(payload, options = {}) {
   assert.equal(dnameRedirectResponse.dnameRecords.length, 1);
   assert.equal(dnameRedirectResponse.dnameRecords[0].name, "redirect.cloudflare.com");
   assert.equal(dnameRedirectResponse.dnssecRecords.length, 1);
+  const dnameReport = service.format({
+    hostname: "host.redirect.cloudflare.com",
+    records: dnameRedirectResponse.records,
+    results: [dnameRedirectResponse],
+    dnameRecords: dnameRedirectResponse.dnameRecords,
+    dnssecRecords: dnameRedirectResponse.dnssecRecords,
+    resolverErrors: [],
+    negativeAnswers: [],
+    noDataCandidates: [],
+    cnameFollowUps: [],
+    aliasTargetNxdomain: [],
+    complete: true
+  });
+  assert.match(dnameReport, /DNAME redirection records:/);
+  assert.match(dnameReport, /redirect\.cloudflare\.com/);
+  assert.match(dnameReport, /host\.new\.cloudflare\.net/);
 
   const dnameCnameQuery = service.parseResponse({
     Status: 0,
