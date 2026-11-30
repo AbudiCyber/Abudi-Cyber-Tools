@@ -1430,7 +1430,7 @@ function response(payload, options = {}) {
         name: "SIIVF9CB0GUDEEVU8VNDLR7RVHF9USL5.nsec3.uk.",
         type: 46,
         TTL: 900,
-        data: "nsec3 14 3 900 1798689928 1795664165 50209 nsec3.uk. 01RBu145e8DiffE7sEPd7s/Id380k+XzN/EDKhiJHCCmSDin2BA0m9EtZ5D/9qbHQSTug+prlSdatZ2n/f4VaA8QZmXfHrpG8g7n74ARGRdoX2NXkIPXd1JFIl"
+        data: "nsec3 14 3 900 1798689928 1795664165 50209 nsec3.uk. 01RBu145e8DiffE7sEPd7s/Id380k+XzN/EDKhiJHCCmSDin2BA0m9EtZ5D/9qbHQSTug+prlSdatZ2n/f4VaA8QZmXfHrpG8g7n74ARGRdoX2NXkIPXdGGTYkm1JFIl"
       }
     ]
   }, "A", "nxd-rhs-cname.nsec3.uk");
