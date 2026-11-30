@@ -577,6 +577,58 @@
       throw new Error("DNS_AUTHORITY_SECTION_INVALID");
     }
 
+    const normalizedAuthority = authority.map(record => {
+      if (
+        !record ||
+        typeof record !== "object" ||
+        Array.isArray(record) ||
+        !Number.isInteger(record.type) ||
+        record.type < 0 ||
+        record.type > 65535 ||
+        typeof record.data !== "string" ||
+        !Number.isInteger(record.TTL) ||
+        record.TTL < 0 ||
+        record.TTL > 0x7FFFFFFF
+      ) {
+        throw new Error("DNS_AUTHORITY_RECORD_INVALID");
+      }
+      return Object.freeze({
+        name: normalizeAnswerName(record.name, "DNS_AUTHORITY_RECORD_INVALID"),
+        type: TYPE_CODES[record.type] || "TYPE" + record.type,
+        typeCode: record.type,
+        ttl: record.TTL,
+        data: validateRecordText(record.data)
+      });
+    });
+
+    const authorityRrsetTtls = new Map();
+    const authorityRrsigTtls = new Map();
+    for (const record of normalizedAuthority) {
+      const key = record.name + "|" + record.typeCode;
+      if (record.typeCode !== 46) {
+        const previous = authorityRrsetTtls.get(key);
+        if (previous !== undefined && previous !== record.ttl) {
+          throw new Error("DNS_AUTHORITY_RRSET_TTL_MISMATCH");
+        }
+        authorityRrsetTtls.set(key, record.ttl);
+      } else {
+        const covered = normalizeRrsigTypeCovered(record.data, record.name);
+        const coveredKey = record.name + "|" +
+          (covered.code === null ? covered.name : "TYPECODE:" + covered.code);
+        const previous = authorityRrsigTtls.get(coveredKey);
+        if (previous !== undefined && previous !== record.ttl) {
+          throw new Error("DNS_AUTHORITY_RRSIG_TTL_MISMATCH");
+        }
+        authorityRrsigTtls.set(coveredKey, record.ttl);
+        if (covered.code !== null) {
+          const coveredTtl = authorityRrsetTtls.get(record.name + "|" + covered.code);
+          if (coveredTtl !== undefined && coveredTtl !== record.ttl) {
+            throw new Error("DNS_AUTHORITY_RRSIG_TTL_MISMATCH");
+          }
+        }
+      }
+    }
+
     const rrsetTtls = new Map();
     const seenRecords = new Set();
     const normalizedAnswers = answers.map(answer => {
@@ -918,7 +970,13 @@
       extendedDnsErrors: diagnostics.extendedDnsErrors,
       diagnosticWarnings: diagnostics.diagnosticWarnings,
       records: Object.freeze(records),
-      dnssecRecords: Object.freeze(dnssecRecords)
+      dnssecRecords: Object.freeze(dnssecRecords),
+      authorityRecords: Object.freeze(normalizedAuthority.map(record => Object.freeze({
+        name: record.name,
+        type: record.type,
+        ttl: record.ttl,
+        data: record.data
+      })))
     });
   }
 
@@ -1284,6 +1342,19 @@
         );
       }
 
+      if (item.authorityRecords?.length) {
+        const authorityTypes = [...new Set(item.authorityRecords.map(record => record.type))];
+        lines.push(
+          "  Authority-section evidence (unverified): " +
+          item.authorityRecords.length + " records [" + authorityTypes.join(", ") + "]"
+        );
+        for (const record of item.authorityRecords) {
+          lines.push(
+            "  AUTHORITY | " + record.type + " | TTL " + record.ttl + "s | " +
+            record.name + " | " + record.data
+          );
+        }
+      }
       if (item.dnameRecords?.length) {
         lines.push("  DNAME redirection records:");
         for (const record of item.dnameRecords) {
