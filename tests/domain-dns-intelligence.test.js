@@ -1476,6 +1476,29 @@ function response(payload, options = {}) {
     error => error.message === "DNS_AUTHORITY_RRSIG_TTL_MISMATCH",
     "Authority RRSIG TTL must match the TTL of its covered SOA RRset."
   );
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [
+        { name: "example.net.", type: 46, TTL: 800, data: "SOA 13 2 900 20300101000000 20260101000000 12345 example.net. QUJD" },
+        { name: "example.net.", type: 6, TTL: 900, data: "ns.example.net. hostmaster.example.net. 1 3600 600 86400 300" }
+      ]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_AUTHORITY_RRSIG_TTL_MISMATCH",
+    "Authority RRSIG TTL validation must not depend on Answer/Authority record order."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [{ name: "example.net.", type: 6, TTL: -1, data: "ns.example.net. hostmaster.example.net. 1 3600 600 86400 300" }]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_AUTHORITY_RECORD_INVALID",
+    "Malformed Authority TTL values must be rejected."
+  );
+
 
 
   assert.throws(
