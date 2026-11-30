@@ -1361,6 +1361,122 @@ function response(payload, options = {}) {
   assert.equal(aliasTargetNxdomain.negativeAnswers.length, 0);
   assert.equal(aliasTargetNxdomain.aliasTargetNxdomain.length, 1);
 
+  const liveNsec3AliasNxDomain = service.parseResponse({
+    Status: 3,
+    TC: false,
+    RD: true,
+    RA: true,
+    AD: true,
+    CD: false,
+    Question: [{ name: "nxd-rhs-cname.nsec3.uk.", type: 1 }],
+    Answer: [
+      {
+        name: "nxd-rhs-cname.nsec3.uk.",
+        type: 5,
+        TTL: 300,
+        data: "this.does.not.exist.nsec3.uk."
+      },
+      {
+        name: "nxd-rhs-cname.nsec3.uk.",
+        type: 46,
+        TTL: 300,
+        data: "cname 14 3 300 1798650825 1795625361 50209 nsec3.uk. OqL/YEQQFPjmx0en8pYVekkU7J/ifvjgbFlvVkGsd5Pr3mD8jNcn1B2vjmEgfOLTAyKG6wdxlfYwEhD9WXZcOspeAXYDyn6fMrawLHg/1fJwifLjCzNeAD7Qu78QU/nz"
+      }
+    ],
+    Authority: [
+      {
+        name: "nsec3.uk.",
+        type: 6,
+        TTL: 900,
+        data: "ns.junesta.net.uk. hostmaster.junesta.com. 1795667765 14400 900 2419200 900"
+      },
+      {
+        name: "nsec3.uk.",
+        type: 46,
+        TTL: 900,
+        data: "soa 14 2 86400 1798691765 1795664165 50209 nsec3.uk. 06+YnCycgfMWSG7fYqDqRJquT6FyMNLCeIFc8rZSLK2LVOoxsKbyTtb36rM4IOHjNo6pP6sNY7ed5ciSCjFeVMg+ONmopJKkqZOj4h8+loeB2+Pfvyb3ZT73L0mJhmfh"
+      },
+      {
+        name: "TE876MNU8R2NQR74E1MINODE9L14859Q.nsec3.uk.",
+        type: 50,
+        TTL: 900,
+        data: "1 0 0 - TH1V6CUSEPI102LC8GUGUHOMNU9OJDNR A NS SOA MX TXT AAAA RRSIG DNSKEY NSEC3PARAM CDS CDNSKEY CAA"
+      },
+      {
+        name: "TE876MNU8R2NQR74E1MINODE9L14859Q.nsec3.uk.",
+        type: 46,
+        TTL: 900,
+        data: "nsec3 14 3 900 1798680284 1795655616 50209 nsec3.uk. anMH7CZ603XrY1McA8O4tOAqiDpwD55HGnhhUZawaC5cx3HNPkSiu85E5ejBn1tkl5YZDd8un4ZzMky7nzPuYT87iKoWI2hk5i7xspkgtbmaK82qVRW0ZGcDEx90sskl"
+      },
+      {
+        name: "ACBUQA046EOUI103ES8D7RRF93IMIESS.nsec3.uk.",
+        type: 50,
+        TTL: 900,
+        data: "1 0 0 - BGVAU48QF8MIP7D1LK6T714PN3PMH5D9"
+      },
+      {
+        name: "ACBUQA046EOUI103ES8D7RRF93IMIESS.nsec3.uk.",
+        type: 46,
+        TTL: 900,
+        data: "nsec3 14 3 900 1798659014 1795632051 50209 nsec3.uk. QialRBNAOrxMpFsCCSKMG1jTVRNZm/9g9qlY0EqFmDCSpUiVaoQhsLnTArXnEXni+s3NWgHtxkMR71zLRXzpg0pyJN40WFUbaxvsuW5KCIX5YE0f/D6xdx8mftdVlJzH"
+      },
+      {
+        name: "SIIVF9CB0GUDEEVU8VNDLR7RVHF9USL5.nsec3.uk.",
+        type: 50,
+        TTL: 900,
+        data: "1 0 0 - T26RQBM0NG4ICUQUORUO3U0PP797EE52 TXT RRSIG"
+      },
+      {
+        name: "SIIVF9CB0GUDEEVU8VNDLR7RVHF9USL5.nsec3.uk.",
+        type: 46,
+        TTL: 900,
+        data: "nsec3 14 3 900 1798689928 1795664165 50209 nsec3.uk. 01RBu145e8DiffE7sEPd7s/Id380k+XzN/EDKhiJHCCmSDin2BA0m9EtZ5D/9qbHQSTug+prlSdatZ2n/f4VaA8QZmXfHrpG8g7n74ARGRdoX2NXkIPXd1JFIl"
+      }
+    ]
+  }, "A", "nxd-rhs-cname.nsec3.uk");
+  assert.equal(liveNsec3AliasNxDomain.outcome, "alias-target-nxdomain");
+  assert.equal(liveNsec3AliasNxDomain.resolverAuthenticatedData, true);
+  assert.equal(liveNsec3AliasNxDomain.records.length, 1);
+  assert.equal(liveNsec3AliasNxDomain.dnssecRecords.length, 1);
+  assert.equal(liveNsec3AliasNxDomain.authorityRecords.length, 8);
+  assert.equal(
+    liveNsec3AliasNxDomain.authorityRecords.filter(record => record.type === "NSEC3").length,
+    3
+  );
+  assert.equal(
+    liveNsec3AliasNxDomain.authorityRecords.filter(record => record.type === "RRSIG").length,
+    4
+  );
+  assert.match(
+    service.format({
+      hostname: "nxd-rhs-cname.nsec3.uk",
+      records: liveNsec3AliasNxDomain.records,
+      results: [liveNsec3AliasNxDomain],
+      resolverErrors: [],
+      negativeAnswers: [],
+      aliasTargetNxdomain: [liveNsec3AliasNxDomain],
+      noDataCandidates: [],
+      cnameFollowUps: [],
+      dnameRecords: [],
+      dnssecRecords: liveNsec3AliasNxDomain.dnssecRecords,
+      complete: true
+    }),
+    /Authority-section evidence \(unverified\): 8 records \[SOA, RRSIG, NSEC3\]/
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [
+        { name: "example.net.", type: 6, TTL: 900, data: "ns.example.net. hostmaster.example.net. 1 3600 600 86400 300" },
+        { name: "example.net.", type: 46, TTL: 800, data: "SOA 13 2 900 20300101000000 20260101000000 12345 example.net. QUJD" }
+      ]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_AUTHORITY_RRSIG_TTL_MISMATCH",
+    "Authority RRSIG TTL must match the TTL of its covered SOA RRset."
+  );
+
 
   assert.throws(
     () => service.parseResponse({
