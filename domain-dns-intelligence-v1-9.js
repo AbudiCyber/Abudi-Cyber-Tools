@@ -22,6 +22,7 @@
     25: "KEY",
     30: "NXT",
     33: "SRV",
+    39: "DNAME",
     43: "DS",
     46: "RRSIG",
     47: "NSEC",
