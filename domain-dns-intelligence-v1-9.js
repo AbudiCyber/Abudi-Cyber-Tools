@@ -66,6 +66,14 @@
   });
   // IANA special-use namespaces must not be disclosed to a public resolver.
   // IANA specifies that special-use status also applies to subdomains.
+  // RFC 6761 §6.5: example names must be treated as ordinary DNS names.
+  // They are deliberately exempt from the public-suffix registrability gate.
+  const RFC6761_EXAMPLE_SUFFIXES = Object.freeze([
+    "example",
+    "example.com",
+    "example.net",
+    "example.org"
+  ]);
   const SPECIAL_USE_SUFFIXES = Object.freeze([
     "localhost",
     "local",
@@ -174,8 +182,14 @@
       throw new Error("INVALID_DNS_HOSTNAME");
     }
 
+    const isRfc6761ExampleName = RFC6761_EXAMPLE_SUFFIXES.some(suffix =>
+      hostname === suffix || hostname.endsWith("." + suffix)
+    );
     const intelligence = window.AbudiPublicSuffixService?.analyze(hostname);
-    if (!intelligence || intelligence.registrableDomain === "none") {
+    if (
+      !isRfc6761ExampleName &&
+      (!intelligence || intelligence.registrableDomain === "none")
+    ) {
       throw new Error("DNS_REQUIRES_REGISTRABLE_DOMAIN");
     }
 
