@@ -276,7 +276,28 @@
   // not signable DNS data RRsets (RFC 4034 / RFC 6891 / RFC 8945).
   const NON_COVERABLE_RR_TYPES = new Set([0, 41, 46, 249, 250, 251, 252, 253, 254, 255, 65535]);
 
-  function normalizeRrsigTypeCovered(data) {
+  function isValidRrsigTime(value) {
+    if (/^[0-9]{1,10}$/.test(value)) {
+      return Number(value) <= 0xFFFFFFFF;
+    }
+    if (!/^[0-9]{14}$/.test(value)) return false;
+
+    const year = Number(value.slice(0, 4));
+    const month = Number(value.slice(4, 6));
+    const day = Number(value.slice(6, 8));
+    const hour = Number(value.slice(8, 10));
+    const minute = Number(value.slice(10, 12));
+    const second = Number(value.slice(12, 14));
+    if (
+      year < 1 || month < 1 || month > 12 ||
+      hour > 23 || minute > 59 || second > 59
+    ) return false;
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    return day >= 1 && day <= days[month - 1];
+  }
+
+  function normalizeRrsigTypeCovered(data, ownerName) {
     const fields = data.trim().split(/\s+/);
     if (fields.length < 9) throw new Error("DNS_RRSIG_DATA_INVALID");
     const name = fields[0].toUpperCase();
@@ -296,6 +317,45 @@
       code > 65535 ||
       (code >= 61440 && code <= 65279 && code !== 61440) ||
       NON_COVERABLE_RR_TYPES.has(code)
+    ) {
+      throw new Error("DNS_RRSIG_DATA_INVALID");
+    }
+
+    const algorithm = fields[1];
+    const labels = fields[2];
+    const originalTtl = fields[3];
+    const expiration = fields[4];
+    const inception = fields[5];
+    const keyTag = fields[6];
+    const signerName = fields[7];
+    const signature = fields.slice(8).join("");
+
+    if (
+      !/^[0-9]{1,3}$/.test(algorithm) ||
+      Number(algorithm) > 255 ||
+      !/^[0-9]{1,3}$/.test(labels) ||
+      Number(labels) > ownerName.split(".").length ||
+      !/^[0-9]{1,10}$/.test(originalTtl) ||
+      Number(originalTtl) > 0xFFFFFFFF ||
+      !isValidRrsigTime(expiration) ||
+      !isValidRrsigTime(inception) ||
+      !/^[0-9]{1,5}$/.test(keyTag) ||
+      Number(keyTag) > 65535
+    ) {
+      throw new Error("DNS_RRSIG_DATA_INVALID");
+    }
+
+    try {
+      normalizeAnswerName(signerName, "DNS_RRSIG_DATA_INVALID");
+    } catch {
+      throw new Error("DNS_RRSIG_DATA_INVALID");
+    }
+
+    const compactSignature = signature.replace(/\\s+/g, "");
+    if (
+      !compactSignature ||
+      compactSignature.length % 4 !== 0 ||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(compactSignature)
     ) {
       throw new Error("DNS_RRSIG_DATA_INVALID");
     }
@@ -511,7 +571,7 @@
       }
       const type = TYPE_CODES[answer.type] || "TYPE" + answer.type;
       const rrsigTypeCovered = answer.type === 46
-        ? normalizeRrsigTypeCovered(data)
+        ? normalizeRrsigTypeCovered(data, name)
         : null;
       const rrsetKey = name + "|" + answer.type;
 
