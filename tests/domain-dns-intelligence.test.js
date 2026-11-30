@@ -768,6 +768,35 @@ function response(payload, options = {}) {
   assert.equal(dnameRedirectResponse.dnameRecords[0].name, "redirect.cloudflare.com");
   assert.equal(dnameRedirectResponse.dnssecRecords.length, 1);
 
+  const dnameCnameQuery = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "host.redirect.cloudflare.com.", type: 5 }],
+    Answer: [
+      { name: "redirect.cloudflare.com.", type: 39, TTL: 300, data: "new.cloudflare.net." },
+      { name: "redirect.cloudflare.com.", type: 46, TTL: 300, data: "DNAME 13 3 300 1796169500 1795989500 34505 cloudflare.com. QUJD" },
+      { name: "host.redirect.cloudflare.com.", type: 5, TTL: 300, data: "host.new.cloudflare.net." }
+    ]
+  }, "CNAME", "host.redirect.cloudflare.com");
+  assert.equal(dnameCnameQuery.records.length, 1);
+  assert.equal(dnameCnameQuery.records[0].type, "CNAME");
+  assert.equal(dnameCnameQuery.dnameRecords.length, 1);
+  assert.equal(dnameCnameQuery.dnssecRecords.length, 1);
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "host.redirect.cloudflare.com.", type: 1 }],
+      Answer: [
+        { name: "redirect.cloudflare.com.", type: 39, TTL: 300, data: "new.cloudflare.net." },
+        { name: "host.redirect.cloudflare.com.", type: 5, TTL: 60, data: "host.new.cloudflare.net." },
+        { name: "host.new.cloudflare.net.", type: 1, TTL: 60, data: "192.0.2.142" }
+      ]
+    }, "A", "host.redirect.cloudflare.com"),
+    error => error.message === "DNS_DNAME_TTL_MISMATCH",
+    "A synthesized CNAME TTL must equal its DNAME TTL."
+  );
+
+
   assert.throws(
     () => service.parseResponse({
       Status: 0,
@@ -1298,6 +1327,17 @@ function response(payload, options = {}) {
   assert.equal(aliasTargetNxdomain.records.length, 1);
   assert.equal(aliasTargetNxdomain.negativeAnswers.length, 0);
   assert.equal(aliasTargetNxdomain.aliasTargetNxdomain.length, 1);
+
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [{ name: "cloudflare.com.", type: 1, TTL: 60, data: "192.0.2.143" }]
+    }, "A", "cloudflare.com"),
+    error => error.message === "DNS_NXDOMAIN_ANSWER_CONFLICT",
+    "NXDOMAIN must not be combined with an ordinary requested RRset for the same terminal name."
+  );
 
 
 
