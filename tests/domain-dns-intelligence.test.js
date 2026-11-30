@@ -414,7 +414,7 @@ function response(payload, options = {}) {
     "Unassigned Type Covered values remain representable using RFC 3597 TYPE notation."
   );
 
-  for (const nonCoverableType of ["OPT", "TYPE41"]) {
+  for (const nonCoverableType of ["OPT", "TYPE41", "RRSIG", "TYPE46"]) {
     assert.throws(
       () => service.parseResponse({
         Status: 0,
@@ -427,7 +427,7 @@ function response(payload, options = {}) {
         }]
       }, "A", "example.com"),
       error => error.message === "DNS_RRSIG_DATA_INVALID",
-      "OPT pseudo-RR must not be accepted as a signable RRset: " + nonCoverableType
+      "Non-coverable RR types must not be accepted as signable RRsets: " + nonCoverableType
     );
   }
 
