@@ -682,6 +682,21 @@ function response(payload, options = {}) {
     error => error.message === "DNS_ANSWER_TYPE_MISMATCH",
     "An A query must not expose an unrelated AAAA record as an A-query answer."
   );
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [{
+        name: "unrelated.example.net.",
+        type: 46,
+        TTL: 60,
+        data: "A 13 2 60 1796168736 1795988736 34505 example.net. signature"
+      }]
+    }, "A", "cloudflare.com"),
+    error => error.message === "DNS_ANSWER_OWNER_MISMATCH",
+    "DNSSEC auxiliary records from owners outside the queried name and reachable CNAME chain must not be attributed to this response."
+  );
+
 
   assert.throws(
     () => service.parseResponse({
