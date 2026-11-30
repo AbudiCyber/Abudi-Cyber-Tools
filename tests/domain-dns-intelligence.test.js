@@ -729,6 +729,59 @@ function response(payload, options = {}) {
     "A response must accept records owned by a reachable CNAME target even when the answer array is not ordered."
   );
 
+
+  const dnameRedirectResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "host.redirect.cloudflare.com.", type: 1 }],
+    Answer: [
+      {
+        name: "redirect.cloudflare.com.",
+        type: 39,
+        TTL: 300,
+        data: "new.cloudflare.net."
+      },
+      {
+        name: "redirect.cloudflare.com.",
+        type: 46,
+        TTL: 300,
+        data: "DNAME 13 3 300 1796169500 1795989500 34505 cloudflare.com. QUJD"
+      },
+      {
+        name: "host.redirect.cloudflare.com.",
+        type: 5,
+        TTL: 300,
+        data: "host.new.cloudflare.net."
+      },
+      {
+        name: "host.new.cloudflare.net.",
+        type: 1,
+        TTL: 60,
+        data: "192.0.2.140"
+      }
+    ]
+  }, "A", "host.redirect.cloudflare.com");
+  assert.equal(dnameRedirectResponse.outcome, "answer");
+  assert.equal(dnameRedirectResponse.records.some(record =>
+    record.type === "A" && record.name === "host.new.cloudflare.net"
+  ), true);
+  assert.equal(dnameRedirectResponse.dnameRecords.length, 1);
+  assert.equal(dnameRedirectResponse.dnameRecords[0].name, "redirect.cloudflare.com");
+  assert.equal(dnameRedirectResponse.dnssecRecords.length, 1);
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "host.redirect.cloudflare.com.", type: 1 }],
+      Answer: [
+        { name: "redirect.cloudflare.com.", type: 39, TTL: 300, data: "new.cloudflare.net." },
+        { name: "host.redirect.cloudflare.com.", type: 5, TTL: 300, data: "host.attacker.net." },
+        { name: "host.attacker.net.", type: 1, TTL: 60, data: "192.0.2.141" }
+      ]
+    }, "A", "host.redirect.cloudflare.com"),
+    error => error.message === "DNS_DNAME_SYNTHESIS_MISMATCH",
+    "A synthesized CNAME must match the substitution defined by its DNAME RR."
+  );
+
   assert.throws(
     () => service.parseResponse({
       Status: 0,
@@ -1227,6 +1280,26 @@ function response(payload, options = {}) {
   assert.equal(nxdomain.failures.length, 0);
   assert.equal(nxdomain.resolverErrors.length, 0);
   assert.equal(nxdomain.negativeAnswers.length, 1);
+  const aliasTargetNxdomain = await service.lookup("cloudflare.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [{
+        name: "cloudflare.com.",
+        type: 5,
+        TTL: 120,
+        data: "missing-target.example.net."
+      }]
+    })
+  });
+  assert.equal(aliasTargetNxdomain.results[0].outcome, "alias-target-nxdomain");
+  assert.equal(aliasTargetNxdomain.results[0].negativeEvidence.terminalName, "missing-target.example.net");
+  assert.equal(aliasTargetNxdomain.records.length, 1);
+  assert.equal(aliasTargetNxdomain.negativeAnswers.length, 0);
+  assert.equal(aliasTargetNxdomain.aliasTargetNxdomain.length, 1);
+
+
 
   const servfail = await service.lookup("cloudflare.com", {
     types: ["A"],
