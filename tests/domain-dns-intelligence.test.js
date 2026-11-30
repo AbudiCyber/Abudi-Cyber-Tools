@@ -129,8 +129,8 @@ function response(payload, options = {}) {
   );
 
   assert.equal(
-    service.normalizeHostname("https://Example.COM/path?token=private#fragment"),
-    "example.com",
+    service.normalizeHostname("https://Example.NET/path?token=private#fragment"),
+    "example.net",
     "Only the hostname must be sent to the resolver."
   );
   assert.equal(
@@ -177,6 +177,11 @@ function response(payload, options = {}) {
   }
 
   const additionalIanaSpecialUseHostnames = [
+    "www.example",
+    "example.com",
+    "subdomain.example.com",
+    "example.net",
+    "example.org",
     "device.test",
     "sensor.6tisch.arpa",
     "device.eap.arpa",
