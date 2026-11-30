@@ -1464,6 +1464,66 @@ function response(payload, options = {}) {
     /Authority-section evidence \(unverified\): 8 records \[SOA, RRSIG, NSEC3\]/
   );
 
+
+  const liveNsecNxDomain = service.parseResponse({
+    Status: 3,
+    TC: false,
+    RD: true,
+    RA: true,
+    AD: true,
+    CD: false,
+    Question: [{ name: "missing.nsec-a.nsec3.uk.", type: 1 }],
+    Authority: [
+      {
+        name: "nsec-a.nsec3.uk.",
+        type: 6,
+        TTL: 900,
+        data: "ns.junesta.net.uk. hostmaster.junesta.com. 2022022874 14400 900 2419200 900"
+      },
+      {
+        name: "nsec-a.nsec3.uk.",
+        type: 46,
+        TTL: 900,
+        data: "soa 8 3 86400 1798525124 1795497524 22055 nsec-a.nsec3.uk. xAiklZmM5CRR8R3fHfXECBJjEJ7D5GWZQi70NgPRT8XInfh1ZE4WPzDtAJr7Zt0SETwdASg04LDs1MEEDtZw7N2dleCfZxh1hMtkKaV0nbmxDbNVeDqQZlRCJJgzsH9W"
+      },
+      {
+        name: "nsec-a.nsec3.uk.",
+        type: 47,
+        TTL: 900,
+        data: "a.nsec-a.nsec3.uk. NS SOA RRSIG NSEC DNSKEY CDS CDNSKEY"
+      },
+      {
+        name: "nsec-a.nsec3.uk.",
+        type: 46,
+        TTL: 900,
+        data: "nsec 8 3 900 1798523190 1795497524 22055 nsec-a.nsec3.uk. xe/nCIPugJHrbKGtjMfAkm45lBg+Svi/ZC52eF9W6C7KoBM9KSCItPIJTeQKg00oYcDCFdBz9qxazcAH5NsYDsaoBZSdg3AtSjrZ7y+WQxnp0Eraa0V7nfCT8DDRUHLC"
+      },
+      {
+        name: "m.nsec-a.nsec3.uk.",
+        type: 47,
+        TTL: 900,
+        data: "z.nsec-a.nsec3.uk. NS DS RRSIG NSEC"
+      },
+      {
+        name: "m.nsec-a.nsec3.uk.",
+        type: 46,
+        TTL: 900,
+        data: "nsec 8 4 900 1798523190 1795497524 22055 nsec-a.nsec3.uk. Kj3A4V+j9ueYWeMH2gR3Jm2odtwSwLnAXheTFtF98pU1tw7D4M+BJs6ht4UHXfXEmi9i0noOCKehSnHkqLUSYm657K+ecMByivn1GPei19T6rzaQP3l+vXAq7XoTeBnO"
+      }
+    ]
+  }, "A", "missing.nsec-a.nsec3.uk");
+  assert.equal(liveNsecNxDomain.outcome, "nxdomain");
+  assert.equal(liveNsecNxDomain.resolverAuthenticatedData, true);
+  assert.equal(liveNsecNxDomain.authorityRecords.length, 6);
+  assert.equal(
+    liveNsecNxDomain.authorityRecords.filter(record => record.type === "NSEC").length,
+    2
+  );
+  assert.equal(
+    liveNsecNxDomain.authorityRecords.filter(record => record.type === "RRSIG").length,
+    3
+  );
+
   assert.throws(
     () => service.parseResponse({
       Status: 3,
