@@ -476,6 +476,11 @@
       throw new Error("DNS_ANSWER_SECTION_INVALID");
     }
 
+    const authority = payload.Authority === undefined ? [] : payload.Authority;
+    if (!Array.isArray(authority) || authority.length > MAX_ANSWERS) {
+      throw new Error("DNS_AUTHORITY_SECTION_INVALID");
+    }
+
     const rrsetTtls = new Map();
     const seenRecords = new Set();
     const normalizedAnswers = answers.map(answer => {
@@ -671,7 +676,8 @@
     const negativeEvidence = outcome === "no-data-candidate"
       ? Object.freeze({
         basis: "NOERROR_WITHOUT_REQUESTED_RRSET_IN_ANSWER",
-        authoritySection: "not-exposed-by-google-json-api",
+        authoritySection: authority.length > 0 ? "present-not-interpreted" : "empty-or-absent",
+        authorityRecordCount: authority.length,
         definitive: false
       })
       : null;
@@ -683,6 +689,7 @@
       statusName,
       outcome,
       negativeEvidence,
+      authorityRecordCount: authority.length,
       cnameFollowUp,
       // AD is asserted by the recursive resolver; this client does not
       // independently validate signatures or build a DNSSEC chain of trust.
@@ -1084,7 +1091,8 @@
       } else if (item.outcome === "no-data-candidate") {
         lines.push(
           "  NODATA candidate: NOERROR with no requested RRset in Answer; " +
-          "Authority SOA/referral evidence is not exposed by Google JSON."
+          "Authority records: " + (item.authorityRecordCount || 0) +
+          " (not interpreted or cryptographically validated by this client).";
         );
       } else if (item.records.length === 0) {
         lines.push("  No answer records returned");
@@ -1111,7 +1119,7 @@
       "NXDOMAIN answers: " + (result.negativeAnswers?.length || 0)
     );
     lines.push(
-      "NODATA candidates (Authority evidence unavailable): " +
+      "NODATA candidates (not proven by this client): " +
       (result.noDataCandidates?.length || 0)
     );
     lines.push(
