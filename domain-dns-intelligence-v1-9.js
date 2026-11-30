@@ -1135,6 +1135,7 @@
         mode: "cors",
         credentials: "omit",
         cache: "no-store",
+        redirect: "error",
         referrerPolicy: "no-referrer",
         headers: { Accept: "application/x-javascript, application/json" },
         signal: controller.signal
