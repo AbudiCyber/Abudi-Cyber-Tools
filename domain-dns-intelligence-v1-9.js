@@ -263,7 +263,7 @@
     DELEGPARAM: 54, HIP: 55, NINFO: 56, RKEY: 57, TALINK: 58,
     OPENPGPKEY: 61, CSYNC: 62, ZONEMD: 63, SVCB: 64,
     HTTPS: 65, DSYNC: 66, HHIT: 67, BRID: 68, UNECE: 69,
-    ISO: 70, SPF: 99,
+    ISO: 70, DELEG: 61440, SPF: 99,
     UINFO: 100, UID: 101, GID: 102, UNSPEC: 103, NID: 104,
     L32: 105, L64: 106, LP: 107, EUI48: 108, EUI64: 109,
     NXNAME: 128, URI: 256, AVC: 258, DOA: 259, AMTRELAY: 260,
@@ -294,7 +294,7 @@
       !Number.isInteger(code) ||
       code < 0 ||
       code > 65535 ||
-      (code >= 61440 && code <= 65279) ||
+      (code >= 61440 && code <= 65279 && code !== 61440) ||
       NON_COVERABLE_RR_TYPES.has(code)
     ) {
       throw new Error("DNS_RRSIG_DATA_INVALID");
