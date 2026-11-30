@@ -274,7 +274,7 @@
 
   // These values identify reserved or transaction-control pseudo types,
   // not signable DNS data RRsets (RFC 4034 / RFC 6891 / RFC 8945).
-  const NON_COVERABLE_RR_TYPES = new Set([0, 41, 46, 249, 250, 251, 252, 253, 254, 255]);
+  const NON_COVERABLE_RR_TYPES = new Set([0, 41, 46, 249, 250, 251, 252, 253, 254, 255, 65535]);
 
   function normalizeRrsigTypeCovered(data) {
     const fields = data.trim().split(/\s+/);
