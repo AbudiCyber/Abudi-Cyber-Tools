@@ -215,7 +215,7 @@ function response(payload, options = {}) {
     }
   }
 
-  for (const exampleName of ["example.com", "docs.example.com", "example.net", "example.org"]) {
+  for (const exampleName of ["www.example", "example.com", "docs.example.com", "example.net", "example.org"]) {
     assert.equal(
       service.normalizeHostname(exampleName),
       exampleName,
