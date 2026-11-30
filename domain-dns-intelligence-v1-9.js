@@ -655,10 +655,10 @@
       }
     }
 
-    // Follow only CNAME links reachable from the question owner. DNSSEC
-    // auxiliary records are retained, but cannot make an unrelated owner
-    // reachable or masquerade as the requested RR type.
+    // CNAME redirects one owner; DNAME redirects every strict descendant
+    // and requires a matching synthesized CNAME at the original QNAME.
     const cnameTargets = new Map();
+    const dnameTargets = new Map();
     const ownerTypes = new Map();
     for (const record of normalizedAnswers) {
       if (DNSSEC_AUXILIARY_TYPES.has(record.typeCode)) continue;
@@ -666,16 +666,39 @@
       ownerTypes.get(record.name).add(record.typeCode);
       if (record.typeCode === 5) {
         const previous = cnameTargets.get(record.name);
-        if (previous && previous !== record.cnameTarget) {
+        if (previous !== undefined && previous !== record.cnameTarget) {
           throw new Error("DNS_CNAME_CONFLICT");
         }
         cnameTargets.set(record.name, record.cnameTarget);
+      }
+      if (record.typeCode === 39) {
+        const target = normalizeCnameTarget(record.data);
+        const previous = dnameTargets.get(record.name);
+        if (previous !== undefined && previous !== target) {
+          throw new Error("DNS_DNAME_CONFLICT");
+        }
+        dnameTargets.set(record.name, target);
       }
     }
 
     for (const [owner, types] of ownerTypes) {
       if (types.has(5) && [...types].some(type => type !== 5)) {
         throw new Error("DNS_CNAME_CONFLICT");
+      }
+      if (types.has(39) && types.has(5)) {
+        throw new Error("DNS_DNAME_CONFLICT");
+      }
+    }
+
+    for (const owner of dnameTargets.keys()) {
+      for (const record of normalizedAnswers) {
+        if (
+          record.name !== owner &&
+          record.name.endsWith("." + owner) &&
+          !(record.typeCode === 5 && record.name === hostname)
+        ) {
+          throw new Error("DNS_DNAME_OCCLUDED_DATA");
+        }
       }
     }
 
@@ -689,26 +712,62 @@
       }
     }
 
-    const reachableOwners = new Set([hostname.toLowerCase().replace(/\.$/, "")]);
+    const questionName = hostname.toLowerCase().replace(/\.$/, "");
+    const reachableOwners = new Set([questionName]);
+    const dnameRecords = [];
     let finalCnameTarget = null;
     if (requestedType !== "CNAME") {
-      let current = [...reachableOwners][0];
-      // The answer section is bounded by MAX_ANSWERS; do not impose
-      // a smaller arbitrary CNAME hop ceiling.
+      let current = questionName;
       for (let hop = 0; hop < normalizedAnswers.length; hop += 1) {
-        const target = cnameTargets.get(current);
-        if (!target) break;
-        if (reachableOwners.has(target)) throw new Error("DNS_CNAME_LOOP");
-        reachableOwners.add(target);
-        current = target;
+        const directTarget = cnameTargets.get(current);
+        if (directTarget !== undefined) {
+          if (reachableOwners.has(directTarget)) throw new Error("DNS_CNAME_LOOP");
+          reachableOwners.add(directTarget);
+          current = directTarget;
+          continue;
+        }
+
+        let matchingDnameOwner = null;
+        for (const owner of dnameTargets.keys()) {
+          if (
+            current !== owner &&
+            current.endsWith("." + owner) &&
+            (matchingDnameOwner === null || owner.length > matchingDnameOwner.length)
+          ) {
+            matchingDnameOwner = owner;
+          }
+        }
+        if (matchingDnameOwner === null) break;
+
+        const target = dnameTargets.get(matchingDnameOwner);
+        const prefix = current.slice(0, -(matchingDnameOwner.length + 1));
+        const synthesizedTarget = target ? prefix + "." + target : prefix;
+        if (!synthesizedTarget || synthesizedTarget.length > 253) {
+          throw new Error("DNS_DNAME_SYNTHESIS_INVALID");
+        }
+        if (cnameTargets.get(current) !== synthesizedTarget) {
+          throw new Error("DNS_DNAME_SYNTHESIS_MISMATCH");
+        }
+
+        const dnameRecord = normalizedAnswers.find(record =>
+          record.typeCode === 39 && record.name === matchingDnameOwner
+        );
+        if (dnameRecord) dnameRecords.push(dnameRecord);
+        if (reachableOwners.has(synthesizedTarget)) throw new Error("DNS_CNAME_LOOP");
+        reachableOwners.add(synthesizedTarget);
+        current = synthesizedTarget;
       }
-      if (cnameTargets.has(current)) throw new Error("DNS_CNAME_CHAIN_TOO_DEEP");
+
+      const hasFurtherAlias = cnameTargets.has(current) ||
+        [...dnameTargets.keys()].some(owner => current !== owner && current.endsWith("." + owner));
+      if (hasFurtherAlias) throw new Error("DNS_CNAME_CHAIN_TOO_DEEP");
       if (reachableOwners.size > 1) finalCnameTarget = current;
     }
 
     const requestedTypeCode = TYPE_NUMBERS[requestedType];
     const records = [];
     const dnssecRecords = [];
+    const dnameRecordSet = new Set(dnameRecords);
 
     for (const record of normalizedAnswers) {
       const publicRecord = Object.freeze({
@@ -717,6 +776,10 @@
         ttl: record.ttl,
         data: record.data
       });
+
+      if (record.typeCode === 39 && dnameRecordSet.has(record)) {
+        continue;
+      }
 
       if (!reachableOwners.has(record.name)) {
         throw new Error("DNS_ANSWER_OWNER_MISMATCH");
@@ -786,6 +849,12 @@
       negativeEvidence,
       authorityRecordCount: authority.length,
       cnameFollowUp,
+      dnameRecords: Object.freeze(dnameRecords.map(record => Object.freeze({
+        name: record.name,
+        type: record.type,
+        ttl: record.ttl,
+        data: record.data
+      }))),
       // AD is asserted by the recursive resolver; this client does not
       // independently validate signatures or build a DNSSEC chain of trust.
       authenticatedData: payload.AD === true,
