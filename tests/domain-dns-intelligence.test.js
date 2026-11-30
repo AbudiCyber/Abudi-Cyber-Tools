@@ -353,6 +353,42 @@ function response(payload, options = {}) {
     "Unregistered mnemonic text must not be accepted as a Type Covered value."
   );
 
+  const liveGoogleAResponse = service.parseResponse({
+    Status: 0,
+    TC: false,
+    RD: true,
+    RA: true,
+    AD: true,
+    CD: false,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [
+      { name: "cloudflare.com.", type: 1, TTL: 300, data: "104.16.133.229" },
+      { name: "cloudflare.com.", type: 1, TTL: 300, data: "104.16.132.229" },
+      {
+        name: "cloudflare.com.",
+        type: 46,
+        TTL: 300,
+        data: "a 13 2 300 1796169500 1795989500 34505 cloudflare.com. sXUpjWGd9NmR1PYc/ddqceLQLZVTAHBR8Qj1QznjWL4k7nnMwM7Y4jpJuHXxNxPeLJrjZynhAjNiSD9Ejpl8Ug=="
+      }
+    ]
+  }, "A", "cloudflare.com");
+  assert.equal(liveGoogleAResponse.outcome, "answer");
+  assert.equal(liveGoogleAResponse.records.length, 2);
+  assert.equal(liveGoogleAResponse.dnssecRecords.length, 1);
+  assert.equal(liveGoogleAResponse.resolverAuthenticatedData, true);
+
+  const parentZoneSignerResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "www.cloudflare.com.", type: 1 }],
+    Answer: [{
+      name: "www.cloudflare.com.",
+      type: 46,
+      TTL: 300,
+      data: "A 13 3 300 1796169500 1795989500 34505 cloudflare.com. QUJD"
+    }]
+  }, "A", "www.cloudflare.com");
+  assert.equal(parentZoneSignerResponse.dnssecRecords.length, 1);
+
   const mnemonicAlgorithmRrsig = service.parseResponse({
     Status: 0,
     Question: [{ name: "cloudflare.com.", type: 1 }],
