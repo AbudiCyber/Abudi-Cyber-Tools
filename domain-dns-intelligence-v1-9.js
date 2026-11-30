@@ -274,21 +274,22 @@
 
   // These values identify reserved or transaction-control pseudo types,
   // not signable DNS data RRsets (RFC 4034 / RFC 6891 / RFC 8945).
-  const NON_COVERABLE_RR_TYPES = new Set([0, 41, 249, 250, 251, 252, 253, 254, 255]);
+  const NON_COVERABLE_RR_TYPES = new Set([0, 41, 46, 249, 250, 251, 252, 253, 254, 255]);
 
   function normalizeRrsigTypeCovered(data) {
     const fields = data.trim().split(/\s+/);
     if (fields.length < 9) throw new Error("DNS_RRSIG_DATA_INVALID");
     const name = fields[0].toUpperCase();
+    let code;
 
     if (Object.prototype.hasOwnProperty.call(RRSIG_TYPE_CODES, name)) {
-      return Object.freeze({ name, code: RRSIG_TYPE_CODES[name] });
+      code = RRSIG_TYPE_CODES[name];
+    } else {
+      const generic = /^TYPE([0-9]{1,5})$/.exec(name);
+      if (!generic) throw new Error("DNS_RRSIG_DATA_INVALID");
+      code = Number(generic[1]);
     }
 
-    const generic = /^TYPE([0-9]{1,5})$/.exec(name);
-    if (!generic) throw new Error("DNS_RRSIG_DATA_INVALID");
-
-    const code = Number(generic[1]);
     if (
       !Number.isInteger(code) ||
       code < 0 ||
