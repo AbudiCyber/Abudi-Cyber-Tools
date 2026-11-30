@@ -785,6 +785,26 @@ function response(payload, options = {}) {
   );
   assert.equal(longCnameChain.records.at(-1).data, "192.0.2.117");
 
+
+  for (const [flag, invalidValue] of [
+    ["TC", "false"],
+    ["RD", 1],
+    ["RA", null],
+    ["AD", "true"],
+    ["CD", 0]
+  ]) {
+    assert.throws(
+      () => service.parseResponse({
+        Status: 0,
+        [flag]: invalidValue,
+        Question: [{ name: "example.com.", type: 1 }],
+        Answer: []
+      }, "A", "example.com"),
+      error => error.message === "DNS_RESPONSE_FLAG_INVALID",
+      "Present DNS response flag " + flag + " must be a JSON boolean."
+    );
+  }
+
   assert.throws(
     () => service.parseResponse({
       Status: 0,
