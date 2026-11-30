@@ -220,16 +220,16 @@ function response(payload, options = {}) {
     }
   }
 
-  assert.equal(
-    service.normalizeHostname("docs.example.com"),
-    "docs.example.com",
-    "RFC 6761 says applications should not treat example.com documentation names as special-use inputs."
+  assert.throws(
+    () => service.normalizeHostname("docs.example.com"),
+    error => error.message === "DNS_SPECIAL_USE_DOMAIN",
+    "IANA registers example.com and its subdomains as special-use names."
   );
 
   for (const hostname of [
-    "localhost.example.com",
-    "notlocal.example.com",
-    "example.com.localhost.attacker.net"
+    "example.com.localhost.attacker.net",
+    "notexample.com",
+    "example.com.attacker.net"
   ]) {
     assert.equal(
       service.normalizeHostname(hostname),
