@@ -431,7 +431,7 @@ function response(payload, options = {}) {
     );
   }
 
-  for (const nonCoverableType of ["TYPE0", "TYPE249", "TYPE250", "TYPE251", "TYPE252", "TYPE253", "TYPE254", "TYPE255", "TYPE61441", "TYPE65279", "TYPE65535"]) {
+  // IANA currently assigns DELEG=61440; 61441-65279 are unassigned,\n  // 65280-65534 are private-use, and 65535 is reserved.\n  for (const nonCoverableType of ["TYPE0", "TYPE249", "TYPE250", "TYPE251", "TYPE252", "TYPE253", "TYPE254", "TYPE255", "TYPE61441", "TYPE65279", "TYPE65535"]) {
     assert.throws(
       () => service.parseResponse({
         Status: 0,
