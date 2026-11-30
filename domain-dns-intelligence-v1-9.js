@@ -431,6 +431,9 @@
     if (typeof value !== "string" || value.length === 0 || value !== value.trim()) {
       throw new Error("DNS_CNAME_TARGET_INVALID");
     }
+    // The DNS root is a valid target name, represented by "." in presentation
+    // format and by the empty string after removing its terminal root label.
+    if (value === ".") return "";
     const target = value.endsWith(".") ? value.slice(0, -1) : value;
     if (
       !target ||
