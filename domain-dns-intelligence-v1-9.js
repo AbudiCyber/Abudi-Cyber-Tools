@@ -841,6 +841,9 @@
     const diagnostics = parseResolverDiagnostics(payload);
     const statusName = STATUS_NAMES[status] || "RCODE_" + status;
     const hasRequestedRrset = records.some(record => record.type === requestedType);
+    if (status === 3 && hasRequestedRrset) {
+      throw new Error("DNS_NXDOMAIN_ANSWER_CONFLICT");
+    }
     const cnameFollowUp = status === 0 &&
       requestedType !== "CNAME" &&
       !hasRequestedRrset &&
