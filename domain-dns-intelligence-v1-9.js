@@ -432,6 +432,14 @@
       throw new Error("DNS_RESPONSE_INVALID");
     }
 
+    // Google Public DNS JSON serializes DNS header flags as booleans.
+    // Missing flags remain optional for compatible resolvers and fixtures.
+    for (const flag of ["TC", "RD", "RA", "AD", "CD"]) {
+      if (payload[flag] !== undefined && typeof payload[flag] !== "boolean") {
+        throw new Error("DNS_RESPONSE_FLAG_INVALID");
+      }
+    }
+
     if (payload.TC === true) {
       throw new Error("DNS_RESPONSE_TRUNCATED");
     }
