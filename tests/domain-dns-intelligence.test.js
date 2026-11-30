@@ -424,6 +424,7 @@ function response(payload, options = {}) {
 
   const registeredTypeCoveredCases = [
     ["DELEGPARAM", 54],
+    ["NXNAME", 128],
     ["UNECE", 69],
     ["ISO", 70],
     ["DELEG", 61440]
@@ -1271,6 +1272,7 @@ function response(payload, options = {}) {
     assert.equal(call.url.searchParams.get("cd"), "false");
     assert.equal(call.url.searchParams.get("edns_client_subnet"), "0.0.0.0/0");
     assert.equal(call.options.mode, "cors");
+    assert.equal(call.options.redirect, "error");
     assert.equal(call.options.method, "GET");
   }
 
