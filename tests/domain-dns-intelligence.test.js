@@ -398,6 +398,22 @@ function response(payload, options = {}) {
     );
   }
 
+  const allocatedDelegTypeCovered = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "example.com.", type: 1 }],
+    Answer: [{
+      name: "example.com.",
+      type: 46,
+      TTL: 300,
+      data: "TYPE61440 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
+    }]
+  }, "A", "example.com");
+  assert.equal(
+    allocatedDelegTypeCovered.dnssecRecords[0].type,
+    "RRSIG",
+    "IANA's currently allocated DELEG code 61440 must remain valid in generic TYPE notation."
+  );
+
   const unassignedTypeCovered = service.parseResponse({
     Status: 0,
     Question: [{ name: "example.com.", type: 1 }],
