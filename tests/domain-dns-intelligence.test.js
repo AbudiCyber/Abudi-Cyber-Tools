@@ -372,6 +372,7 @@ function response(payload, options = {}) {
     "A 13 2 300 20260230000000 20260101000000 12345 cloudflare.com. QUJD",
     "A 13 2 300 20300101000000 20260101000000 65536 cloudflare.com. QUJD",
     "A 13 2 300 20300101000000 20260101000000 12345 bad..signer. QUJD",
+    "A 13 2 300 20300101000000 20260101000000 12345 attacker.net. QUJD",
     "A 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. not-base64!"
   ]) {
     assert.throws(
