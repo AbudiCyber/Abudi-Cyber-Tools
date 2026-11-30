@@ -105,6 +105,10 @@
     "ipv4only.arpa",
     "resolver.arpa",
     "service.arpa",
+    "example",
+    "example.com",
+    "example.net",
+    "example.org",
   ]);
   const MAX_ANSWERS = 128;
   const MAX_DATA_LENGTH = 2048;
@@ -268,7 +272,7 @@
     L32: 105, L64: 106, LP: 107, EUI48: 108, EUI64: 109,
     NXNAME: 128, URI: 256, AVC: 258, DOA: 259, AMTRELAY: 260,
     RESINFO: 261, WALLET: 262, CLA: 263, IPN: 264,
-    TA: 32768, DELEG: 61440
+    TA: 32768
   });
 
 
