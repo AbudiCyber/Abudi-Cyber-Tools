@@ -1284,6 +1284,15 @@
         );
       }
 
+      if (item.dnameRecords?.length) {
+        lines.push("  DNAME redirection records:");
+        for (const record of item.dnameRecords) {
+          lines.push(
+            "  DNAME | TTL " + record.ttl + "s | " + record.name + " | " + record.data
+          );
+        }
+      }
+
       if (item.dnssecRecords?.length) {
         const dnssecTypes = [...new Set(item.dnssecRecords.map(record => record.type))];
         lines.push(
@@ -1346,6 +1355,9 @@
     );
     lines.push(
       "CNAME follow-ups required: " + (result.cnameFollowUps?.length || 0)
+    );
+    lines.push(
+      "DNAME redirection records: " + (result.dnameRecords?.length || 0)
     );
     lines.push(
       "DNSSEC supplemental records (unverified): " + (result.dnssecRecords?.length || 0)
