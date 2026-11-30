@@ -623,12 +623,18 @@
           throw new Error("DNS_AUTHORITY_RRSIG_TTL_MISMATCH");
         }
         authorityRrsigTtls.set(coveredKey, record.ttl);
-        if (covered.code !== null) {
-          const coveredTtl = authorityRrsetTtls.get(record.name + "|" + covered.code);
-          if (coveredTtl !== undefined && coveredTtl !== record.ttl) {
-            throw new Error("DNS_AUTHORITY_RRSIG_TTL_MISMATCH");
-          }
-        }
+      }
+    }
+
+    // Validate after indexing every RRset so response ordering cannot bypass
+    // the RRSIG-to-covered-RRset TTL consistency check.
+    for (const record of normalizedAuthority) {
+      if (record.typeCode !== 46) continue;
+      const covered = normalizeRrsigTypeCovered(record.data, record.name);
+      if (covered.code === null) continue;
+      const coveredTtl = authorityRrsetTtls.get(record.name + "|" + covered.code);
+      if (coveredTtl !== undefined && coveredTtl !== record.ttl) {
+        throw new Error("DNS_AUTHORITY_RRSIG_TTL_MISMATCH");
       }
     }
 
