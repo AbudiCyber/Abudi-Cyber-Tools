@@ -129,8 +129,8 @@ function response(payload, options = {}) {
   );
 
   assert.equal(
-    service.normalizeHostname("https://Example.DEV/path?token=private#fragment"),
-    "example.dev",
+    service.normalizeHostname("https://Cloudflare.COM/path?token=private#fragment"),
+    "cloudflare.com",
     "Only the hostname must be sent to the resolver."
   );
   assert.equal(
