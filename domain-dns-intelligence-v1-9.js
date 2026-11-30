@@ -730,45 +730,48 @@
             matchingDnameOwner = owner;
           }
         }
-        if (matchingDnameOwner === null) break;
 
-        const target = dnameTargets.get(matchingDnameOwner);
-        const prefix = current.slice(0, -(matchingDnameOwner.length + 1));
-        const synthesizedTarget = target ? prefix + "." + target : prefix;
-        if (!synthesizedTarget || synthesizedTarget.length > 253) {
-          throw new Error("DNS_DNAME_SYNTHESIS_INVALID");
-        }
-        if (cnameTargets.get(current) !== synthesizedTarget) {
-          throw new Error("DNS_DNAME_SYNTHESIS_MISMATCH");
+        if (matchingDnameOwner !== null) {
+          const target = dnameTargets.get(matchingDnameOwner);
+          const prefix = current.slice(0, -(matchingDnameOwner.length + 1));
+          const synthesizedTarget = target ? prefix + "." + target : prefix;
+          if (!synthesizedTarget || synthesizedTarget.length > 253) {
+            throw new Error("DNS_DNAME_SYNTHESIS_INVALID");
+          }
+          if (cnameTargets.get(current) !== synthesizedTarget) {
+            throw new Error("DNS_DNAME_SYNTHESIS_MISMATCH");
+          }
+
+          const dnameRecord = normalizedAnswers.find(record =>
+            record.typeCode === 39 && record.name === matchingDnameOwner
+          );
+          const synthesizedCnameRecord = normalizedAnswers.find(record =>
+            record.typeCode === 5 && record.name === current
+          );
+          if (!dnameRecord || !synthesizedCnameRecord) {
+            throw new Error("DNS_DNAME_SYNTHESIS_MISMATCH");
+          }
+          if (synthesizedCnameRecord.ttl !== dnameRecord.ttl) {
+            throw new Error("DNS_DNAME_TTL_MISMATCH");
+          }
+          dnameRecords.push(dnameRecord);
+          if (reachableOwners.has(synthesizedTarget)) throw new Error("DNS_CNAME_LOOP");
+          reachableOwners.add(synthesizedTarget);
+          current = synthesizedTarget;
+          if (requestedType === "CNAME") break;
+          continue;
         }
 
-        const dnameRecord = normalizedAnswers.find(record =>
-          record.typeCode === 39 && record.name === matchingDnameOwner
-        );
-        const synthesizedCnameRecord = normalizedAnswers.find(record =>
-          record.typeCode === 5 && record.name === current
-        );
-        if (!dnameRecord || !synthesizedCnameRecord) {
-          throw new Error("DNS_DNAME_SYNTHESIS_MISMATCH");
+        const directTarget = cnameTargets.get(current);
+        if (directTarget !== undefined) {
+          if (requestedType === "CNAME") break;
+          if (reachableOwners.has(directTarget)) throw new Error("DNS_CNAME_LOOP");
+          reachableOwners.add(directTarget);
+          current = directTarget;
+          continue;
         }
-        if (synthesizedCnameRecord.ttl !== dnameRecord.ttl) {
-          throw new Error("DNS_DNAME_TTL_MISMATCH");
-        }
-        dnameRecords.push(dnameRecord);
-        if (reachableOwners.has(synthesizedTarget)) throw new Error("DNS_CNAME_LOOP");
-        reachableOwners.add(synthesizedTarget);
-        current = synthesizedTarget;
-        if (requestedType === "CNAME") break;
-        continue;
-      }
 
-      const directTarget = cnameTargets.get(current);
-      if (directTarget !== undefined) {
-        if (requestedType === "CNAME") break;
-        if (reachableOwners.has(directTarget)) throw new Error("DNS_CNAME_LOOP");
-        reachableOwners.add(directTarget);
-        current = directTarget;
-        continue;
+        break;
       }
 
       if (requestedType !== "CNAME") {
