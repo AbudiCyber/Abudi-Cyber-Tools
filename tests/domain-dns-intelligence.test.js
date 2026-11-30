@@ -177,11 +177,6 @@ function response(payload, options = {}) {
   }
 
   const additionalIanaSpecialUseHostnames = [
-    "www.example",
-    "example.com",
-    "subdomain.example.com",
-    "example.net",
-    "example.org",
     "device.test",
     "sensor.6tisch.arpa",
     "device.eap.arpa",
@@ -220,11 +215,13 @@ function response(payload, options = {}) {
     }
   }
 
-  assert.throws(
-    () => service.normalizeHostname("docs.example.com"),
-    error => error.message === "DNS_SPECIAL_USE_DOMAIN",
-    "IANA registers example.com and its subdomains as special-use names."
-  );
+  for (const exampleName of ["example.com", "docs.example.com", "example.net", "example.org"]) {
+    assert.equal(
+      service.normalizeHostname(exampleName),
+      exampleName,
+      "RFC 6761 requires example names to be handled as ordinary DNS names by applications."
+    );
+  }
 
   for (const hostname of [
     "cloudflare.com.localhost.attacker.net",
