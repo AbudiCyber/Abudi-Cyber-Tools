@@ -785,6 +785,21 @@ function response(payload, options = {}) {
   assert.match(dnameReport, /redirect\.cloudflare\.com/);
   assert.match(dnameReport, /host\.new\.cloudflare\.net/);
 
+  const rootTargetDname = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "shortloop.x.", type: 1 }],
+    Answer: [
+      { name: "x.", type: 39, TTL: 60, data: "." },
+      { name: "shortloop.x.", type: 5, TTL: 60, data: "shortloop." },
+      { name: "shortloop.", type: 1, TTL: 30, data: "192.0.2.144" }
+    ]
+  }, "A", "shortloop.x");
+  assert.equal(rootTargetDname.outcome, "answer");
+  assert.equal(rootTargetDname.records.some(record =>
+    record.type === "A" && record.name === "shortloop"
+  ), true);
+  assert.equal(rootTargetDname.dnameRecords[0].data, ".");
+ 
   const dnameCnameQuery = service.parseResponse({
     Status: 0,
     Question: [{ name: "host.redirect.cloudflare.com.", type: 5 }],
