@@ -321,7 +321,19 @@
       throw new Error("DNS_RRSIG_DATA_INVALID");
     }
 
-    const algorithm = fields[1];
+    const algorithmMnemonics = Object.freeze({
+      RSAMD5: 1, DH: 2, DSA: 3, RSASHA1: 5,
+      "DSA-NSEC3-SHA1": 6, "RSASHA1-NSEC3-SHA1": 7,
+      RSASHA256: 8, RSASHA512: 10, "ECC-GOST": 12,
+      ECDSAP256SHA256: 13, ECDSAP384SHA384: 14,
+      ED25519: 15, ED448: 16, SM2SM3: 17,
+      "ECC-GOST12": 23, INDIRECT: 252,
+      PRIVATEDNS: 253, PRIVATEOID: 254
+    });
+    const algorithmToken = fields[1].toUpperCase();
+    const algorithm = /^[0-9]{1,3}$/.test(algorithmToken)
+      ? Number(algorithmToken)
+      : algorithmMnemonics[algorithmToken];
     const labels = fields[2];
     const originalTtl = fields[3];
     const expiration = fields[4];
@@ -331,8 +343,9 @@
     const signature = fields.slice(8).join("");
 
     if (
-      !/^[0-9]{1,3}$/.test(algorithm) ||
-      Number(algorithm) > 255 ||
+      !Number.isInteger(algorithm) ||
+      algorithm < 0 ||
+      algorithm > 255 ||
       !/^[0-9]{1,3}$/.test(labels) ||
       Number(labels) > ownerName.split(".").length ||
       !/^[0-9]{1,10}$/.test(originalTtl) ||
