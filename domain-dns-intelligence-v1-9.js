@@ -822,15 +822,20 @@
         definitive: false
       })
       : null;
+    const aliasTargetNxdomain = status === 3 &&
+      requestedType !== "CNAME" &&
+      finalCnameTarget !== null;
     const outcome = status === 0
       ? (hasRequestedRrset
         ? "answer"
         : cnameFollowUp
           ? "cname-follow-up-required"
           : "no-data-candidate")
-      : status === 3
-        ? "nxdomain"
-        : "resolver-error";
+      : aliasTargetNxdomain
+        ? "alias-target-nxdomain"
+        : status === 3
+          ? "nxdomain"
+          : "resolver-error";
     const negativeEvidence = outcome === "no-data-candidate"
       ? Object.freeze({
         basis: "NOERROR_WITHOUT_REQUESTED_RRSET_IN_ANSWER",
@@ -838,7 +843,15 @@
         authorityRecordCount: authority.length,
         definitive: false
       })
-      : null;
+      : outcome === "alias-target-nxdomain"
+        ? Object.freeze({
+          basis: "NXDOMAIN_AFTER_CNAME_CHAIN",
+          terminalName: finalCnameTarget,
+          authoritySection: authority.length > 0 ? "present-not-interpreted" : "empty-or-absent",
+          authorityRecordCount: authority.length,
+          definitive: false
+        })
+        : null;
 
     return Object.freeze({
       hostname,
@@ -1175,8 +1188,10 @@
     const failures = results.filter(result => result.error);
     const resolverErrors = results.filter(result => result.outcome === "resolver-error");
     const negativeAnswers = results.filter(result => result.outcome === "nxdomain");
+    const aliasTargetNxdomain = results.filter(result => result.outcome === "alias-target-nxdomain");
     const noDataCandidates = results.filter(result => result.outcome === "no-data-candidate");
     const cnameFollowUps = results.filter(result => result.outcome === "cname-follow-up-required");
+    const dnameRecords = results.flatMap(result => result.dnameRecords || []);
     const dnssecRecords = results.flatMap(result => result.dnssecRecords || []);
     return Object.freeze({
       hostname,
@@ -1188,8 +1203,10 @@
       failures: Object.freeze(failures),
       resolverErrors: Object.freeze(resolverErrors),
       negativeAnswers: Object.freeze(negativeAnswers),
+      aliasTargetNxdomain: Object.freeze(aliasTargetNxdomain),
       noDataCandidates: Object.freeze(noDataCandidates),
       cnameFollowUps: Object.freeze(cnameFollowUps),
+      dnameRecords: Object.freeze(dnameRecords),
       dnssecRecords: Object.freeze(dnssecRecords),
       complete: failures.length === 0
     });
@@ -1258,6 +1275,11 @@
           "Authority records: " + (item.authorityRecordCount || 0) +
           " (not interpreted or cryptographically validated by this client)."
         );
+      } else if (item.outcome === "alias-target-nxdomain") {
+        lines.push(
+          "  Alias target NXDOMAIN: the CNAME alias exists in the Answer section; " +
+          "the terminal target " + item.negativeEvidence.terminalName + " does not exist."
+        );
       } else if (item.records.length === 0) {
         lines.push("  No answer records returned");
       }
@@ -1281,6 +1303,9 @@
     );
     lines.push(
       "NXDOMAIN answers: " + (result.negativeAnswers?.length || 0)
+    );
+    lines.push(
+      "Alias-target NXDOMAIN answers: " + (result.aliasTargetNxdomain?.length || 0)
     );
     lines.push(
       "NODATA candidates (not proven by this client): " +
