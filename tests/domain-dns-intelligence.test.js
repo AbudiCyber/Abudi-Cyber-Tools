@@ -317,8 +317,8 @@ function response(payload, options = {}) {
       Status: 0,
       Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [
-        { name: "cloudflare.com.", type: 46, TTL: 300, data: "a 13 2 300 1795991714 1795811714 34505 cloudflare.com. same-signature" },
-        { name: "cloudflare.com.", type: 46, TTL: 120, data: "a 13 2 300 1795991714 1795811714 34505 cloudflare.com. same-signature" }
+        { name: "cloudflare.com.", type: 46, TTL: 300, data: "a 13 2 300 1795991714 1795811714 34505 cloudflare.com. QUJD" },
+        { name: "cloudflare.com.", type: 46, TTL: 120, data: "a 13 2 300 1795991714 1795811714 34505 cloudflare.com. QUJD" }
       ]
     }, "A", "cloudflare.com"),
     error => error.message === "DNS_RR_DUPLICATE",
@@ -330,8 +330,8 @@ function response(payload, options = {}) {
       Status: 0,
       Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [
-        { name: "cloudflare.com.", type: 46, TTL: 300, data: "SVCB 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature-one" },
-        { name: "cloudflare.com.", type: 46, TTL: 120, data: "TYPE64 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature-two" }
+        { name: "cloudflare.com.", type: 46, TTL: 300, data: "SVCB 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD" },
+        { name: "cloudflare.com.", type: 46, TTL: 120, data: "TYPE64 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. REVG" }
       ]
     }, "A", "cloudflare.com"),
     error => error.message === "DNS_RRSIG_TTL_MISMATCH",
@@ -346,12 +346,44 @@ function response(payload, options = {}) {
         name: "cloudflare.com.",
         type: 46,
         TTL: 300,
-        data: "NOT-REGISTERED 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature"
+        data: "NOT-REGISTERED 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
       }]
     }, "A", "cloudflare.com"),
     error => error.message === "DNS_RRSIG_DATA_INVALID",
     "Unregistered mnemonic text must not be accepted as a Type Covered value."
   );
+
+  const mnemonicAlgorithmRrsig = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [{
+      name: "cloudflare.com.",
+      type: 46,
+      TTL: 300,
+      data: "A ECDSAP256SHA256 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
+    }]
+  }, "A", "cloudflare.com");
+  assert.equal(mnemonicAlgorithmRrsig.dnssecRecords[0].type, "RRSIG");
+
+  for (const malformedRrsig of [
+    "A 256 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD",
+    "A 13 3 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD",
+    "A 13 2 4294967296 20300101000000 20260101000000 12345 cloudflare.com. QUJD",
+    "A 13 2 300 20260230000000 20260101000000 12345 cloudflare.com. QUJD",
+    "A 13 2 300 20300101000000 20260101000000 65536 cloudflare.com. QUJD",
+    "A 13 2 300 20300101000000 20260101000000 12345 bad..signer. QUJD",
+    "A 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. not-base64!"
+  ]) {
+    assert.throws(
+      () => service.parseResponse({
+        Status: 0,
+        Question: [{ name: "cloudflare.com.", type: 1 }],
+        Answer: [{ name: "cloudflare.com.", type: 46, TTL: 300, data: malformedRrsig }]
+      }, "A", "cloudflare.com"),
+      error => error.message === "DNS_RRSIG_DATA_INVALID",
+      "Malformed RRSIG fields must not be surfaced as DNSSEC metadata."
+    );
+  }
 
   const registeredTypeCoveredCases = [
     ["DELEGPARAM", 54],
@@ -367,7 +399,7 @@ function response(payload, options = {}) {
         name: "cloudflare.com.",
         type: 46,
         TTL: 300,
-        data: mnemonic + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature"
+        data: mnemonic + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
       }]
     }, "A", "cloudflare.com");
     assert.equal(
@@ -385,13 +417,13 @@ function response(payload, options = {}) {
             name: "cloudflare.com.",
             type: 46,
             TTL: 300,
-            data: mnemonic + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature-one"
+            data: mnemonic + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
           },
           {
             name: "cloudflare.com.",
             type: 46,
             TTL: 120,
-            data: "TYPE" + code + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature-two"
+            data: "TYPE" + code + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. REVG"
           }
         ]
       }, "A", "cloudflare.com"),
@@ -407,7 +439,7 @@ function response(payload, options = {}) {
       name: "cloudflare.com.",
       type: 46,
       TTL: 300,
-      data: "TYPE61440 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature"
+      data: "TYPE61440 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
     }]
   }, "A", "cloudflare.com");
   assert.equal(
@@ -423,7 +455,7 @@ function response(payload, options = {}) {
       name: "cloudflare.com.",
       type: 46,
       TTL: 300,
-      data: "TYPE71 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature"
+      data: "TYPE71 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
     }]
   }, "A", "cloudflare.com");
   assert.equal(
@@ -441,7 +473,7 @@ function response(payload, options = {}) {
           name: "cloudflare.com.",
           type: 46,
           TTL: 300,
-          data: nonCoverableType + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature"
+          data: nonCoverableType + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
         }]
       }, "A", "cloudflare.com"),
       error => error.message === "DNS_RRSIG_DATA_INVALID",
@@ -460,7 +492,7 @@ function response(payload, options = {}) {
           name: "cloudflare.com.",
           type: 46,
           TTL: 300,
-          data: nonCoverableType + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature"
+          data: nonCoverableType + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
         }]
       }, "A", "cloudflare.com"),
       error => error.message === "DNS_RRSIG_DATA_INVALID",
@@ -476,7 +508,7 @@ function response(payload, options = {}) {
         name: "cloudflare.com.",
         type: 46,
         TTL: 300,
-        data: privateType + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature"
+        data: privateType + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
       }]
     }, "A", "cloudflare.com");
     assert.equal(
@@ -492,7 +524,7 @@ function response(payload, options = {}) {
     Answer: [
       { name: "cloudflare.com.", type: 1, TTL: 300, data: "192.0.2.24" },
       { name: "cloudflare.com.", type: 46, TTL: 300, data: "a 13 2 300 1795991714 1795811714 34505 cloudflare.com. QUJD REVG" },
-      { name: "cloudflare.com.", type: 46, TTL: 120, data: "aaaa 13 2 120 1795991714 1795811714 34505 cloudflare.com. signature-two" }
+      { name: "cloudflare.com.", type: 46, TTL: 120, data: "aaaa 13 2 120 1795991714 1795811714 34505 cloudflare.com. REVG" }
     ]
   }, "A", "cloudflare.com");
   assert.equal(rrsigTtlVariation.records.length, 1);
@@ -507,7 +539,7 @@ function response(payload, options = {}) {
       Status: 0,
       Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [
-        { name: "cloudflare.com.", type: 46, TTL: 120, data: "a 13 2 300 1795991714 1795811714 34505 cloudflare.com. signature" },
+        { name: "cloudflare.com.", type: 46, TTL: 120, data: "a 13 2 300 1795991714 1795811714 34505 cloudflare.com. QUJD" },
         { name: "cloudflare.com.", type: 1, TTL: 300, data: "192.0.2.25" }
       ]
     }, "A", "cloudflare.com"),
@@ -566,7 +598,7 @@ function response(payload, options = {}) {
       type,
       TTL: 300,
       data: type === 46
-        ? "A 8 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature"
+        ? "A 8 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
         : "bounded opaque DNSSEC data"
     }))
   }, "A", "cloudflare.com");
@@ -687,7 +719,7 @@ function response(payload, options = {}) {
         name: "unrelated.example.net.",
         type: 46,
         TTL: 60,
-        data: "A 13 2 60 1796168736 1795988736 34505 example.net. signature"
+        data: "A 13 2 60 1796168736 1795988736 34505 example.net. QUJD"
       }]
     }, "A", "cloudflare.com"),
     error => error.message === "DNS_ANSWER_OWNER_MISMATCH",
@@ -837,7 +869,7 @@ function response(payload, options = {}) {
     Status: 0,
     Question: [{ name: "cloudflare.com.", type: 1 }],
     Answer: [
-      { name: "cloudflare.com.", type: 46, TTL: 300, data: "A 8 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature" },
+      { name: "cloudflare.com.", type: 46, TTL: 300, data: "A 8 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD" },
       { name: "cloudflare.com.", type: 50, TTL: 300, data: "1 0 0 1234 5678" }
     ]
   }, "A", "cloudflare.com");
