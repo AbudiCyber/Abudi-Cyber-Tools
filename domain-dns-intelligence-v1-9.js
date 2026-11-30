@@ -290,6 +290,16 @@
   // not signable DNS data RRsets (RFC 4034 / RFC 6891 / RFC 8945).
   const NON_COVERABLE_RR_TYPES = new Set([0, 41, 46, 249, 250, 251, 252, 253, 254, 255, 65535]);
 
+  const RRSIG_ALGORITHM_CODES = Object.freeze({
+    RSAMD5: 1, DH: 2, DSA: 3, RSASHA1: 5,
+    "DSA-NSEC3-SHA1": 6, "RSASHA1-NSEC3-SHA1": 7,
+    RSASHA256: 8, RSASHA512: 10, "ECC-GOST": 12,
+    ECDSAP256SHA256: 13, ECDSAP384SHA384: 14,
+    ED25519: 15, ED448: 16, SM2SM3: 17,
+    "ECC-GOST12": 23, INDIRECT: 252,
+    PRIVATEDNS: 253, PRIVATEOID: 254
+  });
+
   function isValidRrsigTime(value) {
     if (/^[0-9]{1,10}$/.test(value)) {
       return Number(value) <= 0xFFFFFFFF;
@@ -335,19 +345,10 @@
       throw new Error("DNS_RRSIG_DATA_INVALID");
     }
 
-    const algorithmMnemonics = Object.freeze({
-      RSAMD5: 1, DH: 2, DSA: 3, RSASHA1: 5,
-      "DSA-NSEC3-SHA1": 6, "RSASHA1-NSEC3-SHA1": 7,
-      RSASHA256: 8, RSASHA512: 10, "ECC-GOST": 12,
-      ECDSAP256SHA256: 13, ECDSAP384SHA384: 14,
-      ED25519: 15, ED448: 16, SM2SM3: 17,
-      "ECC-GOST12": 23, INDIRECT: 252,
-      PRIVATEDNS: 253, PRIVATEOID: 254
-    });
     const algorithmToken = fields[1].toUpperCase();
     const algorithm = /^[0-9]{1,3}$/.test(algorithmToken)
       ? Number(algorithmToken)
-      : algorithmMnemonics[algorithmToken];
+      : RRSIG_ALGORITHM_CODES[algorithmToken];
     const labels = fields[2];
     const originalTtl = fields[3];
     const expiration = fields[4];
@@ -372,9 +373,16 @@
       throw new Error("DNS_RRSIG_DATA_INVALID");
     }
 
+    let normalizedSigner;
     try {
-      normalizeAnswerName(signerName, "DNS_RRSIG_DATA_INVALID");
+      normalizedSigner = normalizeAnswerName(signerName, "DNS_RRSIG_DATA_INVALID");
     } catch {
+      throw new Error("DNS_RRSIG_DATA_INVALID");
+    }
+    if (
+      ownerName !== normalizedSigner &&
+      !ownerName.endsWith("." + normalizedSigner)
+    ) {
       throw new Error("DNS_RRSIG_DATA_INVALID");
     }
 
