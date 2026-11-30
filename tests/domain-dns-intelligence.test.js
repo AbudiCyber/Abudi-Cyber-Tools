@@ -594,7 +594,7 @@ function response(payload, options = {}) {
     Status: 0,
     Question: [{ name: "cloudflare.com.", type: 1 }],
     Answer: supplementalDnssecTypes.map(([type]) => ({
-      name: "unrelated-proof.example.net.",
+      name: "cloudflare.com.",
       type,
       TTL: 300,
       data: type === 46
