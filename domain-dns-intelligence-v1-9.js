@@ -104,11 +104,7 @@
     "b.e.f.ip6.arpa",
     "ipv4only.arpa",
     "resolver.arpa",
-    "service.arpa",
-    "example",
-    "example.com",
-    "example.net",
-    "example.org",
+    "service.arpa"
   ]);
   const MAX_ANSWERS = 128;
   const MAX_DATA_LENGTH = 2048;
@@ -621,6 +617,10 @@
         ttl: record.ttl,
         data: record.data
       });
+
+      if (!reachableOwners.has(record.name)) {
+        throw new Error("DNS_ANSWER_OWNER_MISMATCH");
+      }
 
       if (DNSSEC_AUXILIARY_TYPES.has(record.typeCode)) {
         // Preserve resolver-provided DNSSEC RRs as metadata only. They are
