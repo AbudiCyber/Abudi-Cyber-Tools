@@ -143,11 +143,11 @@ function response(payload, options = {}) {
     "localhost",
     "127.0.0.1",
     "https://[::1]/",
-    "https://user:pass@example.com",
-    "https://example.com:8443",
-    "https://example.com\\@evil.com",
-    "https://bad..example.com",
-    "https://bad_label.example.com",
+    "https://user:pass@cloudflare.com",
+    "https://cloudflare.com:8443",
+    "https://cloudflare.com\\@evil.com",
+    "https://bad..cloudflare.com",
+    "https://bad_label.cloudflare.com",
     "not a domain",
     "co.uk"
   ]) {
@@ -227,9 +227,9 @@ function response(payload, options = {}) {
   );
 
   for (const hostname of [
-    "example.com.localhost.attacker.net",
-    "notexample.com",
-    "example.com.attacker.net"
+    "cloudflare.com.localhost.attacker.net",
+    "notcloudflare.com",
+    "cloudflare.com.attacker.net"
   ]) {
     assert.equal(
       service.normalizeHostname(hostname),
@@ -265,7 +265,7 @@ function response(payload, options = {}) {
       Status: 0,
       Question: [{ name: "attacker.example.", type: 1 }],
       Answer: []
-    }, "A", "example.com"),
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_QUESTION_MISMATCH"
   );
   assert.throws(
@@ -273,20 +273,20 @@ function response(payload, options = {}) {
       Status: 0,
       Question: "invalid",
       Answer: []
-    }, "A", "example.com"),
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_QUESTION_SECTION_INVALID"
   );
 
   const parsed = service.parseResponse({
     Status: 0,
-    Question: [{ name: "example.com.", type: 1 }],
+    Question: [{ name: "cloudflare.com.", type: 1 }],
     AD: true,
     RA: true,
     Answer: [
-      { name: "example.com.", type: 1, TTL: 300, data: "192.0.2.10" },
-      { name: "example.com.", type: 1, TTL: 300, data: "192.0.2.11" }
+      { name: "cloudflare.com.", type: 1, TTL: 300, data: "192.0.2.10" },
+      { name: "cloudflare.com.", type: 1, TTL: 300, data: "192.0.2.11" }
     ]
-  }, "A", "example.com");
+  }, "A", "cloudflare.com");
 
   assert.equal(parsed.statusName, "NOERROR");
   assert.equal(parsed.authenticatedData, true);
@@ -305,12 +305,12 @@ function response(payload, options = {}) {
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [
-        { name: "example.com.", type: 1, TTL: 300, data: "192.0.2.20" },
-        { name: "example.com.", type: 1, TTL: 60, data: "192.0.2.21" }
+        { name: "cloudflare.com.", type: 1, TTL: 300, data: "192.0.2.20" },
+        { name: "cloudflare.com.", type: 1, TTL: 60, data: "192.0.2.21" }
       ]
-    }, "A", "example.com"),
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_RRSET_TTL_MISMATCH",
     "All records in the same RRset must have the same TTL."
   );
@@ -318,12 +318,12 @@ function response(payload, options = {}) {
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [
-        { name: "example.com.", type: 46, TTL: 300, data: "a 13 2 300 1795991714 1795811714 34505 example.com. same-signature" },
-        { name: "example.com.", type: 46, TTL: 120, data: "a 13 2 300 1795991714 1795811714 34505 example.com. same-signature" }
+        { name: "cloudflare.com.", type: 46, TTL: 300, data: "a 13 2 300 1795991714 1795811714 34505 cloudflare.com. same-signature" },
+        { name: "cloudflare.com.", type: 46, TTL: 120, data: "a 13 2 300 1795991714 1795811714 34505 cloudflare.com. same-signature" }
       ]
-    }, "A", "example.com"),
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_RR_DUPLICATE",
     "The same RRSIG RDATA must not be repeated merely with a different TTL."
   );
@@ -331,12 +331,12 @@ function response(payload, options = {}) {
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [
-        { name: "example.com.", type: 46, TTL: 300, data: "SVCB 13 2 300 20300101000000 20260101000000 12345 example.com. signature-one" },
-        { name: "example.com.", type: 46, TTL: 120, data: "TYPE64 13 2 300 20300101000000 20260101000000 12345 example.com. signature-two" }
+        { name: "cloudflare.com.", type: 46, TTL: 300, data: "SVCB 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature-one" },
+        { name: "cloudflare.com.", type: 46, TTL: 120, data: "TYPE64 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature-two" }
       ]
-    }, "A", "example.com"),
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_RRSIG_TTL_MISMATCH",
     "An IANA RR mnemonic and its TYPE<number> form must identify the same covered RRset."
   );
@@ -344,14 +344,14 @@ function response(payload, options = {}) {
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [{
-        name: "example.com.",
+        name: "cloudflare.com.",
         type: 46,
         TTL: 300,
-        data: "NOT-REGISTERED 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
+        data: "NOT-REGISTERED 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature"
       }]
-    }, "A", "example.com"),
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_RRSIG_DATA_INVALID",
     "Unregistered mnemonic text must not be accepted as a Type Covered value."
   );
@@ -365,14 +365,14 @@ function response(payload, options = {}) {
   for (const [mnemonic, code] of registeredTypeCoveredCases) {
     const accepted = service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [{
-        name: "example.com.",
+        name: "cloudflare.com.",
         type: 46,
         TTL: 300,
-        data: mnemonic + " 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
+        data: mnemonic + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature"
       }]
-    }, "A", "example.com");
+    }, "A", "cloudflare.com");
     assert.equal(
       accepted.dnssecRecords[0].type,
       "RRSIG",
@@ -382,22 +382,22 @@ function response(payload, options = {}) {
     assert.throws(
       () => service.parseResponse({
         Status: 0,
-        Question: [{ name: "example.com.", type: 1 }],
+        Question: [{ name: "cloudflare.com.", type: 1 }],
         Answer: [
           {
-            name: "example.com.",
+            name: "cloudflare.com.",
             type: 46,
             TTL: 300,
-            data: mnemonic + " 13 2 300 20300101000000 20260101000000 12345 example.com. signature-one"
+            data: mnemonic + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature-one"
           },
           {
-            name: "example.com.",
+            name: "cloudflare.com.",
             type: 46,
             TTL: 120,
-            data: "TYPE" + code + " 13 2 300 20300101000000 20260101000000 12345 example.com. signature-two"
+            data: "TYPE" + code + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature-two"
           }
         ]
-      }, "A", "example.com"),
+      }, "A", "cloudflare.com"),
       error => error.message === "DNS_RRSIG_TTL_MISMATCH",
       "Registered mnemonics and their TYPE<number> forms must map to the same code: " + mnemonic
     );
@@ -405,14 +405,14 @@ function response(payload, options = {}) {
 
   const allocatedDelegTypeCovered = service.parseResponse({
     Status: 0,
-    Question: [{ name: "example.com.", type: 1 }],
+    Question: [{ name: "cloudflare.com.", type: 1 }],
     Answer: [{
-      name: "example.com.",
+      name: "cloudflare.com.",
       type: 46,
       TTL: 300,
-      data: "TYPE61440 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
+      data: "TYPE61440 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature"
     }]
-  }, "A", "example.com");
+  }, "A", "cloudflare.com");
   assert.equal(
     allocatedDelegTypeCovered.dnssecRecords[0].type,
     "RRSIG",
@@ -421,14 +421,14 @@ function response(payload, options = {}) {
 
   const unassignedTypeCovered = service.parseResponse({
     Status: 0,
-    Question: [{ name: "example.com.", type: 1 }],
+    Question: [{ name: "cloudflare.com.", type: 1 }],
     Answer: [{
-      name: "example.com.",
+      name: "cloudflare.com.",
       type: 46,
       TTL: 300,
-      data: "TYPE71 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
+      data: "TYPE71 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature"
     }]
-  }, "A", "example.com");
+  }, "A", "cloudflare.com");
   assert.equal(
     unassignedTypeCovered.dnssecRecords[0].type,
     "RRSIG",
@@ -439,14 +439,14 @@ function response(payload, options = {}) {
     assert.throws(
       () => service.parseResponse({
         Status: 0,
-        Question: [{ name: "example.com.", type: 1 }],
+        Question: [{ name: "cloudflare.com.", type: 1 }],
         Answer: [{
-          name: "example.com.",
+          name: "cloudflare.com.",
           type: 46,
           TTL: 300,
-          data: nonCoverableType + " 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
+          data: nonCoverableType + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature"
         }]
-      }, "A", "example.com"),
+      }, "A", "cloudflare.com"),
       error => error.message === "DNS_RRSIG_DATA_INVALID",
       "Non-coverable RR types must not be accepted as signable RRsets: " + nonCoverableType
     );
@@ -458,14 +458,14 @@ function response(payload, options = {}) {
     assert.throws(
       () => service.parseResponse({
         Status: 0,
-        Question: [{ name: "example.com.", type: 1 }],
+        Question: [{ name: "cloudflare.com.", type: 1 }],
         Answer: [{
-          name: "example.com.",
+          name: "cloudflare.com.",
           type: 46,
           TTL: 300,
-          data: nonCoverableType + " 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
+          data: nonCoverableType + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature"
         }]
-      }, "A", "example.com"),
+      }, "A", "cloudflare.com"),
       error => error.message === "DNS_RRSIG_DATA_INVALID",
       "Reserved and transaction meta RR types must not be accepted as covered data RRsets: " + nonCoverableType
     );
@@ -474,14 +474,14 @@ function response(payload, options = {}) {
   for (const privateType of ["TYPE65280", "TYPE65534"]) {
     const privateTypeCovered = service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [{
-        name: "example.com.",
+        name: "cloudflare.com.",
         type: 46,
         TTL: 300,
-        data: privateType + " 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
+        data: privateType + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature"
       }]
-    }, "A", "example.com");
+    }, "A", "cloudflare.com");
     assert.equal(
       privateTypeCovered.dnssecRecords[0].type,
       "RRSIG",
@@ -491,13 +491,13 @@ function response(payload, options = {}) {
 
   const rrsigTtlVariation = service.parseResponse({
     Status: 0,
-    Question: [{ name: "example.com.", type: 1 }],
+    Question: [{ name: "cloudflare.com.", type: 1 }],
     Answer: [
-      { name: "example.com.", type: 1, TTL: 300, data: "192.0.2.24" },
-      { name: "example.com.", type: 46, TTL: 300, data: "a 13 2 300 1795991714 1795811714 34505 example.com. QUJD REVG" },
-      { name: "example.com.", type: 46, TTL: 120, data: "aaaa 13 2 120 1795991714 1795811714 34505 example.com. signature-two" }
+      { name: "cloudflare.com.", type: 1, TTL: 300, data: "192.0.2.24" },
+      { name: "cloudflare.com.", type: 46, TTL: 300, data: "a 13 2 300 1795991714 1795811714 34505 cloudflare.com. QUJD REVG" },
+      { name: "cloudflare.com.", type: 46, TTL: 120, data: "aaaa 13 2 120 1795991714 1795811714 34505 cloudflare.com. signature-two" }
     ]
-  }, "A", "example.com");
+  }, "A", "cloudflare.com");
   assert.equal(rrsigTtlVariation.records.length, 1);
   assert.equal(
     rrsigTtlVariation.dnssecRecords.length,
@@ -508,12 +508,12 @@ function response(payload, options = {}) {
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [
-        { name: "example.com.", type: 46, TTL: 120, data: "a 13 2 300 1795991714 1795811714 34505 example.com. signature" },
-        { name: "example.com.", type: 1, TTL: 300, data: "192.0.2.25" }
+        { name: "cloudflare.com.", type: 46, TTL: 120, data: "a 13 2 300 1795991714 1795811714 34505 cloudflare.com. signature" },
+        { name: "cloudflare.com.", type: 1, TTL: 300, data: "192.0.2.25" }
       ]
-    }, "A", "example.com"),
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_RRSIG_TTL_MISMATCH",
     "An RRSIG covering A must carry the same received TTL as the A RRset, regardless of answer order."
   );
@@ -521,9 +521,9 @@ function response(payload, options = {}) {
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
-      Answer: [{ name: "example.com.", type: 46, TTL: 300, data: "A 8 2" }]
-    }, "A", "example.com"),
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [{ name: "cloudflare.com.", type: 46, TTL: 300, data: "A 8 2" }]
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_RRSIG_DATA_INVALID",
     "Malformed RRSIG presentation data must be rejected."
   );
@@ -531,24 +531,24 @@ function response(payload, options = {}) {
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [
-        { name: "example.com.", type: 1, TTL: 300, data: "192.0.2.22" },
-        { name: "example.com.", type: 1, TTL: 300, data: "192.0.2.22" }
+        { name: "cloudflare.com.", type: 1, TTL: 300, data: "192.0.2.22" },
+        { name: "cloudflare.com.", type: 1, TTL: 300, data: "192.0.2.22" }
       ]
-    }, "A", "example.com"),
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_RR_DUPLICATE",
     "Duplicate resource records must not be published as distinct answers."
   );
 
   const underscoreCname = service.parseResponse({
     Status: 0,
-    Question: [{ name: "alias.example.com.", type: 1 }],
+    Question: [{ name: "alias.cloudflare.com.", type: 1 }],
     Answer: [
-      { name: "alias.example.com.", type: 5, TTL: 60, data: "_service.example.net." },
+      { name: "alias.cloudflare.com.", type: 5, TTL: 60, data: "_service.example.net." },
       { name: "_service.example.net.", type: 1, TTL: 60, data: "192.0.2.23" }
     ]
-  }, "A", "alias.example.com");
+  }, "A", "alias.cloudflare.com");
   assert.equal(
     underscoreCname.records.length,
     2,
@@ -563,16 +563,16 @@ function response(payload, options = {}) {
   ];
   const responseWithSupplementalDnssec = service.parseResponse({
     Status: 0,
-    Question: [{ name: "example.com.", type: 1 }],
+    Question: [{ name: "cloudflare.com.", type: 1 }],
     Answer: supplementalDnssecTypes.map(([type]) => ({
       name: "unrelated-proof.example.net.",
       type,
       TTL: 300,
       data: type === 46
-        ? "A 8 2 300 20300101000000 20260101000000 12345 example.com. signature"
+        ? "A 8 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature"
         : "bounded opaque DNSSEC data"
     }))
-  }, "A", "example.com");
+  }, "A", "cloudflare.com");
   assert.equal(
     responseWithSupplementalDnssec.outcome,
     "no-data-candidate",
@@ -587,7 +587,7 @@ function response(payload, options = {}) {
   );
   assert.match(
     service.format({
-      hostname: "example.com",
+      hostname: "cloudflare.com",
       records: [],
       results: [responseWithSupplementalDnssec],
       resolverErrors: [],
@@ -602,13 +602,13 @@ function response(payload, options = {}) {
 
   const validAAAAResponse = service.parseResponse({
     Status: 0,
-    Question: [{ name: "example.com.", type: 28 }],
+    Question: [{ name: "cloudflare.com.", type: 28 }],
     Answer: [
-      { name: "example.com.", type: 28, TTL: 60, data: "2001:db8::1" },
-      { name: "example.com.", type: 28, TTL: 60, data: "::ffff:192.0.2.1" },
-      { name: "example.com.", type: 28, TTL: 60, data: "2001:DB8:0:0:0:0:0:2" }
+      { name: "cloudflare.com.", type: 28, TTL: 60, data: "2001:db8::1" },
+      { name: "cloudflare.com.", type: 28, TTL: 60, data: "::ffff:192.0.2.1" },
+      { name: "cloudflare.com.", type: 28, TTL: 60, data: "2001:DB8:0:0:0:0:0:2" }
     ]
-  }, "AAAA", "example.com");
+  }, "AAAA", "cloudflare.com");
   assert.equal(validAAAAResponse.outcome, "answer");
   assert.equal(validAAAAResponse.records.length, 3);
 
@@ -623,9 +623,9 @@ function response(payload, options = {}) {
     assert.throws(
       () => service.parseResponse({
         Status: 0,
-        Question: [{ name: "example.com.", type: 1 }],
-        Answer: [{ name: "example.com.", type: 1, TTL: 60, data: invalidAddress }]
-      }, "A", "example.com"),
+        Question: [{ name: "cloudflare.com.", type: 1 }],
+        Answer: [{ name: "cloudflare.com.", type: 1, TTL: 60, data: invalidAddress }]
+      }, "A", "cloudflare.com"),
       error => error.message === "DNS_RECORD_RDATA_INVALID",
       "Malformed A RDATA must be rejected rather than exposed as an address: " + invalidAddress
     );
@@ -641,9 +641,9 @@ function response(payload, options = {}) {
     assert.throws(
       () => service.parseResponse({
         Status: 0,
-        Question: [{ name: "example.com.", type: 28 }],
-        Answer: [{ name: "example.com.", type: 28, TTL: 60, data: invalidAddress }]
-      }, "AAAA", "example.com"),
+        Question: [{ name: "cloudflare.com.", type: 28 }],
+        Answer: [{ name: "cloudflare.com.", type: 28, TTL: 60, data: invalidAddress }]
+      }, "AAAA", "cloudflare.com"),
       error => error.message === "DNS_RECORD_RDATA_INVALID",
       "Malformed AAAA RDATA must be rejected rather than exposed as an address: " + invalidAddress
     );
@@ -651,12 +651,12 @@ function response(payload, options = {}) {
 
   const cnameChainResponse = service.parseResponse({
     Status: 0,
-    Question: [{ name: "www.example.com.", type: 1 }],
+    Question: [{ name: "www.cloudflare.com.", type: 1 }],
     Answer: [
       { name: "edge.example.net.", type: 1, TTL: 30, data: "192.0.2.88" },
-      { name: "www.example.com.", type: 5, TTL: 60, data: "edge.example.net." }
+      { name: "www.cloudflare.com.", type: 5, TTL: 60, data: "edge.example.net." }
     ]
-  }, "A", "www.example.com");
+  }, "A", "www.cloudflare.com");
   assert.deepEqual(
     Array.from(cnameChainResponse.records, record => record.type),
     ["A", "CNAME"],
@@ -666,9 +666,9 @@ function response(payload, options = {}) {
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [{ name: "unrelated.example.net.", type: 1, TTL: 60, data: "192.0.2.90" }]
-    }, "A", "example.com"),
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_ANSWER_OWNER_MISMATCH",
     "Answer records from unrelated owner names must not be attributed to the queried hostname."
   );
@@ -676,9 +676,9 @@ function response(payload, options = {}) {
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
-      Answer: [{ name: "example.com.", type: 28, TTL: 60, data: "2001:db8::90" }]
-    }, "A", "example.com"),
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [{ name: "cloudflare.com.", type: 28, TTL: 60, data: "2001:db8::90" }]
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_ANSWER_TYPE_MISMATCH",
     "An A query must not expose an unrelated AAAA record as an A-query answer."
   );
@@ -686,12 +686,12 @@ function response(payload, options = {}) {
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [
-        { name: "example.com.", type: 5, TTL: 60, data: "one.example.net." },
-        { name: "example.com.", type: 5, TTL: 60, data: "two.example.net." }
+        { name: "cloudflare.com.", type: 5, TTL: 60, data: "one.example.net." },
+        { name: "cloudflare.com.", type: 5, TTL: 60, data: "two.example.net." }
       ]
-    }, "A", "example.com"),
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_CNAME_CONFLICT",
     "A CNAME owner cannot resolve to multiple canonical targets."
   );
@@ -699,12 +699,12 @@ function response(payload, options = {}) {
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [
-        { name: "example.com.", type: 5, TTL: 60, data: "edge.example.net." },
-        { name: "example.com.", type: 1, TTL: 60, data: "192.0.2.91" }
+        { name: "cloudflare.com.", type: 5, TTL: 60, data: "edge.example.net." },
+        { name: "cloudflare.com.", type: 1, TTL: 60, data: "192.0.2.91" }
       ]
-    }, "A", "example.com"),
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_CNAME_CONFLICT",
     "A CNAME owner must not also carry ordinary A data."
   );
@@ -712,12 +712,12 @@ function response(payload, options = {}) {
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [
-        { name: "example.com.", type: 5, TTL: 60, data: "edge.example.net." },
-        { name: "edge.example.net.", type: 5, TTL: 60, data: "example.com." }
+        { name: "cloudflare.com.", type: 5, TTL: 60, data: "edge.example.net." },
+        { name: "edge.example.net.", type: 5, TTL: 60, data: "cloudflare.com." }
       ]
-    }, "A", "example.com"),
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_CNAME_LOOP",
     "CNAME loops must be reported instead of being accepted as a valid resolution chain."
   );
@@ -725,9 +725,9 @@ function response(payload, options = {}) {
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
-      Answer: [{ name: "example.com.", type: 5, TTL: 60, data: "not a domain" }]
-    }, "A", "example.com"),
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [{ name: "cloudflare.com.", type: 5, TTL: 60, data: "not a domain" }]
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_CNAME_TARGET_INVALID",
     "CNAME RDATA must contain one valid DNS target name."
   );
@@ -735,54 +735,54 @@ function response(payload, options = {}) {
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [
-        { name: "example.com.", type: 5, TTL: 60, data: "edge.example.net." },
-        { name: "example.com.", type: 48, TTL: 300, data: "257 3 8 AwEAAQ==" }
+        { name: "cloudflare.com.", type: 5, TTL: 60, data: "edge.example.net." },
+        { name: "cloudflare.com.", type: 48, TTL: 300, data: "257 3 8 AwEAAQ==" }
       ]
-    }, "A", "example.com"),
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_CNAME_CONFLICT",
     "DNSKEY is not a permissible CNAME companion RR."
   );
 
   const directCnameResponse = service.parseResponse({
     Status: 0,
-    Question: [{ name: "alias.example.com.", type: 5 }],
-    Answer: [{ name: "alias.example.com.", type: 5, TTL: 60, data: "target.example.net." }]
-  }, "CNAME", "alias.example.com");
+    Question: [{ name: "alias.cloudflare.com.", type: 5 }],
+    Answer: [{ name: "alias.cloudflare.com.", type: 5, TTL: 60, data: "target.example.net." }]
+  }, "CNAME", "alias.cloudflare.com");
   assert.equal(directCnameResponse.records.length, 1);
   assert.equal(directCnameResponse.records[0].type, "CNAME");
 
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "alias.example.com.", type: 5 }],
+      Question: [{ name: "alias.cloudflare.com.", type: 5 }],
       Answer: [
-        { name: "alias.example.com.", type: 5, TTL: 60, data: "target.example.net." },
+        { name: "alias.cloudflare.com.", type: 5, TTL: 60, data: "target.example.net." },
         { name: "target.example.net.", type: 5, TTL: 60, data: "final.example.net." }
       ]
-    }, "CNAME", "alias.example.com"),
+    }, "CNAME", "alias.cloudflare.com"),
     error => error.message === "DNS_ANSWER_OWNER_MISMATCH",
     "A CNAME query asks for the alias RR itself and must not follow the target chain."
   );
 
   const longCnameAnswers = Array.from({ length: 17 }, (_, index) => ({
-    name: "alias" + index + ".example.com.",
+    name: "alias" + index + ".cloudflare.com.",
     type: 5,
     TTL: 60,
-    data: "alias" + (index + 1) + ".example.com."
+    data: "alias" + (index + 1) + ".cloudflare.com."
   }));
   longCnameAnswers.push({
-    name: "alias17.example.com.",
+    name: "alias17.cloudflare.com.",
     type: 1,
     TTL: 60,
     data: "192.0.2.117"
   });
   const longCnameChain = service.parseResponse({
     Status: 0,
-    Question: [{ name: "alias0.example.com.", type: 1 }],
+    Question: [{ name: "alias0.cloudflare.com.", type: 1 }],
     Answer: longCnameAnswers
-  }, "A", "alias0.example.com");
+  }, "A", "alias0.cloudflare.com");
   assert.equal(
     longCnameChain.records.length,
     18,
@@ -802,9 +802,9 @@ function response(payload, options = {}) {
       () => service.parseResponse({
         Status: 0,
         [flag]: invalidValue,
-        Question: [{ name: "example.com.", type: 1 }],
+        Question: [{ name: "cloudflare.com.", type: 1 }],
         Answer: []
-      }, "A", "example.com"),
+      }, "A", "cloudflare.com"),
       error => error.message === "DNS_RESPONSE_FLAG_INVALID",
       "Present DNS response flag " + flag + " must be a JSON boolean."
     );
@@ -814,21 +814,21 @@ function response(payload, options = {}) {
     () => service.parseResponse({
       Status: 0,
       TC: true,
-      Question: [{ name: "example.com.", type: 1 }],
-      Answer: [{ name: "example.com.", type: 1, TTL: 60, data: "192.0.2.118" }]
-    }, "A", "example.com"),
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [{ name: "cloudflare.com.", type: 1, TTL: 60, data: "192.0.2.118" }]
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_RESPONSE_TRUNCATED",
     "A truncated DNS response must not be presented as a complete result."
   );
 
   const dnssecResponse = service.parseResponse({
     Status: 0,
-    Question: [{ name: "example.com.", type: 1 }],
+    Question: [{ name: "cloudflare.com.", type: 1 }],
     Answer: [
-      { name: "example.com.", type: 46, TTL: 300, data: "A 8 2 300 20300101000000 20260101000000 12345 example.com. signature" },
-      { name: "example.com.", type: 50, TTL: 300, data: "1 0 0 1234 5678" }
+      { name: "cloudflare.com.", type: 46, TTL: 300, data: "A 8 2 300 20300101000000 20260101000000 12345 cloudflare.com. signature" },
+      { name: "cloudflare.com.", type: 50, TTL: 300, data: "1 0 0 1234 5678" }
     ]
-  }, "A", "example.com");
+  }, "A", "cloudflare.com");
   assert.equal(dnssecResponse.records.length, 0);
   assert.deepEqual(
     Array.from(dnssecResponse.dnssecRecords, record => record.type),
@@ -837,24 +837,24 @@ function response(payload, options = {}) {
   );
 
   assert.throws(
-    () => service.parseResponse({ Status: 65535, Question: [{ name: "example.com.", type: 1 }] }, "A", "example.com"),
+    () => service.parseResponse({ Status: 65535, Question: [{ name: "cloudflare.com.", type: 1 }] }, "A", "cloudflare.com"),
     error => error.message === "DNS_RESPONSE_STATUS_INVALID"
   );
   assert.throws(
-    () => service.parseResponse({ Status: 65536, Question: [{ name: "example.com.", type: 1 }] }, "A", "example.com"),
+    () => service.parseResponse({ Status: 65536, Question: [{ name: "cloudflare.com.", type: 1 }] }, "A", "cloudflare.com"),
     error => error.message === "DNS_RESPONSE_STATUS_INVALID"
   );
   assert.throws(
-    () => service.parseResponse({ Status: 0, Answer: [] }, "A", "example.com"),
+    () => service.parseResponse({ Status: 0, Answer: [] }, "A", "cloudflare.com"),
     error => error.message === "DNS_QUESTION_SECTION_INVALID"
   );
   const resolverCheckingDisabledResponse = service.parseResponse({
     Status: 0,
     CD: true,
     AD: false,
-    Question: [{ name: "example.com.", type: 1 }],
-    Answer: [{ name: "example.com.", type: 1, TTL: 60, data: "192.0.2.25" }]
-  }, "A", "example.com");
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [{ name: "cloudflare.com.", type: 1, TTL: 60, data: "192.0.2.25" }]
+  }, "A", "cloudflare.com");
   assert.equal(resolverCheckingDisabledResponse.outcome, "answer");
   assert.equal(resolverCheckingDisabledResponse.resolverCheckingDisabled, true);
   assert.equal(resolverCheckingDisabledResponse.resolverCheckingMode, "disabled");
@@ -866,18 +866,18 @@ function response(payload, options = {}) {
 
   const resolverCheckingFlagMissing = service.parseResponse({
     Status: 0,
-    Question: [{ name: "example.com.", type: 1 }],
-    Answer: [{ name: "example.com.", type: 1, TTL: 60, data: "192.0.2.26" }]
-  }, "A", "example.com");
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [{ name: "cloudflare.com.", type: 1, TTL: 60, data: "192.0.2.26" }]
+  }, "A", "cloudflare.com");
   assert.equal(resolverCheckingFlagMissing.resolverCheckingMode, "not-reported");
 
   const edeDoesNotOverrideRcode = service.parseResponse({
     Status: 0,
     CD: false,
-    Question: [{ name: "example.com.", type: 1 }],
-    Answer: [{ name: "example.com.", type: 1, TTL: 60, data: "192.0.2.27" }],
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [{ name: "cloudflare.com.", type: 1, TTL: 60, data: "192.0.2.27" }],
     extended_dns_errors: [{ info_code: 3, extra_text: "Stale answer" }]
-  }, "A", "example.com");
+  }, "A", "cloudflare.com");
   assert.equal(
     edeDoesNotOverrideRcode.outcome,
     "answer",
@@ -920,7 +920,7 @@ function response(payload, options = {}) {
 
   const diagnosticsWithUnsafeText = service.parseResponse({
     Status: 0,
-    Question: [{ name: "example.com.", type: 1 }],
+    Question: [{ name: "cloudflare.com.", type: 1 }],
     Answer: [],
     Comment: "safe\u0000comment",
     extended_dns_errors: [
@@ -928,7 +928,7 @@ function response(payload, options = {}) {
       { info_code: -1, extra_text: "invalid-code" },
       { info_code: 7, extra_text: "line\nbreak" }
     ]
-  }, "A", "example.com");
+  }, "A", "cloudflare.com");
   assert.equal(diagnosticsWithUnsafeText.comment, "safe comment");
   assert.equal(diagnosticsWithUnsafeText.extendedDnsErrors.length, 2);
   assert.deepEqual(
@@ -937,7 +937,7 @@ function response(payload, options = {}) {
   );
   assert.equal(
     service.format({
-      hostname: "example.com",
+      hostname: "cloudflare.com",
       records: [],
       results: [diagnosticsWithUnsafeText],
       complete: true
@@ -948,21 +948,21 @@ function response(payload, options = {}) {
 
   const extendedRcode = service.parseResponse({
     Status: 23,
-    Question: [{ name: "example.com.", type: 1 }],
+    Question: [{ name: "cloudflare.com.", type: 1 }],
     Answer: []
-  }, "A", "example.com");
+  }, "A", "cloudflare.com");
   assert.equal(extendedRcode.statusName, "BADCOOKIE");
   const unassignedRcode = service.parseResponse({
     Status: 11,
-    Question: [{ name: "example.com.", type: 1 }],
+    Question: [{ name: "cloudflare.com.", type: 1 }],
     Answer: []
-  }, "A", "example.com");
+  }, "A", "cloudflare.com");
   assert.equal(unassignedRcode.statusName, "DSOTYPENI");
   const maximumRepresentableRcode = service.parseResponse({
     Status: 4095,
-    Question: [{ name: "example.com.", type: 1 }],
+    Question: [{ name: "cloudflare.com.", type: 1 }],
     Answer: []
-  }, "A", "example.com");
+  }, "A", "cloudflare.com");
   assert.equal(
     maximumRepresentableRcode.statusName,
     "RCODE_4095",
@@ -972,9 +972,9 @@ function response(payload, options = {}) {
     assert.throws(
       () => service.parseResponse({
         Status: invalidRcode,
-        Question: [{ name: "example.com.", type: 1 }],
+        Question: [{ name: "cloudflare.com.", type: 1 }],
         Answer: []
-      }, "A", "example.com"),
+      }, "A", "cloudflare.com"),
       error => error.message === "DNS_RESPONSE_STATUS_INVALID",
       "Values outside the 12-bit DNS RCODE field must be rejected: " + invalidRcode
     );
@@ -982,44 +982,44 @@ function response(payload, options = {}) {
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: "bad"
-    }, "A", "example.com"),
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_ANSWER_SECTION_INVALID"
   );
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
-      Answer: [{ name: "example.com.", type: 1, TTL: -1, data: "192.0.2.1" }]
-    }, "A", "example.com"),
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [{ name: "cloudflare.com.", type: 1, TTL: -1, data: "192.0.2.1" }]
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_RECORD_INVALID"
   );
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
-      Answer: [{ name: "example.com.", type: 65000, TTL: 10, data: "opaque" }]
-    }, "A", "example.com"),
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [{ name: "cloudflare.com.", type: 65000, TTL: 10, data: "opaque" }]
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_ANSWER_TYPE_MISMATCH",
     "Unknown RR types must not be silently included as answers to an unrelated query type."
   );
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
-      Answer: [{ name: "example.com.", type: 65536, TTL: 10, data: "invalid" }]
-    }, "A", "example.com"),
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [{ name: "cloudflare.com.", type: 65536, TTL: 10, data: "invalid" }]
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_RECORD_INVALID"
   );
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: Array.from({ length: 129 }, () => ({
-        name: "example.com.", type: 1, TTL: 10, data: "192.0.2.1"
+        name: "cloudflare.com.", type: 1, TTL: 10, data: "192.0.2.1"
       }))
-    }, "A", "example.com"),
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_ANSWER_SECTION_INVALID"
   );
 
@@ -1027,54 +1027,54 @@ function response(payload, options = {}) {
     assert.throws(
       () => service.parseResponse({
         Status: 0,
-        Question: [{ name: "example.com.", type: 1 }],
-        Answer: [{ name: "example.com.", type: 1, TTL: invalidTTL, data: "192.0.2.1" }]
-      }, "A", "example.com"),
+        Question: [{ name: "cloudflare.com.", type: 1 }],
+        Answer: [{ name: "cloudflare.com.", type: 1, TTL: invalidTTL, data: "192.0.2.1" }]
+      }, "A", "cloudflare.com"),
       error => error.message === "DNS_RECORD_INVALID"
     );
   }
   const maximumTTL = service.parseResponse({
     Status: 0,
-    Question: [{ name: "example.com.", type: 1 }],
-    Answer: [{ name: "example.com.", type: 1, TTL: 2147483647, data: "192.0.2.1" }]
-  }, "A", "example.com");
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [{ name: "cloudflare.com.", type: 1, TTL: 2147483647, data: "192.0.2.1" }]
+  }, "A", "cloudflare.com");
   assert.equal(maximumTTL.records[0].ttl, 2147483647);
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
-      Answer: [{ name: "example.com.", type: 1, TTL: 1, data: "line1\nline2" }]
-    }, "A", "example.com"),
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [{ name: "cloudflare.com.", type: 1, TTL: 1, data: "line1\nline2" }]
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_RECORD_DATA_INVALID"
   );
   assert.throws(
     () => service.parseResponse({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
-      Answer: [{ name: "example.com.", type: 1, TTL: 1, data: "x".repeat(2049) }]
-    }, "A", "example.com"),
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [{ name: "cloudflare.com.", type: 1, TTL: 1, data: "x".repeat(2049) }]
+    }, "A", "cloudflare.com"),
     error => error.message === "DNS_RECORD_DATA_INVALID"
   );
 
   let calls = [];
-  const successful = await service.lookup("https://example.com/path?secret=do-not-send", {
+  const successful = await service.lookup("https://cloudflare.com/path?secret=do-not-send", {
     types: ["A", "MX"],
     fetchImpl: async (url, options) => {
       calls.push({ url: new URL(url), options });
       const type = calls.at(-1).url.searchParams.get("type");
       return response({
         Status: 0,
-        Question: [{ name: "example.com.", type: type === "A" ? 1 : 15 }],
+        Question: [{ name: "cloudflare.com.", type: type === "A" ? 1 : 15 }],
         AD: true,
         CD: false,
         Answer: type === "A"
-          ? [{ name: "example.com.", type: 1, TTL: 60, data: "192.0.2.10" }]
-          : [{ name: "example.com.", type: 15, TTL: 120, data: "10 mail.example.com." }]
+          ? [{ name: "cloudflare.com.", type: 1, TTL: 60, data: "192.0.2.10" }]
+          : [{ name: "cloudflare.com.", type: 15, TTL: 120, data: "10 mail.cloudflare.com." }]
       });
     }
   });
 
-  assert.equal(successful.hostname, "example.com");
+  assert.equal(successful.hostname, "cloudflare.com");
   assert.equal(successful.provider, "Google Public DNS");
   assert.equal(successful.complete, true);
   assert.equal(successful.results[0].outcome, "answer");
@@ -1089,7 +1089,7 @@ function response(payload, options = {}) {
 
   for (const call of calls) {
     assert.equal(call.url.hostname, "dns.google");
-    assert.equal(call.url.searchParams.get("name"), "example.com");
+    assert.equal(call.url.searchParams.get("name"), "cloudflare.com");
     assert.equal(call.options.credentials, "omit");
     assert.equal(call.options.referrerPolicy, "no-referrer");
     assert.equal(call.options.headers.Accept, "application/x-javascript, application/json");
@@ -1108,12 +1108,12 @@ function response(payload, options = {}) {
   assert.match(report, /Resolver CD flag: not-disabled/);
   assert.match(report, /AD is resolver-provided, not independent DNSSEC validation/);
 
-  const xJavascriptContentType = await service.lookup("example.com", {
+  const xJavascriptContentType = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
-      Answer: [{ name: "example.com.", type: 1, TTL: 30, data: "192.0.2.20" }]
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [{ name: "cloudflare.com.", type: 1, TTL: 30, data: "192.0.2.20" }]
     }, { contentType: "application/x-javascript; charset=UTF-8" })
   });
   assert.equal(
@@ -1122,11 +1122,11 @@ function response(payload, options = {}) {
     "The documented Google JSON response media type must be accepted."
   );
 
-  const nxdomain = await service.lookup("example.com", {
+  const nxdomain = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({
       Status: 3,
-      Question: [{ name: "example.com.", type: 1 }]
+      Question: [{ name: "cloudflare.com.", type: 1 }]
     })
   });
   assert.equal(nxdomain.results[0].statusName, "NXDOMAIN");
@@ -1137,11 +1137,11 @@ function response(payload, options = {}) {
   assert.equal(nxdomain.resolverErrors.length, 0);
   assert.equal(nxdomain.negativeAnswers.length, 1);
 
-  const servfail = await service.lookup("example.com", {
+  const servfail = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({
       Status: 2,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [],
       Comment: "Resolver could not complete the query."
     })
@@ -1154,11 +1154,11 @@ function response(payload, options = {}) {
   assert.match(service.format(servfail), /Resolver errors: 1/);
   assert.match(service.format(servfail), /Outcome: resolver-error/);
 
-  const refused = await service.lookup("example.com", {
+  const refused = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({
       Status: 5,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: []
     })
   });
@@ -1166,11 +1166,11 @@ function response(payload, options = {}) {
   assert.equal(refused.results[0].outcome, "resolver-error");
   assert.equal(refused.resolverErrors[0].statusName, "REFUSED");
 
-  const noData = await service.lookup("example.com", {
+  const noData = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: []
     })
   });
@@ -1189,13 +1189,13 @@ function response(payload, options = {}) {
     /NODATA candidates \(Authority evidence unavailable\): 1/
   );
 
-  const cnameFollowUp = await service.lookup("alias.example.com", {
+  const cnameFollowUp = await service.lookup("alias.cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({
       Status: 0,
-      Question: [{ name: "alias.example.com.", type: 1 }],
+      Question: [{ name: "alias.cloudflare.com.", type: 1 }],
       Answer: [{
-        name: "alias.example.com.",
+        name: "alias.cloudflare.com.",
         type: 5,
         TTL: 60,
         data: "edge.example.net."
@@ -1228,11 +1228,11 @@ function response(payload, options = {}) {
   );
 
 
-  const badContentType = await service.lookup("example.com", {
+  const badContentType = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }]
+      Question: [{ name: "cloudflare.com.", type: 1 }]
     }, {
       contentType: "text/html"
     })
@@ -1241,11 +1241,11 @@ function response(payload, options = {}) {
   assert.equal(badContentType.failures[0].error, "DNS_CONTENT_TYPE_INVALID");
 
   let rejectedContentTypeBodyCancelled = 0;
-  const rejectedContentType = await service.lookup("example.com", {
+  const rejectedContentType = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }]
+      Question: [{ name: "cloudflare.com.", type: 1 }]
     }, {
       contentType: "text/html",
       onBodyCancel() {
@@ -1256,20 +1256,20 @@ function response(payload, options = {}) {
   assert.equal(rejectedContentType.failures[0].error, "DNS_CONTENT_TYPE_INVALID");
   assert.equal(rejectedContentTypeBodyCancelled, 1);
 
-  const httpFailure = await service.lookup("example.com", {
+  const httpFailure = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }]
+      Question: [{ name: "cloudflare.com.", type: 1 }]
     }, { ok: false })
   });
   assert.equal(httpFailure.failures[0].error, "DNS_HTTP_ERROR");
 
-  const malformedContentLength = await service.lookup("example.com", {
+  const malformedContentLength = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }]
+      Question: [{ name: "cloudflare.com.", type: 1 }]
     }, { contentLength: "1e6" })
   });
   assert.equal(
@@ -1279,11 +1279,11 @@ function response(payload, options = {}) {
   );
 
   let oversizedHeaderBodyCancelled = 0;
-  const oversizedHeaderBody = await service.lookup("example.com", {
+  const oversizedHeaderBody = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }]
+      Question: [{ name: "cloudflare.com.", type: 1 }]
     }, {
       contentLength: "300000",
       onBodyCancel() {
@@ -1294,12 +1294,12 @@ function response(payload, options = {}) {
   assert.equal(oversizedHeaderBody.failures[0].error, "DNS_RESPONSE_TOO_LARGE");
   assert.equal(oversizedHeaderBodyCancelled, 1);
 
-  const leadingZeroContentLength = await service.lookup("example.com", {
+  const leadingZeroContentLength = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }],
-      Answer: [{ name: "example.com.", type: 1, TTL: 60, data: "192.0.2.92" }]
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [{ name: "cloudflare.com.", type: 1, TTL: 60, data: "192.0.2.92" }]
     }, { contentLength: "000128" })
   });
   assert.equal(
@@ -1308,20 +1308,20 @@ function response(payload, options = {}) {
     "HTTP Content-Length uses 1*DIGIT; leading zeroes are valid decimal syntax."
   );
 
-  const negativeContentLength = await service.lookup("example.com", {
+  const negativeContentLength = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }]
+      Question: [{ name: "cloudflare.com.", type: 1 }]
     }, { contentLength: "-1" })
   });
   assert.equal(negativeContentLength.failures[0].error, "DNS_CONTENT_LENGTH_INVALID");
 
-  const tooLarge = await service.lookup("example.com", {
+  const tooLarge = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }]
+      Question: [{ name: "cloudflare.com.", type: 1 }]
     }, {
       contentLength: "300000"
     })
@@ -1329,7 +1329,7 @@ function response(payload, options = {}) {
   assert.equal(tooLarge.failures[0].error, "DNS_RESPONSE_TOO_LARGE");
   let neverSettlingCancelReleaseCount = 0;
   let neverSettlingCancelCallCount = 0;
-  const oversizedWithNeverSettlingCancel = await service.lookup("example.com", {
+  const oversizedWithNeverSettlingCancel = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => responseFromChunks(
       [new Uint8Array(262145)],
@@ -1356,7 +1356,7 @@ function response(payload, options = {}) {
     "A settled read must release its reader lock without waiting for a never-settling cancellation promise."
   );
 
-  const oversizedStream = await service.lookup("example.com", {
+  const oversizedStream = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => responseFromChunks(
       [new Uint8Array(262145)],
@@ -1369,7 +1369,7 @@ function response(payload, options = {}) {
     "An oversized streamed body must remain classified as oversized even if stream cancellation fails."
   );
   const oversizedCancellationOutcome = await Promise.race([
-    service.lookup("example.com", {
+    service.lookup("cloudflare.com", {
       types: ["A"],
       timeoutMs: 500,
       fetchImpl: async () => responseFromChunks(
@@ -1390,7 +1390,7 @@ function response(payload, options = {}) {
 
 
   let unboundedJSONFallbackCalled = false;
-  const missingStream = await service.lookup("example.com", {
+  const missingStream = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => ({
       ok: true,
@@ -1404,7 +1404,7 @@ function response(payload, options = {}) {
         unboundedJSONFallbackCalled = true;
         return {
           Status: 0,
-          Question: [{ name: "example.com.", type: 1 }],
+          Question: [{ name: "cloudflare.com.", type: 1 }],
           Answer: []
         };
       }
@@ -1418,20 +1418,20 @@ function response(payload, options = {}) {
     "The JSON convenience method must not bypass streamed response size limits."
   );
 
-  const partialResult = await service.lookup("example.com", {
+  const partialResult = await service.lookup("cloudflare.com", {
     types: ["A", "MX"],
     fetchImpl: async requestUrl => {
       const requestedType = new URL(requestUrl).searchParams.get("type");
       if (requestedType === "MX") {
         return response({
           Status: 0,
-          Question: [{ name: "example.com.", type: 15 }]
+          Question: [{ name: "cloudflare.com.", type: 15 }]
         }, { contentType: "text/html" });
       }
       return response({
         Status: 0,
-        Question: [{ name: "example.com.", type: 1 }],
-        Answer: [{ name: "example.com.", type: 1, TTL: 60, data: "192.0.2.33" }]
+        Question: [{ name: "cloudflare.com.", type: 1 }],
+        Answer: [{ name: "cloudflare.com.", type: 1, TTL: 60, data: "192.0.2.33" }]
       });
     }
   });
@@ -1449,7 +1449,7 @@ function response(payload, options = {}) {
   });
   const bodyAbortController = new AbortController();
   let callerAbortReaderReleaseCount = 0;
-  const pendingBodyLookup = service.lookup("example.com", {
+  const pendingBodyLookup = service.lookup("cloudflare.com", {
     types: ["A"],
     signal: bodyAbortController.signal,
     fetchImpl: async (requestUrl, options) => ({
@@ -1502,7 +1502,7 @@ function response(payload, options = {}) {
   });
   let timeoutBodySignal;
   let timeoutBodyReaderReleaseCount = 0;
-  const timeoutDuringBody = await service.lookup("example.com", {
+  const timeoutDuringBody = await service.lookup("cloudflare.com", {
     types: ["A"],
     timeoutMs: 500,
     fetchImpl: async (requestUrl, options) => {
@@ -1559,12 +1559,12 @@ function response(payload, options = {}) {
   });
   let invalidSignalFetchCalls = 0;
   await assert.rejects(
-    signalValidationService.lookup("example.com", {
+    signalValidationService.lookup("cloudflare.com", {
       types: ["A"],
       signal: 17,
       fetchImpl: async () => {
         invalidSignalFetchCalls += 1;
-        return response({ Status: 0, Question: [{ name: "example.com.", type: 1 }] });
+        return response({ Status: 0, Question: [{ name: "cloudflare.com.", type: 1 }] });
       }
     }),
     error => error.message === "DNS_ABORT_SIGNAL_INVALID",
@@ -1575,27 +1575,27 @@ function response(payload, options = {}) {
 
 
   await assert.rejects(
-    service.lookup("example.com", { types: ["ANY"], fetchImpl: async () => response({
+    service.lookup("cloudflare.com", { types: ["ANY"], fetchImpl: async () => response({
       Status: 0,
-      Question: [{ name: "example.com.", type: 1 }]
+      Question: [{ name: "cloudflare.com.", type: 1 }]
     }) }),
     error => error.message === "DNS_RECORD_TYPE_UNSUPPORTED"
   );
   await assert.rejects(
-    service.lookup("example.com", { types: ["A", "A"], fetchImpl: async () => response({ Status: 0 }) }),
+    service.lookup("cloudflare.com", { types: ["A", "A"], fetchImpl: async () => response({ Status: 0 }) }),
     error => error.message === "DNS_RECORD_TYPE_UNSUPPORTED"
   );
   await assert.rejects(
-    service.lookup("example.com", { types: [], fetchImpl: async () => response({ Status: 0 }) }),
+    service.lookup("cloudflare.com", { types: [], fetchImpl: async () => response({ Status: 0 }) }),
     error => error.message === "DNS_RECORD_TYPES_INVALID"
   );
   await assert.rejects(
-    service.lookup("example.com", {
+    service.lookup("cloudflare.com", {
       types: ["A"],
       timeoutMs: 200,
       fetchImpl: async () => response({
         Status: 0,
-        Question: [{ name: "example.com.", type: 1 }]
+        Question: [{ name: "cloudflare.com.", type: 1 }]
       })
     }),
     error => error.message === "DNS_TIMEOUT_INVALID"
@@ -1604,7 +1604,7 @@ function response(payload, options = {}) {
   const alreadyAborted = new AbortController();
   alreadyAborted.abort();
   await assert.rejects(
-    service.lookup("example.com", {
+    service.lookup("cloudflare.com", {
       types: ["A"],
       signal: alreadyAborted.signal,
       fetchImpl: async () => response({ Status: 0 })
@@ -1612,7 +1612,7 @@ function response(payload, options = {}) {
     error => error.message === "DNS_LOOKUP_CANCELLED"
   );
 
-  const timeoutResult = await service.lookup("example.com", {
+  const timeoutResult = await service.lookup("cloudflare.com", {
     types: ["A"],
     timeoutMs: 500,
     fetchImpl: async (url, options) => new Promise((resolve, reject) => {
@@ -1642,7 +1642,7 @@ function response(payload, options = {}) {
       assert.equal(timerId, "delayed-fetch-timeout");
     }
   });
-  const delayedFetchLookup = delayedFetchService.lookup("example.com", {
+  const delayedFetchLookup = delayedFetchService.lookup("cloudflare.com", {
     types: ["A"],
     timeoutMs: 500,
     fetchImpl: async () => {
@@ -1656,8 +1656,8 @@ function response(payload, options = {}) {
   delayedFetchTimeout();
   resolveDelayedFetch(response({
     Status: 0,
-    Question: [{ name: "example.com.", type: 1 }],
-    Answer: [{ name: "example.com.", type: 1, TTL: 30, data: "192.0.2.90" }]
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [{ name: "cloudflare.com.", type: 1, TTL: 30, data: "192.0.2.90" }]
   }));
   const delayedFetchResult = await delayedFetchLookup;
   assert.equal(
@@ -1690,7 +1690,7 @@ function response(payload, options = {}) {
       assert.equal(timerId, "late-response-timeout");
     }
   });
-  const lateResponseLookup = lateResponseService.lookup("example.com", {
+  const lateResponseLookup = lateResponseService.lookup("cloudflare.com", {
     types: ["A"],
     timeoutMs: 500,
     fetchImpl: async () => {
@@ -1749,7 +1749,7 @@ function response(payload, options = {}) {
       assert.equal(timerId, "delayed-body-timeout");
     }
   });
-  const delayedBodyLookup = delayedBodyService.lookup("example.com", {
+  const delayedBodyLookup = delayedBodyService.lookup("cloudflare.com", {
     types: ["A"],
     timeoutMs: 500,
     fetchImpl: async () => ({
@@ -1801,7 +1801,7 @@ function response(payload, options = {}) {
   const ignoredAbortController = new AbortController();
   let ignoredAbortFetchCount = 0;
   const ignoredAbortSignals = [];
-  const ignoredAbortLookup = service.lookup("example.com", {
+  const ignoredAbortLookup = service.lookup("cloudflare.com", {
     types: ["A", "MX", "TXT"],
     signal: ignoredAbortController.signal,
     fetchImpl: async (requestUrl, options) => {
@@ -1835,14 +1835,14 @@ function response(payload, options = {}) {
     removeEventListener() {}
   };
   await assert.rejects(
-    service.lookup("example.com", {
+    service.lookup("cloudflare.com", {
       types: ["A"],
       signal: registrationRaceSignal,
       fetchImpl: async () => {
         registrationRaceFetchCalls += 1;
         return response({
           Status: 0,
-          Question: [{ name: "example.com.", type: 1 }]
+          Question: [{ name: "cloudflare.com.", type: 1 }]
         });
       }
     }),
@@ -1858,7 +1858,7 @@ function response(payload, options = {}) {
   // Completion order must not change requested query order or discard independent successes.
   const concurrentStarted = [];
   const concurrentResolvers = {};
-  const concurrentLookup = service.lookup("example.com", {
+  const concurrentLookup = service.lookup("cloudflare.com", {
     types: ["A", "MX", "TXT"],
     fetchImpl: requestUrl => {
       const type = new URL(requestUrl).searchParams.get("type");
@@ -1871,17 +1871,17 @@ function response(payload, options = {}) {
   assert.deepEqual(concurrentStarted, ["A", "MX", "TXT"]);
   concurrentResolvers.TXT(response({
     Status: 0,
-    Question: [{ name: "example.com.", type: 16 }],
-    Answer: [{ name: "example.com.", type: 16, TTL: 60, data: "\"v=spf1 -all\"" }]
+    Question: [{ name: "cloudflare.com.", type: 16 }],
+    Answer: [{ name: "cloudflare.com.", type: 16, TTL: 60, data: "\"v=spf1 -all\"" }]
   }));
   concurrentResolvers.MX(response({
     Status: 0,
-    Question: [{ name: "example.com.", type: 15 }]
+    Question: [{ name: "cloudflare.com.", type: 15 }]
   }, { ok: false }));
   concurrentResolvers.A(response({
     Status: 0,
-    Question: [{ name: "example.com.", type: 1 }],
-    Answer: [{ name: "example.com.", type: 1, TTL: 60, data: "192.0.2.91" }]
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [{ name: "cloudflare.com.", type: 1, TTL: 60, data: "192.0.2.91" }]
   }));
   const concurrentResult = await concurrentLookup;
   assert.deepEqual(
