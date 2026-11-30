@@ -753,7 +753,16 @@
         const dnameRecord = normalizedAnswers.find(record =>
           record.typeCode === 39 && record.name === matchingDnameOwner
         );
-        if (dnameRecord) dnameRecords.push(dnameRecord);
+        const synthesizedCnameRecord = normalizedAnswers.find(record =>
+          record.typeCode === 5 && record.name === current
+        );
+        if (!dnameRecord || !synthesizedCnameRecord) {
+          throw new Error("DNS_DNAME_SYNTHESIS_MISMATCH");
+        }
+        if (synthesizedCnameRecord.ttl !== dnameRecord.ttl) {
+          throw new Error("DNS_DNAME_TTL_MISMATCH");
+        }
+        dnameRecords.push(dnameRecord);
         if (reachableOwners.has(synthesizedTarget)) throw new Error("DNS_CNAME_LOOP");
         reachableOwners.add(synthesizedTarget);
         current = synthesizedTarget;
@@ -769,6 +778,7 @@
     const records = [];
     const dnssecRecords = [];
     const dnameRecordSet = new Set(dnameRecords);
+    const dnameOwnerNames = new Set(dnameRecords.map(record => record.name));
 
     for (const record of normalizedAnswers) {
       const publicRecord = Object.freeze({
@@ -782,7 +792,10 @@
         continue;
       }
 
-      if (!reachableOwners.has(record.name)) {
+      if (
+        !reachableOwners.has(record.name) &&
+        !(DNSSEC_AUXILIARY_TYPES.has(record.typeCode) && dnameOwnerNames.has(record.name))
+      ) {
         throw new Error("DNS_ANSWER_OWNER_MISMATCH");
       }
 
