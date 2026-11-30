@@ -1165,7 +1165,7 @@
         lines.push(
           "  NODATA candidate: NOERROR with no requested RRset in Answer; " +
           "Authority records: " + (item.authorityRecordCount || 0) +
-          " (not interpreted or cryptographically validated by this client).";
+          " (not interpreted or cryptographically validated by this client)."
         );
       } else if (item.records.length === 0) {
         lines.push("  No answer records returned");
