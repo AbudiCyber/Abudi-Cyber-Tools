@@ -717,11 +717,12 @@
     const reachableOwners = new Set([questionName]);
     const dnameRecords = [];
     let finalCnameTarget = null;
-    if (requestedType !== "CNAME") {
+    {
       let current = questionName;
       for (let hop = 0; hop < normalizedAnswers.length; hop += 1) {
         const directTarget = cnameTargets.get(current);
         if (directTarget !== undefined) {
+          if (requestedType === "CNAME") break;
           if (reachableOwners.has(directTarget)) throw new Error("DNS_CNAME_LOOP");
           reachableOwners.add(directTarget);
           current = directTarget;
@@ -766,12 +767,15 @@
         if (reachableOwners.has(synthesizedTarget)) throw new Error("DNS_CNAME_LOOP");
         reachableOwners.add(synthesizedTarget);
         current = synthesizedTarget;
+        if (requestedType === "CNAME") break;
       }
 
-      const hasFurtherAlias = cnameTargets.has(current) ||
-        [...dnameTargets.keys()].some(owner => current !== owner && current.endsWith("." + owner));
-      if (hasFurtherAlias) throw new Error("DNS_CNAME_CHAIN_TOO_DEEP");
-      if (reachableOwners.size > 1) finalCnameTarget = current;
+      if (requestedType !== "CNAME") {
+        const hasFurtherAlias = cnameTargets.has(current) ||
+          [...dnameTargets.keys()].some(owner => current !== owner && current.endsWith("." + owner));
+        if (hasFurtherAlias) throw new Error("DNS_CNAME_CHAIN_TOO_DEEP");
+        if (reachableOwners.size > 1) finalCnameTarget = current;
+      }
     }
 
     const requestedTypeCode = TYPE_NUMBERS[requestedType];
