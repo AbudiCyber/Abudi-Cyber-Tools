@@ -448,17 +448,23 @@ function response(payload, options = {}) {
     );
   }
 
-  const privateTypeCovered = service.parseResponse({
-    Status: 0,
-    Question: [{ name: "example.com.", type: 1 }],
-    Answer: [{
-      name: "example.com.",
-      type: 46,
-      TTL: 300,
-      data: "TYPE65280 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
-    }]
-  }, "A", "example.com");
-  assert.equal(privateTypeCovered.dnssecRecords[0].type, "RRSIG");
+  for (const privateType of ["TYPE65280", "TYPE65534"]) {
+    const privateTypeCovered = service.parseResponse({
+      Status: 0,
+      Question: [{ name: "example.com.", type: 1 }],
+      Answer: [{
+        name: "example.com.",
+        type: 46,
+        TTL: 300,
+        data: privateType + " 13 2 300 20300101000000 20260101000000 12345 example.com. signature"
+      }]
+    }, "A", "example.com");
+    assert.equal(
+      privateTypeCovered.dnssecRecords[0].type,
+      "RRSIG",
+      "RFC 6895 private-use RRTYPE values must remain representable: " + privateType
+    );
+  }
 
   const rrsigTtlVariation = service.parseResponse({
     Status: 0,
