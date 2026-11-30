@@ -719,7 +719,8 @@
     let finalCnameTarget = null;
     {
       let current = questionName;
-      for (let hop = 0; hop < normalizedAnswers.length; hop += 1) {
+      let stopTraversal = false;
+      for (let hop = 0; hop < normalizedAnswers.length && !stopTraversal; hop += 1) {
         let matchingDnameOwner = null;
         for (const owner of dnameTargets.keys()) {
           if (
@@ -758,20 +759,26 @@
           if (reachableOwners.has(synthesizedTarget)) throw new Error("DNS_CNAME_LOOP");
           reachableOwners.add(synthesizedTarget);
           current = synthesizedTarget;
-          if (requestedType === "CNAME") break;
+          if (requestedType === "CNAME") {
+            stopTraversal = true;
+            continue;
+          }
           continue;
         }
 
         const directTarget = cnameTargets.get(current);
         if (directTarget !== undefined) {
-          if (requestedType === "CNAME") break;
+          if (requestedType === "CNAME") {
+            stopTraversal = true;
+            continue;
+          }
           if (reachableOwners.has(directTarget)) throw new Error("DNS_CNAME_LOOP");
           reachableOwners.add(directTarget);
           current = directTarget;
           continue;
         }
 
-        break;
+        stopTraversal = true;
       }
 
       if (requestedType !== "CNAME") {
