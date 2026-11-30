@@ -431,7 +431,7 @@ function response(payload, options = {}) {
     );
   }
 
-  for (const nonCoverableType of ["TYPE0", "TYPE249", "TYPE250", "TYPE251", "TYPE252", "TYPE253", "TYPE254", "TYPE255"]) {
+  for (const nonCoverableType of ["TYPE0", "TYPE249", "TYPE250", "TYPE251", "TYPE252", "TYPE253", "TYPE254", "TYPE255", "TYPE65535"]) {
     assert.throws(
       () => service.parseResponse({
         Status: 0,
