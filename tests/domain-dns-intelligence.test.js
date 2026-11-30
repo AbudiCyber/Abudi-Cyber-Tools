@@ -1003,6 +1003,16 @@ function response(payload, options = {}) {
     () => service.parseResponse({
       Status: 0,
       Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [],
+      Authority: {}
+    }, "A", "cloudflare.com"),
+    error => error.message === "DNS_AUTHORITY_SECTION_INVALID"
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "cloudflare.com.", type: 1 }],
       Answer: [{ name: "cloudflare.com.", type: 1, TTL: -1, data: "192.0.2.1" }]
     }, "A", "cloudflare.com"),
     error => error.message === "DNS_RECORD_INVALID"
@@ -1190,16 +1200,36 @@ function response(payload, options = {}) {
   assert.equal(noData.noDataCandidates.length, 1);
   assert.equal(noData.resolverErrors.length, 0);
   assert.equal(noData.results[0].negativeEvidence.basis, "NOERROR_WITHOUT_REQUESTED_RRSET_IN_ANSWER");
-  assert.equal(noData.results[0].negativeEvidence.authoritySection, "not-exposed-by-google-json-api");
+  assert.equal(noData.results[0].negativeEvidence.authoritySection, "empty-or-absent");
+  assert.equal(noData.results[0].authorityRecordCount, 0);
   assert.equal(noData.results[0].negativeEvidence.definitive, false);
   assert.match(
     service.format(noData),
-    /NODATA candidate: NOERROR with no requested RRset in Answer; Authority SOA\/referral evidence is not exposed by Google JSON/
+    /NODATA candidate: NOERROR with no requested RRset in Answer; Authority records: 0/
   );
   assert.match(
     service.format(noData),
-    /NODATA candidates \(Authority evidence unavailable\): 1/
+    /NODATA candidates \(not proven by this client\): 1/
   );
+
+  const noDataWithAuthority = await service.lookup("www.cloudflare.com", {
+    types: ["CNAME"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "www.cloudflare.com.", type: 5 }],
+      Answer: [],
+      Authority: [
+        { name: "www.cloudflare.com.", type: 6, TTL: 300, data: "ns.example.net. hostmaster.example.net. 1 3600 600 86400 300" },
+        { name: "www.cloudflare.com.", type: 46, TTL: 300, data: "soa 13 3 300 1796168494 1795988494 34505 www.cloudflare.com. QUJD" },
+        { name: "www.cloudflare.com.", type: 47, TTL: 300, data: "next.example.net. A NS SOA RRSIG NSEC" }
+      ]
+    })
+  });
+  assert.equal(noDataWithAuthority.results[0].outcome, "no-data-candidate");
+  assert.equal(noDataWithAuthority.results[0].authorityRecordCount, 3);
+  assert.equal(noDataWithAuthority.results[0].negativeEvidence.authoritySection, "present-not-interpreted");
+  assert.equal(noDataWithAuthority.results[0].negativeEvidence.definitive, false);
+  assert.match(service.format(noDataWithAuthority), /Authority records: 3/);
 
   const cnameFollowUp = await service.lookup("alias.cloudflare.com", {
     types: ["A"],
