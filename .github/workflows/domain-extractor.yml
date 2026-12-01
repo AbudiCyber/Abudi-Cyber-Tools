@@ -14,8 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  repository-quality:
-    name: Repository contracts and regression suite
+  domain-extractor:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -28,7 +27,7 @@ jobs:
           node-version: 22
 
       - name: Install deterministic test dependencies
-        run: npm install
+        run: npm ci
 
       - name: Validate all repository JavaScript syntax
         run: npm run check:js-syntax

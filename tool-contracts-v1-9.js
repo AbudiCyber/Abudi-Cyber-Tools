@@ -63,7 +63,6 @@
       code.startsWith("MISSING_") ||
       code.startsWith("DNS_SPECIAL_USE_") ||
       code.startsWith("DNS_REQUIRES_") ||
-      code.startsWith("UNSUPPORTED_") ||
       code.startsWith("NON_CANONICAL_")
     ) return "validation";
 
@@ -299,7 +298,16 @@
     }
     try {
       const data = operation();
-      if (data && typeof data.then === "function") {
+      const then = data && data.then;
+      if (typeof then === "function") {
+        // capture() is synchronous. Observe the async result's rejection before
+        // returning the contract failure so callers do not create unhandled
+        // rejections by accidentally passing an async operation.
+        try {
+          then.call(data, undefined, () => {});
+        } catch {
+          // A malformed thenable is still an unsupported async result.
+        }
         return failure(tool, createError("OUTPUT_ASYNC_OPERATION_NOT_SUPPORTED", {
           tool,
           category: "contract"

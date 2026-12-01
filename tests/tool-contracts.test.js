@@ -50,6 +50,15 @@ try {
   assert.equal(legacy.source, "legacy");
   assert.equal(legacy.category, "validation");
 
+  const unsupported = contracts.normalizeError(
+    new Error("UNSUPPORTED_URL_SCHEME"),
+    { tool: "url-parser" }
+  );
+  assert.equal(unsupported.code, "UNSUPPORTED_URL_SCHEME");
+  assert.equal(unsupported.source, "legacy");
+  assert.equal(unsupported.category, "unsupported");
+  assert.equal(unsupported.retryable, false);
+
   assert.throws(
     () => contracts.createError("lowercase-code"),
     error => error.message === "TOOL_CONTRACT_ERROR_CODE_INVALID"
@@ -200,6 +209,37 @@ async function verifyAsyncCapture() {
     });
     assert.equal(failure.status, "failure");
     assert.equal(failure.error.code, "CRYPTO_UNAVAILABLE");
+
+    // A synchronous capture must consume a later rejection from an accidental
+    // async operation while still reporting OUTPUT_ASYNC_OPERATION_NOT_SUPPORTED.
+    const unhandledRejections = [];
+    const onUnhandledRejection = reason => unhandledRejections.push(reason);
+    process.on("unhandledRejection", onUnhandledRejection);
+    try {
+      let rejectPending;
+      const pending = new Promise((resolve, reject) => {
+        rejectPending = reject;
+      });
+      const capturedAsyncFailure = contracts.capture(
+        "dns-intelligence",
+        () => pending
+      );
+      assert.equal(capturedAsyncFailure.status, "failure");
+      assert.equal(
+        capturedAsyncFailure.error.code,
+        "OUTPUT_ASYNC_OPERATION_NOT_SUPPORTED"
+      );
+
+      rejectPending(new Error("DNS_ASYNC_REJECTION"));
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(
+        unhandledRejections,
+        [],
+        "Synchronous capture must observe rejected async operations."
+      );
+    } finally {
+      process.removeListener("unhandledRejection", onUnhandledRejection);
+    }
   } finally {
     asyncDom.window.close();
   }
