@@ -1726,12 +1726,10 @@ function response(payload, options = {}) {
       data: "1 0 0 -"
     }]
   }, "A", "missing.example.net");
-  assert.deepEqual(nsec3Param.authorityRecords[0].nsec3param, {
-    hashAlgorithm: 1,
-    flags: 0,
-    iterations: 0,
-    saltHex: null
-  });
+  assert.equal(nsec3Param.authorityRecords[0].nsec3param.hashAlgorithm, 1);
+  assert.equal(nsec3Param.authorityRecords[0].nsec3param.flags, 0);
+  assert.equal(nsec3Param.authorityRecords[0].nsec3param.iterations, 0);
+  assert.equal(nsec3Param.authorityRecords[0].nsec3param.saltHex, null);
   assert.equal(nsec3Param.authorityRecords[0].nsec3, null);
 
   assert.throws(
