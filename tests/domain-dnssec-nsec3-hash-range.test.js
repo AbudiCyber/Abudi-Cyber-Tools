@@ -66,7 +66,7 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   assert.equal(engine.nsec3CoversHash({ ownerHash: low, nextHashedOwner: high }, vector.hashBase32hex), true);
   assert.equal(engine.nsec3CoversHash({ ownerHash: low, nextHashedOwner: high }, low), false);
   assert.equal(engine.nsec3CoversHash({ ownerHash: low, nextHashedOwner: high }, high), false);
-  assert.equal(engine.nsec3CoversHash({ ownerHash: high, nextHashedOwner: low }, vector.hashBase32hex), true);
+  assert.equal(engine.nsec3CoversHash({ ownerHash: "C0000000000000000000000000000000", nextHashedOwner: "10000000000000000000000000000000" }, vector.hashBase32hex), true);
 
   function nsec3(ownerHash, nextHash, opts = {}) {
     return {
