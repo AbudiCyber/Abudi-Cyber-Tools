@@ -36,6 +36,17 @@ assert.equal(engine.nsecCoversName(normalRange, "a.example.com"), false);
 assert.equal(engine.nsecCoversName(normalRange, "z.example.com"), false);
 assert.equal(engine.nsecCoversName(normalRange, "zz.example.com"), false);
 
+// evaluateNsecCoverage() normalizes NSEC records to this internal shape.
+// The standalone predicate must accept the same shape it consumes internally.
+const normalizedRange = {
+  owner: "a.example.com",
+  nextDomainName: "z.example.com",
+  types: ["A", "NSEC"]
+};
+assert.equal(engine.nsecCoversName(normalizedRange, "m.example.com"), true);
+assert.equal(engine.nsecCoversName(normalizedRange, "a.example.com"), false);
+assert.equal(engine.nsecCoversName(normalizedRange, "z.example.com"), false);
+
 const wrapRange = {
   name: "z.example.com",
   nsec: { nextDomainName: "a.example.com", types: ["A", "NSEC"] }

@@ -74,7 +74,11 @@
       throw new Error("DNSSEC_NSEC_RECORD_INVALID");
     }
 
-    const owner = normalizeDnsName(record.ownerName ?? record.name);
+    // Accept both the public DNS record envelope and the normalized
+    // internal evidence shape produced by evaluateNsecCoverage().
+    const owner = normalizeDnsName(
+      record.ownerName ?? record.owner ?? record.name
+    );
     const next = normalizeDnsName(
       record.nextDomainName ?? record.nsec?.nextDomainName
     );
