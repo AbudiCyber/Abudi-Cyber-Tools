@@ -181,7 +181,8 @@ function waitFor(condition, timeout = 5000) {
       ["AbudiPublicSuffixList", "PUBLIC_SUFFIX_LIST_NOT_READY"],
       ["AbudiPublicSuffixService", "PUBLIC_SUFFIX_SERVICE_NOT_READY"],
       ["AbudiDomainTLD", "DOMAIN_TLD_EXTENSION_NOT_READY"],
-      ["AbudiDomainSubdomain", "DOMAIN_SUBDOMAIN_EXTENSION_NOT_READY"]
+      ["AbudiDomainSubdomain", "DOMAIN_SUBDOMAIN_EXTENSION_NOT_READY"],
+      ["AbudiDNSIntelligence", "DOMAIN_DNS_INTELLIGENCE_NOT_READY"]
     ];
 
     for (const [globalName, expectedError] of runtimeDependencyCases) {

@@ -2045,6 +2045,34 @@ function response(payload, options = {}) {
   assert.equal(invalidSignalTimerStarts, 0);
   assert.equal(invalidSignalFetchCalls, 0);
 
+  let invalidOptionsFetchCalls = 0;
+  for (const invalidOptions of [null, 17, "invalid", []]) {
+    await assert.rejects(
+      signalValidationService.lookup("cloudflare.com", {
+        ...((invalidOptions && typeof invalidOptions === "object" && !Array.isArray(invalidOptions)) ? invalidOptions : {}),
+        fetchImpl: async () => {
+          invalidOptionsFetchCalls += 1;
+          return response({ Status: 0, Question: [{ name: "cloudflare.com.", type: 1 }] });
+        }
+      }),
+      error => error.message === "DNS_OPTIONS_INVALID",
+      "Non-object or array options must be rejected with a stable DNS contract error."
+    );
+  }
+  await assert.rejects(
+    signalValidationService.lookup("cloudflare.com", null),
+    error => error.message === "DNS_OPTIONS_INVALID"
+  );
+  assert.equal(
+    invalidSignalTimerStarts,
+    0,
+    "Invalid lookup options must be rejected before timeout resources are allocated."
+  );
+  assert.equal(
+    invalidOptionsFetchCalls,
+    0,
+    "Invalid lookup options must be rejected before any fetch operation."
+  );
 
   await assert.rejects(
     service.lookup("cloudflare.com", { types: ["ANY"], fetchImpl: async () => response({

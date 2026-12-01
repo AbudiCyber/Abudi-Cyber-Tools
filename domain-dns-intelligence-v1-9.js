@@ -1259,6 +1259,9 @@
   }
 
   async function lookup(input, options = {}) {
+    if (options === null || typeof options !== "object" || Array.isArray(options)) {
+      throw new Error("DNS_OPTIONS_INVALID");
+    }
     validateAbortSignal(options.signal);
     const hostname = normalizeHostname(input);
     const types = normalizeTypes(options.types || DEFAULT_TYPES);
