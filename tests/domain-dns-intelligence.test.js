@@ -2063,6 +2063,32 @@ function response(payload, options = {}) {
   );
 
 
+  // Explicit falsy values are not an omitted types option. They must not
+  // silently expand into the default eight DNS queries.
+  for (const invalidTypes of [null, false, "", 0]) {
+    let invalidTypeFetchCalls = 0;
+    await assert.rejects(
+      service.lookup("cloudflare.com", {
+        types: invalidTypes,
+        fetchImpl: async () => {
+          invalidTypeFetchCalls += 1;
+          return response({
+            Status: 0,
+            Question: [{ name: "cloudflare.com.", type: 1 }],
+            Answer: []
+          });
+        }
+      }),
+      error => error.message === "DNS_RECORD_TYPES_INVALID",
+      "Explicit falsy record-type options must be rejected, not replaced by the default query set."
+    );
+    assert.equal(
+      invalidTypeFetchCalls,
+      0,
+      "Invalid record-type options must be rejected before any DNS request is dispatched."
+    );
+  }
+
   await assert.rejects(
     service.lookup("cloudflare.com", { types: ["ANY"], fetchImpl: async () => response({
       Status: 0,
