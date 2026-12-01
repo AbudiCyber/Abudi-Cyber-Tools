@@ -32,10 +32,10 @@
     }),
     Object.freeze({
       errorCode: "PUBLIC_SUFFIX_LIST_NOT_READY",
-      checks: Object.freeze([
-        () => window.AbudiPublicSuffixList?.version
-      ]),
+      checks: Object.freeze([]),
       validate: () =>
+        typeof window.AbudiPublicSuffixList?.version === "string" &&
+        window.AbudiPublicSuffixList.version.length > 0 &&
         Array.isArray(window.AbudiPublicSuffixList?.rules) &&
         window.AbudiPublicSuffixList.rules.length > 0
     }),
