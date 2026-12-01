@@ -142,8 +142,85 @@ async function copyLogicalValue(value, resultBox, successMessage) {
 }
 
 // ===== Text Analyzer Pro =====
+const TEXT_ANALYZER_MAX_CODE_POINTS = 5000;
+
+function measureTextMetrics(rawText) {
+  const codePoints = Array.from(rawText);
+  return {
+    characters: codePoints.length,
+    utf16CodeUnits: rawText.length,
+    words: rawText.trim().split(/\s+/u).length,
+    numbers: (rawText.match(/\p{N}/gu) || []).length,
+    symbols: (rawText.match(/[\p{P}\p{S}]/gu) || []).length,
+    lines: rawText.split(/\r\n|\r|\n/).length,
+    spaces: (rawText.match(/\s/gu) || []).length,
+    characterUnit: "unicode-code-points",
+    wordUnit: "whitespace-separated-tokens",
+    numberUnit: "unicode-number-code-points",
+    symbolUnit: "unicode-punctuation-and-symbol-code-points",
+    lineUnit: "crlf-cr-lf-separated-segments",
+    whitespaceUnit: "unicode-whitespace-code-points",
+    normalization: "none"
+  };
+}
+
+function isTextAnalysisOutput(value) {
+  return value !== null &&
+    typeof value === "object" &&
+    ["characters", "utf16CodeUnits", "words", "numbers", "symbols", "lines", "spaces"]
+      .every(key => Number.isSafeInteger(value[key]) && value[key] >= 0) &&
+    value.characters <= TEXT_ANALYZER_MAX_CODE_POINTS &&
+    value.characterUnit === "unicode-code-points" &&
+    value.wordUnit === "whitespace-separated-tokens" &&
+    value.numberUnit === "unicode-number-code-points" &&
+    value.symbolUnit === "unicode-punctuation-and-symbol-code-points" &&
+    value.lineUnit === "crlf-cr-lf-separated-segments" &&
+    value.whitespaceUnit === "unicode-whitespace-code-points" &&
+    value.normalization === "none";
+}
+
+function renderTextAnalysis(metrics) {
+  const {
+    characters,
+    utf16CodeUnits,
+    words,
+    numbers,
+    symbols,
+    lines,
+    spaces
+  } = metrics;
+
+  lastTextAnalysisResult = [
+    "Text Analysis",
+    "Characters (Unicode code points): " + characters,
+    "UTF-16 Code Units: " + utf16CodeUnits,
+    "Words (whitespace-separated tokens): " + words,
+    "Numbers (Unicode number code points): " + numbers,
+    "Symbols (Unicode punctuation/symbol code points): " + symbols,
+    "Lines (CRLF/CR/LF-separated segments): " + lines,
+    "Whitespace code points: " + spaces,
+    "Normalization: None"
+  ].join("\n");
+
+  textAnalyzerResult.textContent = [
+    "📝 Text Analysis",
+    "Characters: " + characters,
+    "UTF-16 Code Units: " + utf16CodeUnits,
+    "Words: " + words,
+    "Numbers: " + numbers,
+    "Symbols: " + symbols,
+    "Lines: " + lines,
+    "Whitespace: " + spaces,
+    "",
+    "Counting rules:",
+    "• Characters count Unicode code points, not UTF-16 units or grapheme clusters.",
+    "• Words are whitespace-separated tokens, not language-aware linguistic words.",
+    "• No Unicode normalization is applied; original text is analyzed unchanged."
+  ].join("\n");
+}
+
 function analyzeText() {
-  // Preserve exact input: whitespace and line endings are part of the analyzed data.
+  // Preserve exact input: whitespace, line endings and normalization form are part of the analyzed data.
   const rawText = textInput.value;
   textAnalyzerResult.style.whiteSpace = "pre-line";
 
@@ -155,18 +232,15 @@ function analyzeText() {
       const validatedText = contracts.validateString(rawText, {
         tool: "text-analyzer",
         required: true,
-        maxCodePoints: 5000,
+        maxCodePoints: TEXT_ANALYZER_MAX_CODE_POINTS,
         requiredCode: "TEXT_INPUT_REQUIRED",
         lengthCode: "TEXT_INPUT_TOO_LONG"
       });
-      return {
-        characters: Array.from(validatedText).length,
-        words: validatedText.trim().split(/\s+/u).length,
-        numbers: (validatedText.match(/\p{N}/gu) || []).length,
-        symbols: (validatedText.match(/[\p{P}\p{S}]/gu) || []).length,
-        lines: validatedText.split(/\r\n|\r|\n/).length,
-        spaces: (validatedText.match(/\s/gu) || []).length
-      };
+      return contracts.validateOutput(
+        measureTextMetrics(validatedText),
+        isTextAnalysisOutput,
+        { tool: "text-analyzer" }
+      );
     }, "TEXT_ANALYSIS_FAILED");
 
     lastTextAnalysisEnvelope = outcome;
@@ -189,38 +263,20 @@ function analyzeText() {
       lastTextAnalysisResult = "";
       return;
     }
-    const codePoints = Array.from(rawText);
-    if (codePoints.length > 5000) {
+    if (Array.from(rawText).length > TEXT_ANALYZER_MAX_CODE_POINTS) {
       textAnalyzerResult.textContent = "⚠ Text is too long. Maximum supported length is 5000 Unicode code points.";
       lastTextAnalysisResult = "";
       return;
     }
-    metrics = {
-      characters: codePoints.length,
-      words: rawText.trim().split(/\s+/u).length,
-      numbers: (rawText.match(/\p{N}/gu) || []).length,
-      symbols: (rawText.match(/[\p{P}\p{S}]/gu) || []).length,
-      lines: rawText.split(/\r\n|\r|\n/).length,
-      spaces: (rawText.match(/\s/gu) || []).length
-    };
+    metrics = measureTextMetrics(rawText);
+    if (!isTextAnalysisOutput(metrics)) {
+      textAnalyzerResult.textContent = "❌ Text analysis failed. Please review the input and try again.";
+      lastTextAnalysisResult = "";
+      return;
+    }
   }
 
-  const { characters, words, numbers, symbols, lines, spaces } = metrics;
-  lastTextAnalysisResult = `Text Analysis
-Characters: ${characters}
-Words: ${words}
-Numbers: ${numbers}
-Symbols: ${symbols}
-Lines: ${lines}
-Whitespace: ${spaces}`;
-
-  textAnalyzerResult.textContent = `📝 Text Analysis
-Characters: ${characters}
-Words: ${words}
-Numbers: ${numbers}
-Symbols: ${symbols}
-Lines: ${lines}
-Whitespace: ${spaces}`;
+  renderTextAnalysis(metrics);
 }
 
 function clearTextAnalysisResult() {
