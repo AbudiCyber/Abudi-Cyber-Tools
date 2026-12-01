@@ -585,6 +585,13 @@ function checkPassword() {
 
   if (contracts) {
     const outcome = contracts.capture("password-checker", () => {
+      // Bound work before validateString performs its Unicode code-point scan.
+      if (rawPassword.length > PASSWORD_CHECKER_MAX_CODE_POINTS * 2) {
+        throw contracts.createError("PASSWORD_TOO_LONG", {
+          tool: "password-checker",
+          category: "validation"
+        });
+      }
       const password = contracts.validateString(rawPassword, {
         tool: "password-checker",
         required: true,

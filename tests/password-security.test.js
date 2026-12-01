@@ -106,7 +106,7 @@ passwordField.dispatchEvent(new window.Event("input"));
 assert.equal(window.__passwordStates().check, null);
 assert.match(window.document.getElementById("passwordCheckerResult").textContent, /Password changed/);
 
-passwordField.value = "x".repeat(1025);
+passwordField.value = "x".repeat(5000);
 checkButton.click();
 assert.match(window.document.getElementById("passwordCheckerResult").textContent, /Maximum supported length/);
 assert.equal(window.__passwordStates().check.status, "failure");
