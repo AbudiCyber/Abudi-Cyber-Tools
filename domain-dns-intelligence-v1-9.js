@@ -1264,7 +1264,9 @@
     }
     validateAbortSignal(options.signal);
     const hostname = normalizeHostname(input);
-    const types = normalizeTypes(options.types || DEFAULT_TYPES);
+    const types = normalizeTypes(
+      options.types === undefined ? DEFAULT_TYPES : options.types
+    );
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     if (!Number.isInteger(timeoutMs) || timeoutMs < 500 || timeoutMs > 20000) {
       throw new Error("DNS_TIMEOUT_INVALID");
