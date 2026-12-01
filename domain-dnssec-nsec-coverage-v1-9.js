@@ -221,6 +221,15 @@
       }
 
       types = [...new Set(record.nsec.types.map(type => type.toUpperCase()))].sort();
+      if (!types.includes("NSEC") || !types.includes("RRSIG")) {
+        return freezeResult(
+          "invalid-evidence", target, zoneApex, nsecRecords.length,
+          {
+            reason: "NSEC_TYPE_BITMAP_REQUIRED_TYPES_MISSING",
+            matchingOwners: [owner]
+          }
+        );
+      }
       const fingerprint = nextDomainName + "|" + types.join(",");
       const existing = recordsByOwner.get(owner);
 
@@ -290,7 +299,7 @@
   }
 
   window.AbudiDNSSECNsecCoverage = Object.freeze({
-    version: "1.0.0",
+    version: "1.0.1",
     compareCanonicalNames,
     nsecCoversName,
     evaluateNsecCoverage

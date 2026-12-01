@@ -19,7 +19,7 @@ vm.runInNewContext(source, { window }, {
 
 const engine = window.AbudiDNSSECNsecCoverage;
 assert.ok(engine);
-assert.equal(engine.version, "1.0.0");
+assert.equal(engine.version, "1.0.1");
 
 assert.equal(engine.compareCanonicalNames("example.com.", "a.example.com"), -1);
 assert.equal(engine.compareCanonicalNames("a.example.com", "z.example.com."), -1);
@@ -42,7 +42,7 @@ assert.equal(engine.nsecCoversName(normalRange, "zz.example.com"), false);
 const normalizedRange = {
   owner: "a.example.com",
   nextDomainName: "z.example.com",
-  types: ["A", "NSEC"]
+  types: ["A", "NSEC", "RRSIG"]
 };
 assert.equal(engine.nsecCoversName(normalizedRange, "m.example.com"), true);
 assert.equal(engine.nsecCoversName(normalizedRange, "a.example.com"), false);
@@ -65,7 +65,7 @@ const selfLoopRange = {
 assert.equal(engine.nsecCoversName(selfLoopRange, "z.example.com"), true);
 assert.equal(engine.nsecCoversName(selfLoopRange, "a.example.com"), false);
 
-function authority(owner, next, types = ["A", "NSEC"]) {
+function authority(owner, next, types = ["A", "NSEC", "RRSIG"]) {
   return {
     name: owner,
     typeCode: 47,
@@ -95,7 +95,7 @@ assert.equal(Object.isFrozen(covered.matchedRecord), true);
 
 const exactOwner = evaluate([
   soa(),
-  authority("m.example.com", "z.example.com", ["A", "NSEC"])
+  authority("m.example.com", "z.example.com", ["A", "NSEC", "RRSIG"])
 ]);
 assert.equal(exactOwner.status, "exact-owner");
 assert.equal(exactOwner.matchedRecord.owner, "m.example.com");
@@ -134,6 +134,20 @@ const outOfZoneEdge = evaluate([
 ]);
 assert.equal(outOfZoneEdge.status, "invalid-evidence");
 assert.equal(outOfZoneEdge.reason, "NSEC_EDGE_OUTSIDE_SOA_ZONE");
+const missingNsecBitmapBit = evaluate([
+  soa(),
+  authority("a.example.com", "z.example.com", ["A", "RRSIG"])
+]);
+assert.equal(missingNsecBitmapBit.status, "invalid-evidence");
+assert.equal(missingNsecBitmapBit.reason, "NSEC_TYPE_BITMAP_REQUIRED_TYPES_MISSING");
+
+const missingRrsigBitmapBit = evaluate([
+  soa(),
+  authority("a.example.com", "z.example.com", ["A", "NSEC"])
+]);
+assert.equal(missingRrsigBitmapBit.status, "invalid-evidence");
+assert.equal(missingRrsigBitmapBit.reason, "NSEC_TYPE_BITMAP_REQUIRED_TYPES_MISSING");
+
 
 const conflictingOwner = evaluate([
   soa(),

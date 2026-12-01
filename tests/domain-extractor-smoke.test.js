@@ -93,6 +93,21 @@ function waitFor(condition, timeout = 5000) {
       true,
       "Every dynamically loaded module must use the same cache version."
     );
+    const loadedModuleScripts = Array.from(
+      window.document.querySelectorAll("script[src]")
+    ).map(script => script.src);
+    const nsecCoverageModuleIndex = loadedModuleScripts.findIndex(src =>
+      src.includes("domain-dnssec-nsec-coverage-v1-9.js")
+    );
+    const dnsIntelligenceModuleIndex = loadedModuleScripts.findIndex(src =>
+      src.includes("domain-dns-intelligence-v1-9.js")
+    );
+    assert.ok(nsecCoverageModuleIndex >= 0, "NSEC coverage module must be loaded.");
+    assert.ok(dnsIntelligenceModuleIndex >= 0, "DNS intelligence module must be loaded.");
+    assert.ok(
+      nsecCoverageModuleIndex < dnsIntelligenceModuleIndex,
+      "NSEC coverage dependency must load before DNS Intelligence consumes it."
+    );
     assert.equal(Object.isFrozen(window.AbudiDomainBootstrap), true);
     assert.equal(typeof window.AbudiDomainBootstrap.start, "function");
     assert.equal(typeof window.AbudiDomainBootstrap.load, "function");
