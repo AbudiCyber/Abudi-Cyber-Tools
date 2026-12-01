@@ -36,6 +36,7 @@ let lastHashResult = "";
 let lastBase64Result = "";
 let lastBase64Envelope = null;
 let lastEmailResult = "";
+let lastEmailEnvelope = null;
 let lastUrlParserResult = "";
 let lastUrlCodecResult = "";
 let lastUrlCodecEnvelope = null;
@@ -734,14 +735,56 @@ function inspectEmailAddress(email) {
 }
 
 function validateEmail() {
-  const email = emailInput.value.trim();
-  if (!email) {
-    emailResult.textContent = "⚠ Please enter an email address first.";
-    lastEmailResult = "";
-    return;
+  const rawEmail = emailInput.value;
+  const contracts = window.AbudiToolContracts;
+  let email;
+  let result;
+
+  if (contracts) {
+    const outcome = contracts.capture("email-validator", () => {
+      const validatedEmail = contracts.validateString(rawEmail, {
+        tool: "email-validator",
+        required: true,
+        requiredCode: "INPUT_REQUIRED",
+        trim: true
+      });
+      const inspection = inspectEmailAddress(validatedEmail);
+      return contracts.validateOutput(
+        {
+          valid: inspection.valid,
+          reason: inspection.reason
+        },
+        value => value !== null &&
+          typeof value === "object" &&
+          typeof value.valid === "boolean" &&
+          typeof value.reason === "string",
+        { tool: "email-validator" }
+      );
+    }, "EMAIL_VALIDATION_FAILED");
+
+    lastEmailEnvelope = outcome;
+    if (outcome.status === "failure") {
+      lastEmailResult = "";
+      emailResult.textContent = outcome.error.code === "INPUT_REQUIRED"
+        ? "⚠ Please enter an email address first."
+        : "❌ Email validation failed. Please review the input and try again.";
+      return;
+    }
+
+    email = rawEmail.trim();
+    result = outcome.data;
+  } else {
+    // Compatibility path for isolated legacy callers without the contract module.
+    lastEmailEnvelope = null;
+    email = rawEmail.trim();
+    if (!email) {
+      emailResult.textContent = "⚠ Please enter an email address first.";
+      lastEmailResult = "";
+      return;
+    }
+    result = inspectEmailAddress(email);
   }
 
-  const result = inspectEmailAddress(email);
   const status = result.valid ? "Format appears valid" : "Invalid email format";
   const icon = result.valid ? "✅" : "❌";
   lastEmailResult = `${email} - ${status}\n${result.reason}\nThis check does not verify mailbox existence or deliverability.`;
@@ -752,6 +795,7 @@ function clearEmailResult() {
   emailInput.value = "";
   emailResult.textContent = "Waiting for email input...";
   lastEmailResult = "";
+  lastEmailEnvelope = null;
 }
 // ===== URL Parser Pro =====
 function parseURL() {
