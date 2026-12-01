@@ -1592,6 +1592,9 @@ function response(payload, options = {}) {
   assert.equal(firstNsec3.nsec3.nextHashedOwner.length, 32);
   assert.equal(firstNsec3.nsec3.cryptographicallyValidated, false);
   assert.ok(firstNsec3.nsec3.types.includes("A"));
+  const emptyBitmapNsec3 = liveNsec3AliasNxDomain.authorityRecords
+    .find(record => record.type === "NSEC3" && record.nsec3.types.length === 0);
+  assert.ok(emptyBitmapNsec3, "An empty NSEC3 bitmap must be retained for empty non-terminals.");
   assert.equal(
     liveNsec3AliasNxDomain.authorityRecords.filter(record => record.type === "RRSIG").length,
     4
