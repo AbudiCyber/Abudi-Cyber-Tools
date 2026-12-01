@@ -1716,6 +1716,69 @@ function response(payload, options = {}) {
     error => error.message === "DNS_NSEC_RDATA_INVALID",
     "Duplicate NSEC type bitmap entries must be rejected."
   );
+  const nsec3Param = service.parseResponse({
+    Status: 3,
+    Question: [{ name: "missing.example.net.", type: 1 }],
+    Authority: [{
+      name: "example.net.",
+      type: 51,
+      TTL: 900,
+      data: "1 0 0 -"
+    }]
+  }, "A", "missing.example.net");
+  assert.deepEqual(nsec3Param.authorityRecords[0].nsec3param, {
+    hashAlgorithm: 1,
+    flags: 0,
+    iterations: 0,
+    saltHex: null
+  });
+  assert.equal(nsec3Param.authorityRecords[0].nsec3, null);
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [{
+        name: "example.net.",
+        type: 51,
+        TTL: 900,
+        data: "1 1 0 -"
+      }]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_NSEC3PARAM_RDATA_INVALID",
+    "NSEC3PARAM flags must be zero; Opt-Out belongs only to NSEC3."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [{
+        name: "example.net.",
+        type: 51,
+        TTL: 900,
+        data: "1 0 0 ABC"
+      }]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_NSEC3PARAM_RDATA_INVALID",
+    "NSEC3PARAM salt must be even-length hexadecimal or '-'."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [{
+        name: "example.net.",
+        type: 51,
+        TTL: 900,
+        data: "1 0 0 - extra"
+      }]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_NSEC3PARAM_RDATA_INVALID",
+    "NSEC3PARAM presentation must contain exactly four fields."
+  );
+
   const nsec3OptOut = service.parseResponse({
     Status: 3,
     Question: [{ name: "missing.example.net.", type: 1 }],
