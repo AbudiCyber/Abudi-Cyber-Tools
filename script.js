@@ -31,6 +31,9 @@ let lastTextAnalysisResult = "";
 let lastTextAnalysisEnvelope = null;
 let generatedPassword = "";
 let lastPasswordCheckResult = "";
+let lastPasswordCheckEnvelope = null;
+let lastPasswordGeneratorEnvelope = null;
+let lastClipboardEnvelope = null;
 let lastLinkAnalysisResult = "";
 let lastLinkAnalysisEnvelope = null;
 let lastHashResult = "";
@@ -40,6 +43,7 @@ let lastBase64Envelope = null;
 let lastEmailResult = "";
 let lastEmailEnvelope = null;
 let lastUrlParserResult = "";
+let lastUrlParserEnvelope = null;
 let lastUrlCodecResult = "";
 let lastUrlCodecEnvelope = null;
 let lastIpAnalysisResult = "";
@@ -213,16 +217,78 @@ function copyTextWithFallback(text) {
 
 async function copyLogicalValue(value, resultBox, successMessage) {
   if (!resultBox) return;
+
+  const contracts = window.AbudiToolContracts;
+  if (contracts) {
+    const outcome = await contracts.captureAsync("clipboard", async () => {
+      const text = contracts.validateString(value, {
+        tool: "clipboard",
+        required: true,
+        allowWhitespaceOnly: true,
+        requiredCode: "INPUT_REQUIRED"
+      });
+
+      let method = "native";
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          method = "fallback";
+          if (!copyTextWithFallback(text)) {
+            throw contracts.createError("CLIPBOARD_COPY_FAILED", {
+              tool: "clipboard",
+              category: "operation"
+            });
+          }
+        }
+      } else {
+        method = "fallback";
+        if (!copyTextWithFallback(text)) {
+          throw contracts.createError("CLIPBOARD_COPY_FAILED", {
+            tool: "clipboard",
+            category: "operation"
+          });
+        }
+      }
+
+      return contracts.validateOutput(
+        { copied: true, method },
+        value => value !== null &&
+          typeof value === "object" &&
+          value.copied === true &&
+          (value.method === "native" || value.method === "fallback"),
+        { tool: "clipboard" }
+      );
+    }, "CLIPBOARD_COPY_FAILED");
+
+    lastClipboardEnvelope = outcome;
+    if (outcome.status === "failure") {
+      resultBox.innerHTML += outcome.error.code === "INPUT_REQUIRED"
+        ? "<br><br>⚠ Nothing to copy yet. Generate a result first."
+        : "<br><br>❌ Copy failed. Please copy manually.";
+      return;
+    }
+
+    resultBox.innerHTML += "<br><br>✅ " + sanitize(successMessage);
+    return;
+  }
+
+  // Compatibility path for isolated callers without the shared registry.
+  lastClipboardEnvelope = null;
   if (!value) {
     resultBox.innerHTML += "<br><br>⚠ Nothing to copy yet. Generate a result first.";
     return;
   }
   try {
-    await navigator.clipboard.writeText(value);
-    resultBox.innerHTML += `<br><br>✅ ${successMessage}`;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      await navigator.clipboard.writeText(value);
+    } else if (!copyTextWithFallback(value)) {
+      throw new Error("CLIPBOARD_COPY_FAILED");
+    }
+    resultBox.innerHTML += "<br><br>✅ " + sanitize(successMessage);
   } catch {
     if (copyTextWithFallback(value)) {
-      resultBox.innerHTML += `<br><br>✅ ${successMessage}`;
+      resultBox.innerHTML += "<br><br>✅ " + sanitize(successMessage);
     } else {
       resultBox.innerHTML += "<br><br>❌ Copy failed. Please copy manually.";
     }
@@ -402,51 +468,32 @@ const KNOWN_WEAK_PASSWORD_EXAMPLES = new Set([
 
 function handlePasswordInputChange() {
   lastPasswordCheckResult = "";
+  lastPasswordCheckEnvelope = null;
   passwordCheckerResult.textContent = "Password changed. Run the check again.";
 }
 
-function checkPassword() {
-  const password = passwordInput.value;
-  if (!password) {
-    passwordCheckerResult.textContent = "⚠ Please enter a password first.";
-    lastPasswordCheckResult = "";
-    return;
-  }
-
-  // Bound local analysis work while allowing passphrases far beyond 64 characters.
-  if (password.length > PASSWORD_CHECKER_MAX_CODE_POINTS * 2) {
-    passwordCheckerResult.textContent = "⚠ Password is too long for this local check. Maximum supported length is 1,024 Unicode characters.";
-    lastPasswordCheckResult = "";
-    return;
-  }
-
+function inspectPasswordQuality(password) {
   const characters = Array.from(password);
   const length = characters.length;
-  if (length > PASSWORD_CHECKER_MAX_CODE_POINTS) {
-    passwordCheckerResult.textContent = "⚠ Password is too long for this local check. Maximum supported length is 1,024 Unicode characters.";
-    lastPasswordCheckResult = "";
-    return;
-  }
   const hasLower = /[a-z]/.test(password);
   const hasUpper = /[A-Z]/.test(password);
   const hasNumbers = /\d/.test(password);
   const hasSymbols = /[^\p{L}\p{N}\s]/u.test(password);
   const normalized = password.toLowerCase();
-  const isRepeatedCharacter = characters.length > 1 && characters.every(character => character === characters[0]);
-  const isKnownWeakExample = KNOWN_WEAK_PASSWORD_EXAMPLES.has(normalized) || /^(?:password|qwerty|letmein|admin|welcome)[0-9!@#$]*$/i.test(password);
+  const isRepeatedCharacter = characters.length > 1 &&
+    characters.every(character => character === characters[0]);
+  const isKnownWeakExample = KNOWN_WEAK_PASSWORD_EXAMPLES.has(normalized) ||
+    /^(?:password|qwerty|letmein|admin|welcome)[0-9!@#$]*$/i.test(password);
   const isSimpleSequence = /^(?:0123456789|1234567890|abcdefghijklmnopqrstuvwxyz|qwertyuiop)$/i.test(password);
   const hasPredictablePattern = isRepeatedCharacter || isKnownWeakExample || isSimpleSequence;
 
-  let status;
-  if (hasPredictablePattern) {
-    status = "⚠ Predictable pattern detected";
-  } else if (length < 8) {
-    status = "❌ Very short";
-  } else if (length < 15) {
-    status = "⚠ Below 15-character single-factor benchmark";
-  } else {
-    status = "✅ 15+ characters (length indicator only)";
-  }
+  const status = hasPredictablePattern
+    ? "⚠ Predictable pattern detected"
+    : length < 8
+      ? "❌ Very short"
+      : length < 15
+        ? "⚠ Below 15-character single-factor benchmark"
+        : "✅ 15+ characters (length indicator only)";
 
   const advice = hasPredictablePattern
     ? "Avoid repeated characters, keyboard sequences, and well-known weak examples. Choose a unique passphrase."
@@ -455,24 +502,144 @@ function checkPassword() {
       : "This length is a useful indicator, not proof of strength. Use a unique password and avoid reuse. This tool does not check breached-password databases.";
 
   const observations = [
-    `Length: ${length} Unicode characters`,
-    `15+ characters: ${length >= 15 ? "Yes" : "No"}`,
-    `Lowercase letters present: ${hasLower ? "Yes" : "No"}`,
-    `Uppercase letters present: ${hasUpper ? "Yes" : "No"}`,
-    `Numbers present: ${hasNumbers ? "Yes" : "No"}`,
-    `Symbols present: ${hasSymbols ? "Yes" : "No"}`,
-    `Predictable pattern detected: ${hasPredictablePattern ? "Yes" : "No"}`
+    "15+ characters: " + (length >= 15 ? "Yes" : "No"),
+    "Lowercase letters present: " + (hasLower ? "Yes" : "No"),
+    "Uppercase letters present: " + (hasUpper ? "Yes" : "No"),
+    "Numbers present: " + (hasNumbers ? "Yes" : "No"),
+    "Symbols present: " + (hasSymbols ? "Yes" : "No"),
+    "Predictable pattern detected: " + (hasPredictablePattern ? "Yes" : "No")
   ];
 
-  lastPasswordCheckResult = `Password Quality Check\nAssessment: ${status}\n${observations.join("\n")}\nAdvice: ${advice}\nLimitations: Local heuristic only; no breach database lookup and no guarantee of account security.`;
+  return {
+    length,
+    hasLower,
+    hasUpper,
+    hasNumbers,
+    hasSymbols,
+    hasPredictablePattern,
+    status,
+    advice,
+    observations
+  };
+}
 
-  passwordCheckerResult.innerHTML = `🔐 Password Quality Check<br><br><b>Assessment:</b> ${sanitize(status)}<br><b>Length:</b> ${length} Unicode characters<br><br><b>Observations (not a composition score):</b><br>${observations.slice(1, 6).map(item => sanitize(item)).join("<br>")}<br><br><b>Predictable pattern:</b> ${hasPredictablePattern ? "⚠ Detected" : "No listed pattern detected"}<br><br><b>Advice:</b> ${sanitize(advice)}<br><br><small>Local heuristic only. No breached-password database lookup; a positive result does not prove a password is safe.</small>`;
+function isPasswordCheckerOutput(value) {
+  return value !== null &&
+    typeof value === "object" &&
+    Number.isSafeInteger(value.length) &&
+    value.length >= 0 &&
+    value.length <= PASSWORD_CHECKER_MAX_CODE_POINTS &&
+    typeof value.hasLower === "boolean" &&
+    typeof value.hasUpper === "boolean" &&
+    typeof value.hasNumbers === "boolean" &&
+    typeof value.hasSymbols === "boolean" &&
+    typeof value.hasPredictablePattern === "boolean" &&
+    typeof value.status === "string" &&
+    typeof value.advice === "string" &&
+    Array.isArray(value.observations) &&
+    value.observations.length === 6 &&
+    value.observations.every(item => typeof item === "string") &&
+    !Object.prototype.hasOwnProperty.call(value, "password");
+}
+
+function renderPasswordCheckResult(result) {
+  const { length, hasPredictablePattern, status, advice, observations } = result;
+
+  lastPasswordCheckResult = [
+    "Password Quality Check",
+    "Assessment: " + status,
+    "Length: " + length + " Unicode characters",
+    observations.join("\n"),
+    "Advice: " + advice,
+    "Limitations: Local heuristic only; no breach database lookup and no guarantee of account security."
+  ].join("\n");
+
+  passwordCheckerResult.innerHTML =
+    "🔐 Password Quality Check<br><br><b>Assessment:</b> " + sanitize(status) +
+    "<br><b>Length:</b> " + length + " Unicode characters" +
+    "<br><br><b>Observations (not a composition score):</b><br>" +
+    observations.slice(0, 5).map(item => sanitize(item)).join("<br>") +
+    "<br><br><b>Predictable pattern:</b> " +
+    (hasPredictablePattern ? "⚠ Detected" : "No listed pattern detected") +
+    "<br><br><b>Advice:</b> " + sanitize(advice) +
+    "<br><br><small>Local heuristic only. No breached-password database lookup; a positive result does not prove a password is safe.</small>";
+}
+
+function showPasswordCheckFailure(code) {
+  lastPasswordCheckResult = "";
+  if (code === "INPUT_REQUIRED") {
+    passwordCheckerResult.textContent = "⚠ Please enter a password first.";
+  } else if (code === "PASSWORD_TOO_LONG") {
+    passwordCheckerResult.textContent = "⚠ Password is too long for this local check. Maximum supported length is 1,024 Unicode characters.";
+  } else if (code === "INVALID_UTF16_INPUT") {
+    passwordCheckerResult.textContent = "⚠ Password contains an unpaired UTF-16 surrogate and is not well-formed Unicode.";
+  } else {
+    passwordCheckerResult.textContent = "❌ Password check failed. Please review the input and try again.";
+  }
+}
+
+function checkPassword() {
+  const rawPassword = passwordInput.value;
+  const contracts = window.AbudiToolContracts;
+  let assessment;
+
+  if (contracts) {
+    const outcome = contracts.capture("password-checker", () => {
+      const password = contracts.validateString(rawPassword, {
+        tool: "password-checker",
+        required: true,
+        allowWhitespaceOnly: true,
+        maxCodePoints: PASSWORD_CHECKER_MAX_CODE_POINTS,
+        requiredCode: "INPUT_REQUIRED",
+        lengthCode: "PASSWORD_TOO_LONG"
+      });
+      if (!isWellFormedUnicodeText(password)) {
+        throw contracts.createError("INVALID_UTF16_INPUT", {
+          tool: "password-checker",
+          category: "validation"
+        });
+      }
+      return contracts.validateOutput(
+        inspectPasswordQuality(password),
+        isPasswordCheckerOutput,
+        { tool: "password-checker" }
+      );
+    }, "PASSWORD_CHECK_FAILED");
+
+    lastPasswordCheckEnvelope = outcome;
+    if (outcome.status === "failure") {
+      showPasswordCheckFailure(outcome.error.code);
+      return;
+    }
+    assessment = outcome.data;
+  } else {
+    lastPasswordCheckEnvelope = null;
+    if (!rawPassword) {
+      showPasswordCheckFailure("INPUT_REQUIRED");
+      return;
+    }
+    if (
+      rawPassword.length > PASSWORD_CHECKER_MAX_CODE_POINTS * 2 ||
+      Array.from(rawPassword).length > PASSWORD_CHECKER_MAX_CODE_POINTS
+    ) {
+      showPasswordCheckFailure("PASSWORD_TOO_LONG");
+      return;
+    }
+    if (!isWellFormedUnicodeText(rawPassword)) {
+      showPasswordCheckFailure("INVALID_UTF16_INPUT");
+      return;
+    }
+    assessment = inspectPasswordQuality(rawPassword);
+  }
+
+  renderPasswordCheckResult(assessment);
 }
 
 function clearPasswordCheckResult() {
   passwordInput.value = "";
   passwordCheckerResult.textContent = "Waiting for password input...";
   lastPasswordCheckResult = "";
+  lastPasswordCheckEnvelope = null;
 }
 // ===== Password Generator Pro =====
 function secureRandomIndex(max) {
