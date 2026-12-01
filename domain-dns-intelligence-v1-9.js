@@ -442,6 +442,7 @@
       target.split(".").some(label =>
         label.length < 1 ||
         label.length > 63 ||
+        label !== "*" &&
         !/^[a-z0-9_](?:[a-z0-9_-]*[a-z0-9_])?$/.test(label)
       )
     ) {
