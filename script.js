@@ -34,6 +34,7 @@ let lastPasswordCheckResult = "";
 let lastLinkAnalysisResult = "";
 let lastLinkAnalysisEnvelope = null;
 let lastHashResult = "";
+let lastHashEnvelope = null;
 let lastBase64Result = "";
 let lastBase64Envelope = null;
 let lastEmailResult = "";
@@ -690,6 +691,7 @@ let hashRequestId = 0;
 function invalidateHashRequest(message) {
   hashRequestId += 1;
   lastHashResult = "";
+  lastHashEnvelope = null;
   if (message) hashResult.textContent = message;
 }
 
@@ -701,54 +703,153 @@ function handleHashAlgorithmChange() {
   invalidateHashRequest("Hash algorithm changed. Generate a new hash to continue.");
 }
 
+function createHashGeneratorError(code, contracts, category) {
+  return contracts
+    ? contracts.createError(code, { tool: "hash-generator", category })
+    : new Error(code);
+}
+
+function isHashGeneratorOutput(value) {
+  return value !== null &&
+    typeof value === "object" &&
+    HASH_GENERATOR_ALGORITHMS.has(value.algorithm) &&
+    Number.isSafeInteger(value.inputLength) &&
+    value.inputLength >= 0 &&
+    Number.isSafeInteger(value.inputBytes) &&
+    value.inputBytes >= 0 &&
+    typeof value.digest === "string" &&
+    /^[a-f0-9]+$/.test(value.digest) &&
+    value.digest.length === (value.algorithm === "SHA-1" ? 40 : 64);
+}
+
+async function computeHashOutput(rawInput, rawAlgorithm, contracts) {
+  const input = contracts
+    ? contracts.validateString(rawInput, {
+        tool: "hash-generator",
+        required: true,
+        allowWhitespaceOnly: true,
+        requiredCode: "INPUT_REQUIRED"
+      })
+    : rawInput;
+
+  if (typeof input !== "string" || input.length === 0) {
+    throw createHashGeneratorError("INPUT_REQUIRED", contracts, "validation");
+  }
+
+  const algorithm = contracts
+    ? contracts.validateOneOf(
+        rawAlgorithm,
+        Array.from(HASH_GENERATOR_ALGORITHMS),
+        { tool: "hash-generator", code: "UNSUPPORTED_HASH_ALGORITHM" }
+      )
+    : rawAlgorithm;
+
+  if (!HASH_GENERATOR_ALGORITHMS.has(algorithm)) {
+    throw createHashGeneratorError("UNSUPPORTED_HASH_ALGORITHM", contracts, "unsupported");
+  }
+
+  if (typeof TextEncoder !== "function") {
+    throw createHashGeneratorError("CRYPTO_UNAVAILABLE", contracts, "unavailable");
+  }
+
+  const data = new TextEncoder().encode(input);
+  if (data.byteLength > HASH_GENERATOR_MAX_BYTES) {
+    throw createHashGeneratorError("INPUT_TOO_LARGE", contracts, "validation");
+  }
+
+  const cryptoApi = globalThis.crypto;
+  if (!cryptoApi || !cryptoApi.subtle || typeof cryptoApi.subtle.digest !== "function") {
+    throw createHashGeneratorError("CRYPTO_UNAVAILABLE", contracts, "unavailable");
+  }
+
+  const hashBuffer = await cryptoApi.subtle.digest(algorithm, data);
+  const hashBytes = new Uint8Array(hashBuffer);
+  const expectedDigestBytes = algorithm === "SHA-1" ? 20 : 32;
+  if (hashBytes.byteLength !== expectedDigestBytes) {
+    throw createHashGeneratorError("OUTPUT_HASH_LENGTH_INVALID", contracts, "contract");
+  }
+
+  const digest = Array.from(hashBytes)
+    .map(byte => byte.toString(16).padStart(2, "0"))
+    .join("");
+
+  const output = {
+    algorithm,
+    inputLength: Array.from(input).length,
+    inputBytes: data.byteLength,
+    digest
+  };
+
+  return contracts
+    ? contracts.validateOutput(output, isHashGeneratorOutput, { tool: "hash-generator" })
+    : output;
+}
+
+function renderHashOutput(output) {
+  lastHashResult = output.digest;
+  hashResult.innerHTML =
+    "🔐 Hash Generated<br><br><b>Algorithm:</b> " + sanitize(output.algorithm) +
+    "<br><b>Input Length:</b> " + output.inputLength +
+    " characters<br><b>Input Size:</b> " + output.inputBytes +
+    " UTF-8 bytes<br><br><b>Hash:</b><br><br>" + codeBlock(output.digest);
+}
+
+function showHashFailure(code) {
+  lastHashResult = "";
+  if (code === "INPUT_REQUIRED") {
+    hashResult.textContent = "⚠ Please enter text to hash first.";
+  } else if (code === "UNSUPPORTED_HASH_ALGORITHM") {
+    hashResult.textContent = "❌ Unsupported hash algorithm.";
+  } else if (code === "INPUT_TOO_LARGE") {
+    hashResult.textContent = "⚠ Input is too large. Maximum supported size is 1 MiB of UTF-8 data.";
+  } else if (code === "CRYPTO_UNAVAILABLE") {
+    hashResult.textContent = "❌ Hash generation is unavailable in this browser context. Open Abudi over HTTPS or use a browser that supports Web Crypto.";
+  } else {
+    hashResult.textContent = "❌ Hash generation failed. The browser cryptographic operation could not be completed.";
+  }
+}
+
 async function generateHash() {
   const requestId = ++hashRequestId;
-  const input = hashInput.value;
-  if (input.length === 0) {
-    lastHashResult = "";
-    hashResult.textContent = "⚠ Please enter text to hash first.";
-    return;
-  }
+  const rawInput = hashInput.value;
+  const rawAlgorithm = hashType.value;
+  const contracts = window.AbudiToolContracts;
 
   lastHashResult = "";
-  const algorithm = hashType.value;
-  if (!HASH_GENERATOR_ALGORITHMS.has(algorithm)) {
-    hashResult.textContent = "❌ Unsupported hash algorithm.";
+  lastHashEnvelope = null;
+  hashResult.textContent = "⏳ Generating hash locally...";
+
+  if (contracts) {
+    const outcome = await contracts.captureAsync(
+      "hash-generator",
+      () => computeHashOutput(rawInput, rawAlgorithm, contracts),
+      "HASH_GENERATION_FAILED"
+    );
+
+    // Stale work must never replace the current UI or result envelope.
+    if (requestId !== hashRequestId) return;
+
+    lastHashEnvelope = outcome;
+    if (outcome.status === "failure") {
+      showHashFailure(outcome.error.code);
+      return;
+    }
+
+    renderHashOutput(outcome.data);
     return;
   }
 
+  // Compatibility path for isolated callers that do not load shared contracts.
   try {
-    const data = new TextEncoder().encode(input);
-    if (data.byteLength > HASH_GENERATOR_MAX_BYTES) {
-      hashResult.textContent = "⚠ Input is too large. Maximum supported size is 1 MiB of UTF-8 data.";
-      return;
-    }
-
-    const cryptoApi = globalThis.crypto;
-    if (!cryptoApi || !cryptoApi.subtle || typeof cryptoApi.subtle.digest !== "function") {
-      hashResult.textContent = "❌ Hash generation is unavailable in this browser context. Open Abudi over HTTPS or use a browser that supports Web Crypto.";
-      return;
-    }
-
-    hashResult.textContent = "⏳ Generating hash locally...";
-    const hashBuffer = await cryptoApi.subtle.digest(algorithm, data);
+    const output = await computeHashOutput(rawInput, rawAlgorithm, null);
     if (requestId !== hashRequestId) return;
-
-    const hashBytes = new Uint8Array(hashBuffer);
-    const expectedDigestBytes = algorithm === "SHA-1" ? 20 : 32;
-    if (hashBytes.byteLength !== expectedDigestBytes) {
-      throw new Error("Unexpected digest length");
-    }
-    const hashHex = Array.from(hashBytes)
-      .map(byte => byte.toString(16).padStart(2, "0"))
-      .join("");
-
-    lastHashResult = hashHex;
-    hashResult.innerHTML = `🔐 Hash Generated<br><br><b>Algorithm:</b> ${sanitize(algorithm)}<br><b>Input Length:</b> ${Array.from(input).length} characters<br><b>Input Size:</b> ${data.byteLength} UTF-8 bytes<br><br><b>Hash:</b><br><br>${codeBlock(hashHex)}`;
-  } catch {
+    renderHashOutput(output);
+  } catch (error) {
     if (requestId !== hashRequestId) return;
-    lastHashResult = "";
-    hashResult.textContent = "❌ Hash generation failed. The browser cryptographic operation could not be completed.";
+    const code = error && typeof error.message === "string"
+      ? error.message
+      : "HASH_GENERATION_FAILED";
+    showHashFailure(code);
   }
 }
 
@@ -756,6 +857,7 @@ function clearHashResult() {
   invalidateHashRequest("Waiting for hash input...");
   hashInput.value = "";
 }
+
 // ===== Base64 Encoder / Decoder Pro =====
 function encodeBase64() {
   // Whitespace is valid data and must not be trimmed from the input.
