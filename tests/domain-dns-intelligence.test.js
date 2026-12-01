@@ -1737,7 +1737,7 @@ function response(payload, options = {}) {
       name: "0123456789ABCDEFGHIJKLMNOPQRSTUV.example.net.",
       type: 50,
       TTL: 900,
-      data: "2 0 0 - ABCD A NS"
+      data: "2 0 0 - ABCG A NS"
     }]
   }, "A", "missing.example.net");
   assert.equal(nsec3UnknownAlgorithm.authorityRecords[0].nsec3.hashAlgorithm, 2);
