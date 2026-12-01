@@ -2,7 +2,7 @@
 (() => {
   "use strict";
 
-  const CACHE_VERSION = "1-9-35";
+  const CACHE_VERSION = "1-9-36";
 
   const files = [
     "domain-extractor-errors-v1-9.js",

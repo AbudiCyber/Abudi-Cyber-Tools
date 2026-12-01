@@ -23,6 +23,40 @@
       ])
     }),
     Object.freeze({
+      errorCode: "DOMAIN_EXTENSION_NOT_READY",
+      checks: Object.freeze([() => window.AbudiDomainExtension?.getOrigin])
+    }),
+    Object.freeze({
+      errorCode: "DOMAIN_SECURITY_EXTENSION_NOT_READY",
+      checks: Object.freeze([() => window.AbudiDomainSecurity?.isSecure])
+    }),
+    Object.freeze({
+      errorCode: "PUBLIC_SUFFIX_LIST_NOT_READY",
+      checks: Object.freeze([
+        () => window.AbudiPublicSuffixList?.version,
+        () => Array.isArray(window.AbudiPublicSuffixList?.rules) &&
+          window.AbudiPublicSuffixList.rules.length > 0
+      ])
+    }),
+    Object.freeze({
+      errorCode: "PUBLIC_SUFFIX_SERVICE_NOT_READY",
+      checks: Object.freeze([
+        () => window.AbudiPublicSuffixService?.analyze,
+        () => window.AbudiPublicSuffixService?.getPublicSuffix,
+        () => window.AbudiPublicSuffixService?.getRegistrableDomain,
+        () => window.AbudiPublicSuffixService?.getTLD,
+        () => window.AbudiPublicSuffixService?.getSubdomain
+      ])
+    }),
+    Object.freeze({
+      errorCode: "DOMAIN_TLD_EXTENSION_NOT_READY",
+      checks: Object.freeze([() => window.AbudiDomainTLD?.getTLD])
+    }),
+    Object.freeze({
+      errorCode: "DOMAIN_SUBDOMAIN_EXTENSION_NOT_READY",
+      checks: Object.freeze([() => window.AbudiDomainSubdomain?.getSubdomain])
+    }),
+    Object.freeze({
       errorCode: "DOMAIN_UI_NOT_READY",
       checks: Object.freeze([
         () => window.AbudiDomainUI?.formatExtended,

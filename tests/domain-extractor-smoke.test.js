@@ -83,13 +83,13 @@ function waitFor(condition, timeout = 5000) {
     assert.equal(window.AbudiDomainBootstrap.version, "1.10.1");
     assert.equal(
       window.document.querySelector('script[src^="domain-extractor-bootstrap-v1-9.js"]').getAttribute("src"),
-      "domain-extractor-bootstrap-v1-9.js?v=1-9-35",
+      "domain-extractor-bootstrap-v1-9.js?v=1-9-36",
       "The bootstrap entry point must carry the current cache version."
     );
     assert.equal(
       Array.from(window.document.querySelectorAll("script[src]"))
         .filter(script => script.src.includes("domain-extractor-") && script.src.includes("?v="))
-        .every(script => new URL(script.src).searchParams.get("v") === "1-9-35"),
+        .every(script => new URL(script.src).searchParams.get("v") === "1-9-36"),
       true,
       "Every dynamically loaded module must use the same cache version."
     );
@@ -174,6 +174,31 @@ function waitFor(condition, timeout = 5000) {
     );
 
     window.AbudiDomainRuntime.validate();
+
+    const runtimeDependencyCases = [
+      ["AbudiDomainExtension", "DOMAIN_EXTENSION_NOT_READY"],
+      ["AbudiDomainSecurity", "DOMAIN_SECURITY_EXTENSION_NOT_READY"],
+      ["AbudiPublicSuffixList", "PUBLIC_SUFFIX_LIST_NOT_READY"],
+      ["AbudiPublicSuffixService", "PUBLIC_SUFFIX_SERVICE_NOT_READY"],
+      ["AbudiDomainTLD", "DOMAIN_TLD_EXTENSION_NOT_READY"],
+      ["AbudiDomainSubdomain", "DOMAIN_SUBDOMAIN_EXTENSION_NOT_READY"]
+    ];
+
+    for (const [globalName, expectedError] of runtimeDependencyCases) {
+      const originalModule = window[globalName];
+      window[globalName] = Object.freeze({});
+      assert.throws(
+        () => window.AbudiDomainRuntime.validate(),
+        error => error && error.message === expectedError,
+        globalName + " must be required by the runtime module contract."
+      );
+      window[globalName] = originalModule;
+      assert.doesNotThrow(
+        () => window.AbudiDomainRuntime.validate(),
+        globalName + " must pass runtime validation after restoration."
+      );
+    }
+
     window.AbudiDomainActions.bindAllActions();
 
     const { input, result, analyzeButton, copyButton, clearButton } =
