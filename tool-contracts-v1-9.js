@@ -57,6 +57,7 @@
 
     if (
       code.startsWith("INPUT_") ||
+      code.startsWith("TEXT_INPUT_") ||
       code.startsWith("INVALID_") ||
       code.startsWith("EMPTY_") ||
       code.startsWith("MISSING_") ||
