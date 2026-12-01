@@ -526,10 +526,10 @@
       const value = token.toUpperCase();
       if (/^TYPE[0-9]{1,5}$/.test(value)) {
         const code = Number(value.slice(4));
-        if (!Number.isInteger(code) || code < 0 || code > 65535) {
+        if (!Number.isInteger(code) || code < 1 || code > 65535) {
           throw new Error(errorCode);
         }
-        return "TYPE" + code;
+        return TYPE_CODES[code] || "TYPE" + code;
       }
       if (!/^[A-Z][A-Z0-9-]{0,15}$/.test(value)) {
         throw new Error(errorCode);
@@ -604,10 +604,31 @@
     }
 
     const nextHashedOwner = nextHashText.toUpperCase();
-    if (
-      !/^[0-9A-V]+$/.test(nextHashedOwner) ||
-      nextHashedOwner.length > 255
-    ) {
+    if (!/^[0-9A-V]+$/.test(nextHashedOwner)) {
+      throw new Error("DNS_NSEC3_RDATA_INVALID");
+    }
+
+    // RFC 5155 presentation format: unpadded Base32hex.
+    // RFC 4648 permits encoded lengths modulo 8 of 0, 2, 4, 5, or 7.
+    const remainder = nextHashedOwner.length % 8;
+    if (![0, 2, 4, 5, 7].includes(remainder)) {
+      throw new Error("DNS_NSEC3_RDATA_INVALID");
+    }
+    const base32hexValue = character => {
+      const code = character.charCodeAt(0);
+      return code >= 48 && code <= 57 ? code - 48 : code - 65 + 10;
+    };
+    const finalValue = base32hexValue(nextHashedOwner[nextHashedOwner.length - 1]);
+    const unusedBits = remainder === 2 ? 2
+      : remainder === 4 ? 4
+        : remainder === 5 ? 1
+          : remainder === 7 ? 3
+            : 0;
+    if (unusedBits > 0 && (finalValue & ((1 << unusedBits) - 1)) !== 0) {
+      throw new Error("DNS_NSEC3_RDATA_INVALID");
+    }
+    const decodedHashLength = Math.floor(nextHashedOwner.length * 5 / 8);
+    if (decodedHashLength < 1 || decodedHashLength > 255) {
       throw new Error("DNS_NSEC3_RDATA_INVALID");
     }
 
