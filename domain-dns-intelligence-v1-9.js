@@ -1213,7 +1213,9 @@
         name: record.name,
         type: record.type,
         ttl: record.ttl,
-        data: record.data
+        data: record.data,
+        nsec: record.nsec,
+        nsec3: record.nsec3
       })))
     });
   }
