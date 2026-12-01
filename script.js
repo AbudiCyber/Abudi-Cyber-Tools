@@ -81,14 +81,71 @@ function formatDate(timestamp) {
   return new Date(timestamp).toLocaleString();
 }
 
+const BASE64_MAX_UTF8_BYTES = 1024 * 1024;
+const BASE64_MAX_ENCODED_CHARACTERS = 4 * Math.ceil(BASE64_MAX_UTF8_BYTES / 3);
+const BASE64_MAX_RAW_INPUT_CODE_UNITS =
+  BASE64_MAX_ENCODED_CHARACTERS + BASE64_MAX_UTF8_BYTES;
+
+function isWellFormedUnicodeText(text) {
+  for (let i = 0; i < text.length; i++) {
+    const current = text.charCodeAt(i);
+    if (current >= 0xD800 && current <= 0xDBFF) {
+      const next = text.charCodeAt(i + 1);
+      if (!(next >= 0xDC00 && next <= 0xDFFF)) return false;
+      i += 1;
+    } else if (current >= 0xDC00 && current <= 0xDFFF) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function encodeUnicodeBase64(text) {
-  const bytes = new TextEncoder().encode(text);
+  if (typeof text !== "string") throw new Error("INVALID_BASE64_INPUT");
+  if (text.length > BASE64_MAX_UTF8_BYTES * 2) {
+    throw new Error("INPUT_TOO_LARGE");
+  }
+  if (!isWellFormedUnicodeText(text)) {
+    throw new Error("INVALID_UTF16_INPUT");
+  }
+  if (typeof TextEncoder !== "function") {
+    throw new Error("TEXT_ENCODER_UNAVAILABLE");
+  }
+
+  const encoder = new TextEncoder();
+  let bytes;
+  if (typeof encoder.encodeInto === "function") {
+    // A fixed-size target bounds UTF-8 allocation before encoding completes.
+    const boundedBuffer = new Uint8Array(BASE64_MAX_UTF8_BYTES + 1);
+    const result = encoder.encodeInto(text, boundedBuffer);
+    if (result.read !== text.length || result.written > BASE64_MAX_UTF8_BYTES) {
+      throw new Error("INPUT_TOO_LARGE");
+    }
+    bytes = boundedBuffer.subarray(0, result.written);
+  } else {
+    // Compatibility fallback; input length is bounded above before allocation.
+    bytes = encoder.encode(text);
+    if (bytes.byteLength > BASE64_MAX_UTF8_BYTES) {
+      throw new Error("INPUT_TOO_LARGE");
+    }
+  }
+
   let binary = "";
-  bytes.forEach(byte => binary += String.fromCharCode(byte));
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
   return btoa(binary);
 }
 
 function decodeUnicodeBase64(base64Text) {
+  if (typeof base64Text !== "string") {
+    throw new Error("INVALID_BASE64_FORMAT");
+  }
+  if (base64Text.length > BASE64_MAX_RAW_INPUT_CODE_UNITS) {
+    throw new Error("INPUT_TOO_LARGE");
+  }
+
   const compact = base64Text.replace(/\s/g, "");
   if (
     !compact ||
@@ -97,14 +154,32 @@ function decodeUnicodeBase64(base64Text) {
   ) {
     throw new Error("INVALID_BASE64_FORMAT");
   }
+  if (compact.length > BASE64_MAX_ENCODED_CHARACTERS) {
+    throw new Error("INPUT_TOO_LARGE");
+  }
+
+  const paddingBytes = compact.endsWith("==") ? 2 : compact.endsWith("=") ? 1 : 0;
+  const decodedLength = (compact.length / 4) * 3 - paddingBytes;
+  if (decodedLength > BASE64_MAX_UTF8_BYTES) {
+    throw new Error("INPUT_TOO_LARGE");
+  }
 
   const binary = atob(compact);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
 
-  // Reject non-canonical padding bits and malformed UTF-8 instead of silently replacing bytes.
+  // Reject non-canonical padding bits rather than accepting alternate encodings.
   if (btoa(binary) !== compact) throw new Error("NON_CANONICAL_BASE64");
-  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  if (typeof TextDecoder !== "function") {
+    throw new Error("TEXT_DECODER_UNAVAILABLE");
+  }
+
+  try {
+    // ignoreBOM:true preserves a leading U+FEFF as actual user data.
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw new Error("INVALID_BASE64_UTF8");
+  }
 }
 
 function copyTextWithFallback(text) {
@@ -927,7 +1002,9 @@ function encodeBase64() {
         tool: "base64",
         required: true,
         allowWhitespaceOnly: true,
-        requiredCode: "INPUT_REQUIRED"
+        requiredCode: "INPUT_REQUIRED",
+        maxCodePoints: BASE64_MAX_UTF8_BYTES,
+        lengthCode: "INPUT_TOO_LARGE"
       });
       const data = {
         encoded: encodeUnicodeBase64(validatedText)
@@ -946,7 +1023,11 @@ function encodeBase64() {
       lastBase64Result = "";
       base64Result.textContent = outcome.error.code === "INPUT_REQUIRED"
         ? "⚠ Please enter text to encode first."
-        : "❌ Failed to encode Base64.";
+        : outcome.error.code === "INPUT_TOO_LARGE"
+          ? "⚠ Base64 text is too large. Maximum supported UTF-8 payload is 1 MiB."
+          : outcome.error.code === "INVALID_UTF16_INPUT"
+            ? "❌ Text contains an unpaired UTF-16 surrogate and cannot be encoded as UTF-8."
+            : "❌ Failed to encode Base64.";
       return;
     }
     encoded = outcome.data.encoded;
@@ -960,8 +1041,12 @@ function encodeBase64() {
     }
     try {
       encoded = encodeUnicodeBase64(text);
-    } catch {
-      base64Result.textContent = "❌ Failed to encode Base64.";
+    } catch (error) {
+      base64Result.textContent = error && error.message === "INPUT_TOO_LARGE"
+        ? "⚠ Base64 text is too large. Maximum supported UTF-8 payload is 1 MiB."
+        : error && error.message === "INVALID_UTF16_INPUT"
+          ? "❌ Text contains an unpaired UTF-16 surrogate and cannot be encoded as UTF-8."
+          : "❌ Failed to encode Base64.";
       lastBase64Result = "";
       return;
     }
@@ -978,10 +1063,18 @@ function decodeBase64() {
 
   if (contracts) {
     const outcome = contracts.capture("base64", () => {
+      if (text.length > BASE64_MAX_RAW_INPUT_CODE_UNITS) {
+        throw contracts.createError("INPUT_TOO_LARGE", {
+          tool: "base64",
+          category: "validation"
+        });
+      }
       const validatedText = contracts.validateString(text, {
         tool: "base64",
         required: true,
-        requiredCode: "INPUT_REQUIRED"
+        requiredCode: "INPUT_REQUIRED",
+        maxCodePoints: BASE64_MAX_RAW_INPUT_CODE_UNITS,
+        lengthCode: "INPUT_TOO_LARGE"
       });
       const data = {
         decoded: decodeUnicodeBase64(validatedText)
@@ -1000,7 +1093,9 @@ function decodeBase64() {
       lastBase64Result = "";
       base64Result.textContent = outcome.error.code === "INPUT_REQUIRED"
         ? "⚠ Please enter Base64 text to decode first."
-        : "❌ Invalid Base64 or malformed UTF-8 text.";
+        : outcome.error.code === "INPUT_TOO_LARGE"
+          ? "⚠ Base64 text is too large. Maximum supported decoded UTF-8 payload is 1 MiB."
+          : "❌ Invalid Base64 or malformed UTF-8 text.";
       return;
     }
     decoded = outcome.data.decoded;
@@ -1014,8 +1109,10 @@ function decodeBase64() {
     }
     try {
       decoded = decodeUnicodeBase64(text);
-    } catch {
-      base64Result.textContent = "❌ Invalid Base64 or malformed UTF-8 text.";
+    } catch (error) {
+      base64Result.textContent = error && error.message === "INPUT_TOO_LARGE"
+        ? "⚠ Base64 text is too large. Maximum supported decoded UTF-8 payload is 1 MiB."
+        : "❌ Invalid Base64 or malformed UTF-8 text.";
       lastBase64Result = "";
       return;
     }

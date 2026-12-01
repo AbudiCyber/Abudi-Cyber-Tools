@@ -20,7 +20,8 @@ try {
   window.eval(
     script +
     "\nwindow.__base64State = () => lastBase64Result; " +
-    "window.__base64Envelope = () => lastBase64Envelope;"
+    "window.__base64Envelope = () => lastBase64Envelope; " +
+    "window.__base64Helpers = { encode: encodeUnicodeBase64, decode: decodeUnicodeBase64, maxBytes: BASE64_MAX_UTF8_BYTES, maxRawInput: BASE64_MAX_RAW_INPUT_CODE_UNITS };"
   );
 
   const original = "  hello\n🌸 مرحباً  ";
@@ -53,6 +54,95 @@ try {
   input.value = " \t\n ";
   window.encodeBase64();
   assert.equal(window.__base64State(), Buffer.from(input.value, "utf8").toString("base64"));
+
+  // Exact round-trips preserve BOM, combining marks, NUL, line endings and supplementary characters.
+  const roundTripSamples = [
+    "\uFEFFbom",
+    "e\u0301",
+    "\u0000nul",
+    "line1\r\nline2",
+    "😀🌸",
+    "مرحبا بالعالم",
+    "   "
+  ];
+  for (const sample of roundTripSamples) {
+    const roundTrip = window.__base64Helpers.decode(
+      window.__base64Helpers.encode(sample)
+    );
+    assert.equal(roundTrip, sample, "Base64 must preserve exact Unicode text.");
+  }
+
+  const canonicalPaddingCases = [
+    ["Zg==", "f"],
+    ["Zm8=", "fo"],
+    ["Zm9v", "foo"]
+  ];
+  for (const [encodedValue, expectedValue] of canonicalPaddingCases) {
+    assert.equal(window.__base64Helpers.decode(encodedValue), expectedValue);
+  }
+
+  assert.throws(
+    () => window.__base64Helpers.encode("\uD800"),
+    error => error.message === "INVALID_UTF16_INPUT",
+    "Unpaired UTF-16 surrogates must not be silently replaced."
+  );
+  assert.throws(
+    () => window.__base64Helpers.encode("\uDC00"),
+    error => error.message === "INVALID_UTF16_INPUT"
+  );
+  assert.throws(
+    () => window.__base64Helpers.decode("/w=="),
+    error => error.message === "INVALID_BASE64_UTF8",
+    "Binary bytes that are not valid UTF-8 must not be treated as text."
+  );
+  assert.throws(
+    () => window.__base64Helpers.decode("SGVsbG8_"),
+    error => error.message === "INVALID_BASE64_FORMAT",
+    "URL-safe Base64 is outside this text codec's contract."
+  );
+
+  const maxBytes = window.__base64Helpers.maxBytes;
+  const maximumText = "x".repeat(maxBytes);
+  const maximumEncoded = window.__base64Helpers.encode(maximumText);
+  assert.equal(maximumEncoded.length, 4 * Math.ceil(maxBytes / 3));
+  assert.equal(window.__base64Helpers.decode(maximumEncoded), maximumText);
+
+  assert.throws(
+    () => window.__base64Helpers.encode("x".repeat(maxBytes + 1)),
+    error => error.message === "INPUT_TOO_LARGE"
+  );
+  const oversizedEncoded = Buffer.alloc(maxBytes + 1, 0x78).toString("base64");
+  assert.throws(
+    () => window.__base64Helpers.decode(oversizedEncoded),
+    error => error.message === "INPUT_TOO_LARGE"
+  );
+  assert.throws(
+    () => window.__base64Helpers.decode(" ".repeat(window.__base64Helpers.maxRawInput + 1)),
+    error => error.message === "INPUT_TOO_LARGE"
+  );
+
+  // UI failures must surface typed contract failures and clear stale results.
+  input.value = "x".repeat(maxBytes + 1);
+  window.encodeBase64();
+  assert.equal(window.__base64Envelope().status, "failure");
+  assert.equal(window.__base64Envelope().error.code, "INPUT_TOO_LARGE");
+  assert.equal(window.__base64State(), "");
+  assert.match(result.textContent, /1 MiB/);
+
+  input.value = oversizedEncoded;
+  window.decodeBase64();
+  assert.equal(window.__base64Envelope().status, "failure");
+  assert.equal(window.__base64Envelope().error.code, "INPUT_TOO_LARGE");
+  assert.equal(window.__base64State(), "");
+
+  input.value = "!!!!";
+  window.decodeBase64();
+  assert.equal(window.__base64Envelope().error.code, "INVALID_BASE64_FORMAT");
+
+  input.value = "\uD800";
+  window.encodeBase64();
+  assert.equal(window.__base64Envelope().error.code, "INVALID_UTF16_INPUT");
+  assert.match(result.textContent, /unpaired UTF-16 surrogate/i);
 
   for (const invalid of ["!!!!", "YQ", "YR==", "/w==", "YQ===", "SGVsbG8_"]) {
     input.value = invalid;
