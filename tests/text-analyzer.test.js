@@ -18,10 +18,10 @@ try {
 
   input.value = "  alpha  beta  ";
   window.analyzeText();
-  assert.match(result.textContent, /Characters: 15/);
+  assert.match(result.textContent, /Characters \(Unicode code points\): 15/);
   assert.match(result.textContent, /Words: 2/);
   assert.match(result.textContent, /Whitespace: 6/);
-  assert.match(window.__textState(), /Characters: 15/);
+  assert.match(window.__textState(), /Characters \(Unicode code points\): 15/);
   assert.equal(window.__textEnvelope().status, "success");
   assert.equal(window.__textEnvelope().tool, "text-analyzer");
   assert.equal(window.__textEnvelope().data.characters, 15);
@@ -103,7 +103,7 @@ try {
 
   input.value = "x".repeat(5000);
   window.analyzeText();
-  assert.match(result.textContent, /Characters: 5000/);
+  assert.match(result.textContent, /Characters \(Unicode code points\): 5000/);
   assert.equal(window.__textState().includes("Characters (Unicode code points): 5000"), true);
 
   // The maximum is measured in code points, not UTF-16 code units.
