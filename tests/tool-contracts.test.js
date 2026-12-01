@@ -1,0 +1,212 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { JSDOM } = require("jsdom");
+
+const root = path.join(__dirname, "..");
+const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+const source = fs.readFileSync(path.join(root, "tool-contracts-v1-9.js"), "utf8");
+const dom = new JSDOM(html, { runScripts: "outside-only", url: "https://example.test/" });
+
+try {
+  const { window } = dom;
+  window.eval(source);
+  const contracts = window.AbudiToolContracts;
+
+  assert.ok(contracts, "The shared tool contract registry must be exposed.");
+  assert.equal(contracts.version, "1.0.0");
+  assert.equal(Object.isFrozen(contracts), true);
+  assert.equal(Object.isFrozen(contracts.tools), true);
+
+  // Stable, tool-scoped error contract.
+  const typedError = contracts.createError("INPUT_REQUIRED", {
+    tool: "email-validator"
+  });
+  assert.equal(typedError.name, "AbudiToolError");
+  assert.equal(typedError.message, "INPUT_REQUIRED");
+  assert.equal(typedError.code, "INPUT_REQUIRED");
+  assert.equal(typedError.tool, "email-validator");
+  assert.equal(typedError.category, "validation");
+  assert.equal(typedError.retryable, false);
+
+  const transientError = contracts.createError("DNS_TIMEOUT", {
+    tool: "dns-intelligence"
+  });
+  assert.equal(transientError.category, "transient");
+  assert.equal(transientError.retryable, true);
+
+  const cancelled = contracts.normalizeError(
+    new window.DOMException("Aborted", "AbortError"),
+    { tool: "dns-intelligence" }
+  );
+  assert.deepEqual(
+    { code: cancelled.code, category: cancelled.category, retryable: cancelled.retryable },
+    { code: "OPERATION_CANCELLED", category: "cancelled", retryable: false }
+  );
+
+  const legacy = contracts.normalizeError(new Error("INVALID_BASE64_FORMAT"), {
+    tool: "base64"
+  });
+  assert.equal(legacy.code, "INVALID_BASE64_FORMAT");
+  assert.equal(legacy.source, "legacy");
+  assert.equal(legacy.category, "validation");
+
+  assert.throws(
+    () => contracts.createError("lowercase-code"),
+    error => error.message === "TOOL_CONTRACT_ERROR_CODE_INVALID"
+  );
+  assert.throws(
+    () => contracts.createError("INPUT_REQUIRED", { tool: "unknown-tool" }),
+    error => error.message === "TOOL_CONTRACT_TOOL_UNKNOWN"
+  );
+  assert.throws(
+    () => contracts.createError("INPUT_REQUIRED", { category: "mystery" }),
+    error => error.message === "TOOL_CONTRACT_ERROR_CATEGORY_INVALID"
+  );
+
+  // Input contracts preserve raw data unless normalization is explicitly requested.
+  const rawText = "  hello\n🌸  ";
+  assert.equal(
+    contracts.validateString(rawText, {
+      tool: "text-analyzer",
+      required: true,
+      maxCodePoints: 20
+    }),
+    rawText
+  );
+  assert.equal(
+    contracts.validateString("  alice@example.com  ", {
+      tool: "email-validator",
+      required: true,
+      trim: true,
+      maxCodePoints: 254
+    }),
+    "alice@example.com"
+  );
+  assert.throws(
+    () => contracts.validateString(42, { tool: "text-analyzer" }),
+    error => error.code === "INPUT_TYPE_INVALID"
+  );
+  assert.throws(
+    () => contracts.validateString("   ", {
+      tool: "text-analyzer",
+      required: true
+    }),
+    error => error.code === "INPUT_REQUIRED"
+  );
+  assert.throws(
+    () => contracts.validateString("🌸🌸🌸", {
+      tool: "text-analyzer",
+      maxCodePoints: 2
+    }),
+    error => error.code === "INPUT_TOO_LONG"
+  );
+  assert.equal(
+    contracts.validateString("  ", {
+      tool: "text-analyzer",
+      required: true,
+      allowWhitespaceOnly: true
+    }),
+    "  "
+  );
+  assert.equal(
+    contracts.validateInteger(12, { min: 8, max: 64, tool: "password-generator" }),
+    12
+  );
+  assert.throws(
+    () => contracts.validateInteger(65, {
+      min: 8,
+      max: 64,
+      tool: "password-generator"
+    }),
+    error => error.code === "INPUT_OUT_OF_RANGE"
+  );
+  assert.equal(
+    contracts.validateOneOf("SHA-256", ["SHA-1", "SHA-256"], {
+      tool: "hash-generator"
+    }),
+    "SHA-256"
+  );
+  assert.throws(
+    () => contracts.validateOneOf("MD5", ["SHA-1", "SHA-256"], {
+      tool: "hash-generator"
+    }),
+    error => error.code === "INPUT_UNSUPPORTED"
+  );
+
+  // Result envelopes are uniform and self-validating.
+  const success = contracts.success("base64", { encoded: "aGVsbG8=" });
+  assert.deepEqual(success, {
+    version: 1,
+    tool: "base64",
+    status: "success",
+    data: { encoded: "aGVsbG8=" },
+    error: null
+  });
+  assert.equal(Object.isFrozen(success), true);
+  assert.equal(contracts.isResult(success, "base64"), true);
+  assert.equal(contracts.isResult(success, "email-validator"), false);
+
+  const failure = contracts.failure(
+    "base64",
+    new Error("INVALID_BASE64_FORMAT"),
+    "BASE64_OPERATION_FAILED"
+  );
+  assert.equal(failure.status, "failure");
+  assert.equal(failure.data, null);
+  assert.equal(failure.error.code, "INVALID_BASE64_FORMAT");
+  assert.equal(failure.error.tool, "base64");
+  assert.equal(failure.error.source, "legacy");
+  assert.equal(contracts.isResult(failure, "base64"), true);
+  assert.equal(
+    contracts.isResult({ ...failure, data: "stale-data" }, "base64"),
+    false,
+    "Failure envelopes must never retain stale success data."
+  );
+  assert.throws(
+    () => contracts.assertResult({ status: "success" }, "base64"),
+    error => error.message === "RESULT_CONTRACT_INVALID"
+  );
+
+  const captured = contracts.capture("text-analyzer", () => ({ words: 2 }));
+  assert.equal(captured.status, "success");
+  assert.deepEqual(captured.data, { words: 2 });
+
+  const capturedFailure = contracts.capture("url-parser", () => {
+    throw new Error("UNSUPPORTED_URL_SCHEME");
+  });
+  assert.equal(capturedFailure.status, "failure");
+  assert.equal(capturedFailure.error.code, "UNSUPPORTED_URL_SCHEME");
+
+  const asyncMisuse = contracts.capture("dns-intelligence", () => Promise.resolve("bad"));
+  assert.equal(asyncMisuse.status, "failure");
+  assert.equal(asyncMisuse.error.code, "OUTPUT_ASYNC_OPERATION_NOT_SUPPORTED");
+
+  console.log("Shared tool contracts regression test: PASS");
+} finally {
+  dom.window.close();
+}
+
+async function verifyAsyncCapture() {
+  const asyncDom = new JSDOM("", { runScripts: "outside-only" });
+  try {
+    asyncDom.window.eval(source);
+    const contracts = asyncDom.window.AbudiToolContracts;
+    const success = await contracts.captureAsync("file-hash-checker", async () => "sha256");
+    assert.equal(success.status, "success");
+    assert.equal(success.data, "sha256");
+
+    const failure = await contracts.captureAsync("file-hash-checker", async () => {
+      throw new Error("CRYPTO_UNAVAILABLE");
+    });
+    assert.equal(failure.status, "failure");
+    assert.equal(failure.error.code, "CRYPTO_UNAVAILABLE");
+  } finally {
+    asyncDom.window.close();
+  }
+}
+
+verifyAsyncCapture().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
