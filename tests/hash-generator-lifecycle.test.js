@@ -149,7 +149,7 @@ async function main() {
 
     algorithm.value = "SHA-256";
     window.crypto.subtle.digest = async () => {
-      throw new Error("DIGEST_OPERATION_REJECTED");
+      throw new Error("browser crypto digest operation rejected");
     };
     await window.generateHash();
     assert.equal(window.__hashEnvelope().status, "failure");
