@@ -363,7 +363,7 @@
       algorithm < 0 ||
       algorithm > 255 ||
       !/^[0-9]{1,3}$/.test(labels) ||
-      Number(labels) > ownerName.split(".").length ||
+      Number(labels) > ownerName.split(".").length - (ownerName.startsWith("*.") ? 1 : 0) ||
       !/^[0-9]{1,10}$/.test(originalTtl) ||
       Number(originalTtl) > 0xFFFFFFFF ||
       !isValidRrsigTime(expiration) ||
