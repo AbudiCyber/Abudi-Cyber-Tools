@@ -1787,7 +1787,7 @@ function response(payload, options = {}) {
   );
   assert.match(
     service.format(noDataWithSoa),
-    /SOA negative-cache TTL candidate: min\\(SOA TTL 120s, SOA\\.MINIMUM 300s\\) = 120s; zone cloudflare\\.com/
+    /SOA negative-cache TTL candidate: min\(SOA TTL 120s, SOA\.MINIMUM 300s\) = 120s; zone cloudflare\.com/
   );
 
   assert.throws(
