@@ -273,7 +273,7 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
 
   const wildcardHash = "OJRC4PR5PQSJIFQVAM390A7A6MPS5LCC";
   const wildcardPresent = await engine.evaluateNsec3NameErrorProof([
-    soa, ceRecord, nsec3(wildcardHash, wildcardHash, { types: ["A", "RRSIG"] })
+    soa, ceRecord, nsec3(wildcardHash, "P0000000000000000000000000000000", { types: ["A", "RRSIG"] })
   ], ceQuery);
   assert.equal(wildcardPresent.status, "wildcard-name-present");
   assert.equal(wildcardPresent.wildcardCoverage.status, "exact-owner");
