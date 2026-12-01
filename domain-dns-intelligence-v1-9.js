@@ -1202,6 +1202,13 @@
       : outcome === "nxdomain" || outcome === "no-data-candidate"
         ? hostname.toLowerCase().replace(/\.$/, "")
         : null;
+    const coverageEngine = window.AbudiDNSSECNsecCoverage;
+    if (typeof coverageEngine?.evaluateNsecCoverage !== "function") {
+      throw new Error("DNSSEC_NSEC_COVERAGE_ENGINE_NOT_READY");
+    }
+    const nsecCoverage = negativeName === null
+      ? null
+      : coverageEngine.evaluateNsecCoverage(normalizedAuthority, negativeName);
     const soaCache = negativeName
       ? deriveNegativeSoaCacheEvidence(normalizedAuthority, negativeName)
       : null;
@@ -1252,6 +1259,7 @@
       statusName,
       outcome,
       negativeEvidence,
+      nsecCoverage,
       authorityRecordCount: authority.length,
       cnameFollowUp,
       dnameRecords: Object.freeze(dnameRecords.map(record => Object.freeze({
@@ -1688,6 +1696,29 @@
         );
       }
 
+      if (item.nsecCoverage && item.nsecCoverage.status !== "no-nsec-evidence") {
+        const coverage = item.nsecCoverage;
+        if (coverage.status === "covered") {
+          lines.push(
+            "  NSEC interval match (structural, unverified): " +
+            coverage.matchedRecord.owner + " -> " +
+            coverage.matchedRecord.nextDomainName + " covers " + coverage.targetName +
+            "; signatures, chain of trust, and wildcard denial are not validated."
+          );
+        } else if (coverage.status === "exact-owner") {
+          lines.push(
+            "  NSEC exact-owner evidence (structural, unverified): " +
+            coverage.matchedRecord.owner +
+            "; type-bitmap denial and signatures are not proof-validated."
+          );
+        } else {
+          lines.push(
+            "  NSEC interval analysis (structural, unverified): " +
+            coverage.status + (coverage.reason ? " (" + coverage.reason + ")" : "")
+          );
+        }
+      }
+
       for (const warning of item.diagnosticWarnings || []) {
         lines.push("  Diagnostic metadata warning: " + warning);
       }
@@ -1768,7 +1799,7 @@
   }
 
   window.AbudiDNSIntelligence = Object.freeze({
-    version: "1.0.0",
+    version: "1.1.0",
     provider: "Google Public DNS",
     supportedTypes: DEFAULT_TYPES,
     normalizeHostname,

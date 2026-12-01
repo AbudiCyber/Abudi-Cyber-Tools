@@ -11,6 +11,12 @@ const sourcePath = path.join(
   "domain-dns-intelligence-v1-9.js"
 );
 const source = fs.readFileSync(sourcePath, "utf8");
+const nsecCoverageSourcePath = path.join(
+  __dirname,
+  "..",
+  "domain-dnssec-nsec-coverage-v1-9.js"
+);
+const nsecCoverageSource = fs.readFileSync(nsecCoverageSourcePath, "utf8");
 
 function createService(timerOverrides = {}) {
   // Deterministic PSL fixture for the domains used by this isolated DNS suite.
@@ -40,7 +46,7 @@ function createService(timerOverrides = {}) {
     }
   };
 
-  vm.runInNewContext(source, {
+  const sandbox = vm.createContext({
     window,
     URL,
     AbortController,
@@ -57,7 +63,14 @@ function createService(timerOverrides = {}) {
     RegExp,
     Uint8Array,
     TextDecoder
-  }, { filename: "domain-dns-intelligence-v1-9.js" });
+  });
+
+  vm.runInContext(nsecCoverageSource, sandbox, {
+    filename: "domain-dnssec-nsec-coverage-v1-9.js"
+  });
+  vm.runInContext(source, sandbox, {
+    filename: "domain-dns-intelligence-v1-9.js"
+  });
 
   return window.AbudiDNSIntelligence;
 }
@@ -122,7 +135,7 @@ function response(payload, options = {}) {
 (async () => {
   const service = createService();
 
-  assert.equal(service.version, "1.0.0");
+  assert.equal(service.version, "1.1.0");
   assert.deepEqual(
     Array.from(service.supportedTypes),
     ["A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA"]
@@ -1488,6 +1501,38 @@ function response(payload, options = {}) {
     nxdomainWithSoa.results[0].negativeEvidence.soaCache.cryptographicallyValidated,
     false
   );
+  const nsecCoveredNxdomain = await service.lookup("missing.example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      Question: [{ name: "missing.example.com.", type: 1 }],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "a.example.com.",
+          type: 47,
+          TTL: 300,
+          data: "z.example.com. A NS SOA RRSIG NSEC DNSKEY"
+        }
+      ]
+    })
+  });
+  assert.equal(nsecCoveredNxdomain.results[0].outcome, "nxdomain");
+  assert.equal(nsecCoveredNxdomain.results[0].nsecCoverage.status, "covered");
+  assert.equal(nsecCoveredNxdomain.results[0].nsecCoverage.targetName, "missing.example.com");
+  assert.equal(nsecCoveredNxdomain.results[0].nsecCoverage.matchedRecord.owner, "a.example.com");
+  assert.equal(nsecCoveredNxdomain.results[0].nsecCoverage.cryptographicallyValidated, false);
+  assert.equal(nsecCoveredNxdomain.results[0].nsecCoverage.proofComplete, false);
+  assert.match(
+    service.format(nsecCoveredNxdomain),
+    /NSEC interval match \(structural, unverified\)/
+  );
+
   const aliasTargetNxdomain = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({

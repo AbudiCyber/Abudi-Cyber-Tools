@@ -85,6 +85,14 @@
       ])
     }),
     Object.freeze({
+      errorCode: "DNSSEC_NSEC_COVERAGE_NOT_READY",
+      checks: Object.freeze([
+        () => window.AbudiDNSSECNsecCoverage?.compareCanonicalNames,
+        () => window.AbudiDNSSECNsecCoverage?.nsecCoversName,
+        () => window.AbudiDNSSECNsecCoverage?.evaluateNsecCoverage
+      ])
+    }),
+    Object.freeze({
       errorCode: "DOMAIN_DNS_INTELLIGENCE_NOT_READY",
       checks: Object.freeze([
         () => window.AbudiDNSIntelligence?.lookup,
@@ -123,7 +131,7 @@
   }
 
   window.AbudiDomainContracts = Object.freeze({
-    version: "1.9.5",
+    version: "1.9.6",
     validateModules
   });
 })();

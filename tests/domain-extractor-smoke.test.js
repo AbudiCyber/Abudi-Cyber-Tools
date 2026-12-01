@@ -83,13 +83,13 @@ function waitFor(condition, timeout = 5000) {
     assert.equal(window.AbudiDomainBootstrap.version, "1.10.1");
     assert.equal(
       window.document.querySelector('script[src^="domain-extractor-bootstrap-v1-9.js"]').getAttribute("src"),
-      "domain-extractor-bootstrap-v1-9.js?v=1-9-36",
+      "domain-extractor-bootstrap-v1-9.js?v=1-9-37",
       "The bootstrap entry point must carry the current cache version."
     );
     assert.equal(
       Array.from(window.document.querySelectorAll("script[src]"))
         .filter(script => script.src.includes("domain-extractor-") && script.src.includes("?v="))
-        .every(script => new URL(script.src).searchParams.get("v") === "1-9-36"),
+        .every(script => new URL(script.src).searchParams.get("v") === "1-9-37"),
       true,
       "Every dynamically loaded module must use the same cache version."
     );
@@ -182,7 +182,8 @@ function waitFor(condition, timeout = 5000) {
       ["AbudiPublicSuffixService", "PUBLIC_SUFFIX_SERVICE_NOT_READY"],
       ["AbudiDomainTLD", "DOMAIN_TLD_EXTENSION_NOT_READY"],
       ["AbudiDomainSubdomain", "DOMAIN_SUBDOMAIN_EXTENSION_NOT_READY"],
-      ["AbudiDNSIntelligence", "DOMAIN_DNS_INTELLIGENCE_NOT_READY"]
+      ["AbudiDNSIntelligence", "DOMAIN_DNS_INTELLIGENCE_NOT_READY"],
+      ["AbudiDNSSECNsecCoverage", "DNSSEC_NSEC_COVERAGE_NOT_READY"]
     ];
 
     for (const [globalName, expectedError] of runtimeDependencyCases) {
