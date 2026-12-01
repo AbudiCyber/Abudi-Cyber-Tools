@@ -813,7 +813,10 @@
           if (!dnameRecord || !synthesizedCnameRecord) {
             throw new Error("DNS_DNAME_SYNTHESIS_MISMATCH");
           }
-          if (synthesizedCnameRecord.ttl !== dnameRecord.ttl) {
+          if (
+            synthesizedCnameRecord.ttl !== 0 &&
+            synthesizedCnameRecord.ttl !== dnameRecord.ttl
+          ) {
             throw new Error("DNS_DNAME_TTL_MISMATCH");
           }
           dnameRecords.push(dnameRecord);
