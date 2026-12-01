@@ -146,7 +146,7 @@ function response(payload, options = {}) {
 (async () => {
   const service = createService();
 
-  assert.equal(service.version, "1.3.0");
+  assert.equal(service.version, "1.4.0");
   assert.deepEqual(
     Array.from(service.supportedTypes),
     ["A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA"]
@@ -1597,6 +1597,11 @@ function response(payload, options = {}) {
     nsec3CoveredNxdomain.results[0].nsec3ClosestEncloserProof.proofComplete,
     false
   );
+  assert.equal(nsec3CoveredNxdomain.results[0].nsec3NameErrorProof.status,
+    "structural-name-error-proof-candidate");
+  assert.equal(nsec3CoveredNxdomain.results[0].nsec3NameErrorProof.wildcardName,
+    "*.example.com");
+  assert.equal(nsec3CoveredNxdomain.results[0].nsec3NameErrorProof.proofComplete, false);
   assert.equal(nsec3CoveredNxdomain.results[0].nsec3Coverage.cryptographicallyValidated, false);
   assert.equal(nsec3CoveredNxdomain.results[0].nsec3Coverage.proofComplete, false);
   assert.match(

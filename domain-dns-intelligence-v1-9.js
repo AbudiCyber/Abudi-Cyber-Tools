@@ -1570,15 +1570,15 @@
         { signal: controller.signal }
       );
       let nsec3ClosestEncloserProof = null;
+      let nsec3NameErrorProof = null;
       if (["nxdomain", "alias-target-nxdomain"].includes(parsed.outcome)) {
-        if (typeof nsec3Engine.evaluateClosestEncloserProof !== "function") {
-          throw new Error("DNSSEC_NSEC3_CLOSEST_ENCLOSER_ENGINE_NOT_READY");
+        if (typeof nsec3Engine.evaluateNsec3NameErrorProof !== "function") {
+          throw new Error("DNSSEC_NSEC3_NAME_ERROR_PROOF_ENGINE_NOT_READY");
         }
-        nsec3ClosestEncloserProof = await nsec3Engine.evaluateClosestEncloserProof(
-          parsed.authorityRecords,
-          denialTarget,
-          { signal: controller.signal }
+        nsec3NameErrorProof = await nsec3Engine.evaluateNsec3NameErrorProof(
+          parsed.authorityRecords, denialTarget, { signal: controller.signal }
         );
+        nsec3ClosestEncloserProof = nsec3NameErrorProof.closestEncloserProof;
       }
       if (controller.signal.aborted) {
         const error = new Error("DNS_OPERATION_ABORTED");
@@ -1588,7 +1588,8 @@
       return Object.freeze({
         ...parsed,
         nsec3Coverage,
-        nsec3ClosestEncloserProof
+        nsec3ClosestEncloserProof,
+        nsec3NameErrorProof
       });
     } catch (error) {
       if (timedOut) throw new Error("DNS_TIMEOUT");
@@ -1654,6 +1655,9 @@
     const nsec3ClosestEncloserProofResults = results.filter(
       result => result.nsec3ClosestEncloserProof
     );
+    const nsec3NameErrorProofResults = results.filter(
+      result => result.nsec3NameErrorProof
+    );
     return Object.freeze({
       hostname,
       provider: "Google Public DNS",
@@ -1671,6 +1675,7 @@
       dnssecRecords: Object.freeze(dnssecRecords),
       nsec3CoverageResults: Object.freeze(nsec3CoverageResults),
       nsec3ClosestEncloserProofResults: Object.freeze(nsec3ClosestEncloserProofResults),
+      nsec3NameErrorProofResults: Object.freeze(nsec3NameErrorProofResults),
       complete: failures.length === 0
     });
   }
@@ -1742,6 +1747,27 @@
           "  DNSSEC supplemental records (unverified): " +
           item.dnssecRecords.length + " [" + dnssecTypes.join(", ") + "]"
         );
+      }
+
+      if (item.nsec3NameErrorProof) {
+        const proof = item.nsec3NameErrorProof;
+        if (proof.status === "structural-name-error-proof-candidate") {
+          lines.push("  NSEC3 wildcard denial candidate (structural, unverified): " +
+            proof.wildcardName + " is covered by " +
+            proof.wildcardCoverage.matchedRecord.ownerHash + " -> " +
+            proof.wildcardCoverage.matchedRecord.nextHashedOwner + ".");
+          lines.push("  NSEC3 name-error proof is not cryptographically validated; " +
+            "NXDOMAIN has not been independently authenticated.");
+        } else if (proof.status === "wildcard-name-present") {
+          lines.push("  NSEC3 wildcard denial conflict: " + proof.wildcardName +
+            " matches an NSEC3 owner; nonexistence is not established.");
+        } else if (proof.status === "wildcard-denial-inconclusive-opt-out") {
+          lines.push("  NSEC3 wildcard denial inconclusive: " + proof.wildcardName +
+            " is covered by an Opt-Out record.");
+        } else {
+          lines.push("  NSEC3 name-error proof analysis (unverified): " +
+            proof.status + (proof.reason ? " (" + proof.reason + ")" : ""));
+        }
       }
 
       if (item.nsec3ClosestEncloserProof) {
@@ -1907,6 +1933,10 @@
       (result.nsec3ClosestEncloserProofResults?.length || 0)
     );
     lines.push(
+      "NSEC3 name-error proof analyses (unverified): " +
+      (result.nsec3NameErrorProofResults?.length || 0)
+    );
+    lines.push(
       "Note: DNSSEC supplemental records are resolver-provided and have not been cryptographically validated. Transport completeness does not imply DNS resolution success. AD is resolver-provided, not independent DNSSEC validation."
     );
 
@@ -1914,7 +1944,7 @@
   }
 
   window.AbudiDNSIntelligence = Object.freeze({
-    version: "1.3.0",
+    version: "1.4.0",
     provider: "Google Public DNS",
     supportedTypes: DEFAULT_TYPES,
     normalizeHostname,

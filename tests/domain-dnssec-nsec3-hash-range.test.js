@@ -15,7 +15,7 @@ vm.runInNewContext(source, { window }, {
 
 const engine = window.AbudiDNSSECNsec3HashRange;
 assert.ok(engine);
-assert.equal(engine.version, "1.1.0");
+assert.equal(engine.version, "1.2.0");
 assert.equal(engine.maxHashIterations, 150);
 assert.deepEqual(
   Array.from(engine.canonicalWireName("Example.COM.")),
@@ -259,6 +259,54 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
     engine.evaluateClosestEncloserProof([soa, ceRecord], ceQuery, {
       signal: abortedProof.signal
     }),
+    error => error.name === "AbortError"
+  );
+
+  const nameErrorProof = await engine.evaluateNsec3NameErrorProof([soa, ceRecord], ceQuery);
+  assert.equal(nameErrorProof.status, "structural-name-error-proof-candidate");
+  assert.equal(nameErrorProof.wildcardName, "*.example.com");
+  assert.equal(nameErrorProof.wildcardHash, "OJRC4PR5PQSJIFQVAM390A7A6MPS5LCC");
+  assert.equal(nameErrorProof.wildcardCoverage.status, "covered");
+  assert.equal(nameErrorProof.wildcardCoverage.matchedRecord.optOut, false);
+  assert.equal(nameErrorProof.cryptographicallyValidated, false);
+  assert.equal(nameErrorProof.proofComplete, false);
+
+  const wildcardHash = "OJRC4PR5PQSJIFQVAM390A7A6MPS5LCC";
+  const wildcardPresent = await engine.evaluateNsec3NameErrorProof([
+    soa, ceRecord, nsec3(wildcardHash, wildcardHash, { types: ["A", "RRSIG"] })
+  ], ceQuery);
+  assert.equal(wildcardPresent.status, "wildcard-name-present");
+  assert.equal(wildcardPresent.wildcardCoverage.status, "exact-owner");
+
+  const nextCloserOnly = [
+    soa,
+    nsec3(ceHash.hashBase32hex, "00000000000000000000000000000000", {
+      types: ["NS", "SOA", "NSEC3", "RRSIG"]
+    }),
+    nsec3("00000000000000000000000000000000", "K0000000000000000000000000000000")
+  ];
+  const missingWildcard = await engine.evaluateNsec3NameErrorProof(nextCloserOnly, ceQuery);
+  assert.equal(missingWildcard.status, "missing-wildcard-denial-coverage");
+  assert.equal(missingWildcard.wildcardCoverage.status, "not-covered");
+
+  const wildcardOptOut = await engine.evaluateNsec3NameErrorProof([
+    ...nextCloserOnly,
+    nsec3("K0000000000000000000000000000000", "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", { flags: 1 })
+  ], ceQuery);
+  assert.equal(wildcardOptOut.status, "wildcard-denial-inconclusive-opt-out");
+  assert.equal(wildcardOptOut.wildcardCoverage.matchedRecord.optOut, true);
+
+  const noClosestNameError = await engine.evaluateNsec3NameErrorProof([soa, nsec3(low, high)], ceQuery);
+  assert.equal(noClosestNameError.status, "closest-encloser-proof-unavailable");
+  const qnamePresentNameError = await engine.evaluateNsec3NameErrorProof([
+    soa, nsec3(queryHash.hashBase32hex, queryHash.hashBase32hex, { types: ["A", "RRSIG"] })
+  ], ceQuery);
+  assert.equal(qnamePresentNameError.status, "qname-present");
+
+  const abortedNameError = new AbortController();
+  abortedNameError.abort();
+  await assert.rejects(
+    engine.evaluateNsec3NameErrorProof([soa, ceRecord], ceQuery, { signal: abortedNameError.signal }),
     error => error.name === "AbortError"
   );
 
