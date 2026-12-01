@@ -1507,94 +1507,157 @@ function clearEmailResult() {
   lastEmailEnvelope = null;
 }
 // ===== URL Parser Pro =====
-function parseURL() {
-  const input = urlParserInput.value.trim();
-  if (/[\x00-\x1F\x7F]/.test(input)) {
-    urlParserResult.textContent = "❌ URL contains unsupported control characters.";
-    lastUrlParserResult = "";
-    return;
-  }
-  if (!input) {
-    urlParserResult.textContent = "⚠ Please enter a URL first.";
-    lastUrlParserResult = "";
-    return;
+function inspectUrlAddress(input) {
+  if (/[\x00-\x1F\x7F]/.test(input)) throw new Error("INVALID_URL_CONTROL_CHARACTERS");
+  if (!input) throw new Error("INPUT_REQUIRED");
+
+  const hasHttpScheme = /^https?:\/\//i.test(input);
+  const looksLikeHostPort = /^(?:localhost|[^:/?#.]+(?:\.[^:/?#.]+)+|\[[0-9a-f:.]+\]):\d+(?:[/?#]|$)/i.test(input);
+  const hasExplicitScheme = /^[a-z][a-z\d+.-]*:/i.test(input);
+  if (hasExplicitScheme && !hasHttpScheme && !looksLikeHostPort) {
+    throw new Error("UNSUPPORTED_URL_SCHEME");
   }
 
+  let url;
   try {
-    const hasHttpScheme = /^https?:\/\//i.test(input);
-    const looksLikeHostPort = /^(?:localhost|[^:/?#.]+(?:\.[^:/?#.]+)+|\[[0-9a-f:.]+\]):\d+(?:[/?#]|$)/i.test(input);
-    const hasExplicitScheme = /^[a-z][a-z\d+.-]*:/i.test(input);
-
-    if (hasExplicitScheme && !hasHttpScheme && !looksLikeHostPort) {
-      throw new Error("UNSUPPORTED_URL_SCHEME");
-    }
-
-    const normalizedInput = hasHttpScheme ? input : "https://" + input;
-    const url = new URL(normalizedInput);
-
-    if (!["http:", "https:"].includes(url.protocol) || !url.hostname) {
-      throw new Error("UNSUPPORTED_URL_SCHEME");
-    }
-
-    // Never expose embedded username/password in the normalized URL or copied report.
-    const hasCredentials = Boolean(url.username || url.password);
-    const safeUrl = new URL(url.href);
-    safeUrl.username = "";
-    safeUrl.password = "";
-
-    const port = url.port || "Default";
-    const redactSensitiveParameters = value =>
-      value.replace(
-        /([?&#])(access_token|refresh_token|token|api[_-]?key|password|passwd|secret|sessionid|authorization)=([^&#]*)/gi,
-        "$1$2=[REDACTED]"
-      );
-    const query = url.search ? redactSensitiveParameters(url.search) : "None";
-    const fragment = url.hash ? redactSensitiveParameters(url.hash) : "None";
-    const hasSensitiveParameters = query.includes("[REDACTED]") || fragment.includes("[REDACTED]");
-    safeUrl.search = query === "None" ? "" : query;
-    safeUrl.hash = fragment === "None" ? "" : fragment;
-    const sensitiveInputLabel = hasCredentials || hasSensitiveParameters
-      ? "[URL contains sensitive data; redacted]"
-      : input;
-    const report = [
-      "URL Analysis",
-      `Original Input: ${sensitiveInputLabel}`,
-      `Normalized URL: ${safeUrl.href}`,
-      `Protocol: ${url.protocol}`,
-      `Hostname: ${url.hostname}`,
-      `Port: ${port}`,
-      `Path: ${url.pathname}`,
-      `Query: ${query}`,
-      `Fragment: ${fragment}`,
-      `Credentials: ${hasCredentials ? "Present (redacted)" : "None"}`
-    ].join("\n");
-
-    lastUrlParserResult = report;
-    urlParserResult.innerHTML = [
-      "🌍 URL Analysis",
-      `<b>Original Input:</b> ${sanitize(sensitiveInputLabel)}`,
-      `<b>Normalized URL:</b> ${sanitize(safeUrl.href)}`,
-      `<b>Protocol:</b> ${sanitize(url.protocol)}`,
-      `<b>Hostname:</b> ${sanitize(url.hostname)}`,
-      `<b>Port:</b> ${sanitize(port)}`,
-      `<b>Path:</b> ${sanitize(url.pathname)}`,
-      `<b>Query:</b> ${sanitize(query)}`,
-      `<b>Fragment:</b> ${sanitize(fragment)}`,
-      `<b>Credentials:</b> ${hasCredentials ? "Present (redacted)" : "None"}`
-    ].join("<br><br>");
-  } catch (error) {
-    const message = error?.message === "UNSUPPORTED_URL_SCHEME"
-      ? "❌ Only HTTP and HTTPS URLs are supported."
-      : "❌ Invalid URL. Check the hostname, port, and URL format.";
-    urlParserResult.textContent = message;
-    lastUrlParserResult = "";
+    url = new URL(hasHttpScheme ? input : "https://" + input);
+  } catch {
+    throw new Error("INVALID_URL");
   }
+  if (!["http:", "https:"].includes(url.protocol) || !url.hostname) {
+    throw new Error("UNSUPPORTED_URL_SCHEME");
+  }
+
+  const hasCredentials = Boolean(url.username || url.password);
+  const safeUrl = new URL(url.href);
+  safeUrl.username = "";
+  safeUrl.password = "";
+
+  const safeQuery = redactLinkUrlParameters(url.search);
+  const safeFragment = redactLinkUrlParameters(url.hash);
+  const query = url.search ? safeQuery.value : "None";
+  const fragment = url.hash ? safeFragment.value : "None";
+  const hasSensitiveParameters = safeQuery.redacted || safeFragment.redacted;
+  safeUrl.search = url.search ? safeQuery.value : "";
+  safeUrl.hash = url.hash ? safeFragment.value : "";
+
+  const port = url.port || "Default";
+  const sensitiveInputLabel = hasCredentials || hasSensitiveParameters
+    ? "[URL contains sensitive data; redacted]"
+    : input;
+  const report = [
+    "URL Analysis",
+    "Original Input: " + sensitiveInputLabel,
+    "Normalized URL: " + safeUrl.href,
+    "Protocol: " + url.protocol,
+    "Hostname: " + url.hostname,
+    "Port: " + port,
+    "Path: " + url.pathname,
+    "Query: " + query,
+    "Fragment: " + fragment,
+    "Credentials: " + (hasCredentials ? "Present (redacted)" : "None")
+  ].join("\n");
+
+  return {
+    sensitiveInputLabel,
+    normalizedUrl: safeUrl.href,
+    protocol: url.protocol,
+    hostname: url.hostname,
+    port,
+    path: url.pathname,
+    query,
+    fragment,
+    hasCredentials,
+    report
+  };
+}
+
+function isUrlParserOutput(value) {
+  return value !== null &&
+    typeof value === "object" &&
+    [
+      "sensitiveInputLabel", "normalizedUrl", "protocol", "hostname",
+      "port", "path", "query", "fragment", "report"
+    ].every(key => typeof value[key] === "string") &&
+    typeof value.hasCredentials === "boolean" &&
+    (value.protocol === "http:" || value.protocol === "https:");
+}
+
+function renderUrlParserOutput(output) {
+  lastUrlParserResult = output.report;
+  urlParserResult.innerHTML = [
+    "🌍 URL Analysis",
+    "<b>Original Input:</b> " + sanitize(output.sensitiveInputLabel),
+    "<b>Normalized URL:</b> " + sanitize(output.normalizedUrl),
+    "<b>Protocol:</b> " + sanitize(output.protocol),
+    "<b>Hostname:</b> " + sanitize(output.hostname),
+    "<b>Port:</b> " + sanitize(output.port),
+    "<b>Path:</b> " + sanitize(output.path),
+    "<b>Query:</b> " + sanitize(output.query),
+    "<b>Fragment:</b> " + sanitize(output.fragment),
+    "<b>Credentials:</b> " + (output.hasCredentials ? "Present (redacted)" : "None")
+  ].join("<br><br>");
+}
+
+function showUrlParserFailure(code) {
+  lastUrlParserResult = "";
+  if (code === "INPUT_REQUIRED") {
+    urlParserResult.textContent = "⚠ Please enter a URL first.";
+  } else if (code === "INVALID_URL_CONTROL_CHARACTERS") {
+    urlParserResult.textContent = "❌ URL contains unsupported control characters.";
+  } else if (code === "UNSUPPORTED_URL_SCHEME") {
+    urlParserResult.textContent = "❌ Only HTTP and HTTPS URLs are supported.";
+  } else {
+    urlParserResult.textContent = "❌ Invalid URL. Check the hostname, port, and URL format.";
+  }
+}
+
+function parseURL() {
+  const rawInput = urlParserInput.value;
+  const contracts = window.AbudiToolContracts;
+  let output;
+
+  if (contracts) {
+    const outcome = contracts.capture("url-parser", () => {
+      const input = contracts.validateString(rawInput, {
+        tool: "url-parser",
+        required: true,
+        trim: true,
+        requiredCode: "INPUT_REQUIRED"
+      });
+      return contracts.validateOutput(
+        inspectUrlAddress(input),
+        isUrlParserOutput,
+        { tool: "url-parser" }
+      );
+    }, "URL_PARSE_FAILED");
+
+    lastUrlParserEnvelope = outcome;
+    if (outcome.status === "failure") {
+      showUrlParserFailure(outcome.error.code);
+      return;
+    }
+    output = outcome.data;
+  } else {
+    lastUrlParserEnvelope = null;
+    try {
+      output = inspectUrlAddress(rawInput.trim());
+    } catch (error) {
+      showUrlParserFailure(error && typeof error.message === "string"
+        ? error.message
+        : "URL_PARSE_FAILED");
+      return;
+    }
+  }
+
+  renderUrlParserOutput(output);
 }
 
 function clearUrlParserResult() {
   urlParserInput.value = "";
   urlParserResult.textContent = "Waiting for URL input...";
   lastUrlParserResult = "";
+  lastUrlParserEnvelope = null;
 }
 
 // ===== URL Encoder / Decoder Pro =====
