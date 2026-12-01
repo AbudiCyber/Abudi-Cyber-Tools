@@ -234,7 +234,7 @@
   function freezeClosestEncloserResult(status, targetName, zoneApex, recordCount, extra = {}) {
     const copy = record => record ? Object.freeze({
       owner: record.owner,
-      ownerHash: record.ownerHash,
+      ownerHash: record.ownerHashLabel || record.ownerHash,
       nextHashedOwner: record.nextHashedOwner,
       flags: record.flags,
       optOut: record.optOut,
