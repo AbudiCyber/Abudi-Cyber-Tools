@@ -38,6 +38,7 @@ let lastBase64Envelope = null;
 let lastEmailResult = "";
 let lastUrlParserResult = "";
 let lastUrlCodecResult = "";
+let lastUrlCodecEnvelope = null;
 let lastIpAnalysisResult = "";
 let lastFileHash = "";
 let lastFileName = "";
@@ -853,6 +854,43 @@ function showUrlCodecResult(mode, input, output) {
 function encodeUrlValue() {
   // encodeURIComponent treats whitespace as content; preserve it exactly.
   const input = urlCodecInput.value;
+  const contracts = window.AbudiToolContracts;
+
+  if (contracts) {
+    const outcome = contracts.capture("url-codec", () => {
+      const validatedInput = contracts.validateString(input, {
+        tool: "url-codec",
+        required: true,
+        allowWhitespaceOnly: true,
+        requiredCode: "INPUT_REQUIRED"
+      });
+      const data = {
+        encoded: encodeURIComponent(validatedInput)
+      };
+      return contracts.validateOutput(
+        data,
+        value => value !== null &&
+          typeof value === "object" &&
+          typeof value.encoded === "string",
+        { tool: "url-codec" }
+      );
+    }, "URL_CODEC_ENCODE_FAILED");
+
+    lastUrlCodecEnvelope = outcome;
+    if (outcome.status === "failure") {
+      lastUrlCodecResult = "";
+      urlCodecResult.textContent = outcome.error.code === "INPUT_REQUIRED"
+        ? "⚠ Please enter text or URL to encode first."
+        : "❌ Could not encode this value. Check for malformed Unicode input.";
+      return;
+    }
+
+    showUrlCodecResult("Encoded", input, outcome.data.encoded);
+    return;
+  }
+
+  // Compatibility path for isolated legacy callers without the shared registry.
+  lastUrlCodecEnvelope = null;
   if (input.length === 0) {
     urlCodecResult.textContent = "⚠ Please enter text or URL to encode first.";
     lastUrlCodecResult = "";
@@ -868,6 +906,42 @@ function encodeUrlValue() {
 
 function decodeUrlValue() {
   const input = urlCodecInput.value;
+  const contracts = window.AbudiToolContracts;
+
+  if (contracts) {
+    const outcome = contracts.capture("url-codec", () => {
+      const validatedInput = contracts.validateString(input, {
+        tool: "url-codec",
+        required: true,
+        requiredCode: "INPUT_REQUIRED"
+      });
+      const data = {
+        decoded: decodeURIComponent(validatedInput)
+      };
+      return contracts.validateOutput(
+        data,
+        value => value !== null &&
+          typeof value === "object" &&
+          typeof value.decoded === "string",
+        { tool: "url-codec" }
+      );
+    }, "URL_CODEC_DECODE_FAILED");
+
+    lastUrlCodecEnvelope = outcome;
+    if (outcome.status === "failure") {
+      lastUrlCodecResult = "";
+      urlCodecResult.textContent = outcome.error.code === "INPUT_REQUIRED"
+        ? "⚠ Please enter encoded URL text to decode first."
+        : "❌ Invalid percent-encoded URL text.";
+      return;
+    }
+
+    showUrlCodecResult("Decoded", input, outcome.data.decoded);
+    return;
+  }
+
+  // Preserve the legacy empty-input rule: whitespace-only encoded input is empty.
+  lastUrlCodecEnvelope = null;
   if (!input.trim()) {
     urlCodecResult.textContent = "⚠ Please enter encoded URL text to decode first.";
     lastUrlCodecResult = "";
@@ -885,6 +959,7 @@ function clearUrlCodecResult() {
   urlCodecInput.value = "";
   urlCodecResult.textContent = "Waiting for URL encode/decode input...";
   lastUrlCodecResult = "";
+  lastUrlCodecEnvelope = null;
 }
 // ===== IP Analyzer Pro =====
 function isValidIPv4(ip) {
