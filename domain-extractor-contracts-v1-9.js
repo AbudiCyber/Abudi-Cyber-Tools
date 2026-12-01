@@ -33,10 +33,11 @@
     Object.freeze({
       errorCode: "PUBLIC_SUFFIX_LIST_NOT_READY",
       checks: Object.freeze([
-        () => window.AbudiPublicSuffixList?.version,
-        () => Array.isArray(window.AbudiPublicSuffixList?.rules) &&
-          window.AbudiPublicSuffixList.rules.length > 0
-      ])
+        () => window.AbudiPublicSuffixList?.version
+      ]),
+      validate: () =>
+        Array.isArray(window.AbudiPublicSuffixList?.rules) &&
+        window.AbudiPublicSuffixList.rules.length > 0
     }),
     Object.freeze({
       errorCode: "PUBLIC_SUFFIX_SERVICE_NOT_READY",
@@ -99,11 +100,20 @@
   ]);
 
   function validateContract(contract) {
-    const isReady = contract.checks.every(
+    const methodsReady = contract.checks.every(
       check => typeof check() === "function"
     );
+    let dataReady = true;
 
-    if (!isReady) {
+    if (typeof contract.validate === "function") {
+      try {
+        dataReady = contract.validate() === true;
+      } catch {
+        dataReady = false;
+      }
+    }
+
+    if (!methodsReady || !dataReady) {
       throw new Error(contract.errorCode);
     }
   }

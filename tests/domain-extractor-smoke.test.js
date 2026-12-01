@@ -199,6 +199,22 @@ function waitFor(condition, timeout = 5000) {
       );
     }
 
+    const originalPSL = window.AbudiPublicSuffixList;
+    window.AbudiPublicSuffixList = Object.freeze({
+      version: originalPSL.version,
+      rules: Object.freeze([])
+    });
+    assert.throws(
+      () => window.AbudiDomainRuntime.validate(),
+      error => error && error.message === "PUBLIC_SUFFIX_LIST_NOT_READY",
+      "A present but empty Public Suffix List must fail the data contract."
+    );
+    window.AbudiPublicSuffixList = originalPSL;
+    assert.doesNotThrow(
+      () => window.AbudiDomainRuntime.validate(),
+      "A restored Public Suffix List must satisfy the runtime data contract."
+    );
+
     window.AbudiDomainActions.bindAllActions();
 
     const { input, result, analyzeButton, copyButton, clearButton } =
