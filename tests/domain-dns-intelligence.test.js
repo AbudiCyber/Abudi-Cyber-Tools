@@ -295,6 +295,63 @@ function response(payload, options = {}) {
   assert.equal(Object.isFrozen(parsed.records), true);
   assert.equal(Object.isFrozen(parsed.records[0]), true);
 
+  // RFC 4592 permits an asterisk label as a literal DNS label. Signed
+  // zones can expose wildcard-owned NSEC records in the Authority section.
+  const wildcardAuthorityResponse = service.parseResponse({
+    Status: 3,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Authority: [{
+      name: "*.cloudflare.com.",
+      type: 47,
+      TTL: 300,
+      data: "a.cloudflare.com. A NS SOA MX TXT AAAA RRSIG NSEC DNSKEY"
+    }]
+  }, "A", "cloudflare.com");
+  assert.equal(wildcardAuthorityResponse.authorityRecords.length, 1);
+  assert.equal(
+    wildcardAuthorityResponse.authorityRecords[0].name,
+    "*.cloudflare.com"
+  );
+
+  // A wildcard name in RDATA is a literal target; it is not expanded by
+  // the response parser (RFC 4592, Section 2.3).
+  const wildcardCnameTargetResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [{
+      name: "cloudflare.com.",
+      type: 5,
+      TTL: 60,
+      data: "*.target.example."
+    }]
+  }, "A", "cloudflare.com");
+  assert.equal(
+    wildcardCnameTargetResponse.cnameFollowUp.target,
+    "*.target.example"
+  );
+  assert.equal(
+    wildcardCnameTargetResponse.outcome,
+    "cname-follow-up-required"
+  );
+
+  // Only the complete asterisk label is accepted; arbitrary embedded or
+  // repeated asterisks remain outside the supported hostname-label grammar.
+  for (const invalidOwner of ["**.cloudflare.com.", "the*.cloudflare.com."]) {
+    assert.throws(
+      () => service.parseResponse({
+        Status: 0,
+        Question: [{ name: "cloudflare.com.", type: 1 }],
+        Authority: [{
+          name: invalidOwner,
+          type: 47,
+          TTL: 300,
+          data: "a.cloudflare.com. A NS SOA"
+        }]
+      }, "A", "cloudflare.com"),
+      error => error.message === "DNS_AUTHORITY_RECORD_INVALID"
+    );
+  }
+
   assert.equal(parsed.resolverAuthenticatedData, true);
   assert.equal(parsed.dnssecRecordsRequested, false);
   assert.equal(parsed.dnssecValidation, "not-performed");
