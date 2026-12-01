@@ -561,6 +561,54 @@
     return Object.freeze({ nextDomainName, types });
   }
 
+  function parseNsec3ParamRdata(value) {
+    if (typeof value !== "string" || value !== value.trim()) {
+      throw new Error("DNS_NSEC3PARAM_RDATA_INVALID");
+    }
+    const fields = value.split(/\s+/);
+    if (fields.length !== 4) throw new Error("DNS_NSEC3PARAM_RDATA_INVALID");
+
+    const [algorithmText, flagsText, iterationsText, saltText] = fields;
+    if (
+      !/^[0-9]{1,3}$/.test(algorithmText) ||
+      !/^[0-9]{1,3}$/.test(flagsText) ||
+      !/^[0-9]{1,5}$/.test(iterationsText)
+    ) {
+      throw new Error("DNS_NSEC3PARAM_RDATA_INVALID");
+    }
+
+    const hashAlgorithm = Number(algorithmText);
+    const flags = Number(flagsText);
+    const iterations = Number(iterationsText);
+    if (
+      hashAlgorithm > 255 ||
+      flags !== 0 ||
+      iterations > 65535
+    ) {
+      throw new Error("DNS_NSEC3PARAM_RDATA_INVALID");
+    }
+
+    let saltHex = null;
+    if (saltText !== "-") {
+      if (
+        saltText.length === 0 ||
+        saltText.length > 510 ||
+        saltText.length % 2 !== 0 ||
+        !/^[0-9a-f]+$/i.test(saltText)
+      ) {
+        throw new Error("DNS_NSEC3PARAM_RDATA_INVALID");
+      }
+      saltHex = saltText.toUpperCase();
+    }
+
+    return Object.freeze({
+      hashAlgorithm,
+      flags,
+      iterations,
+      saltHex
+    });
+  }
+
   function parseNsec3Rdata(value, ownerName) {
     if (typeof value !== "string" || value !== value.trim()) {
       throw new Error("DNS_NSEC3_RDATA_INVALID");
@@ -814,7 +862,8 @@
         nsec: record.type === 47 ? parseNsecRdata(data) : null,
         nsec3: record.type === 50
           ? parseNsec3Rdata(data, normalizeAnswerName(record.name, "DNS_AUTHORITY_RECORD_INVALID"))
-          : null
+          : null,
+        nsec3param: record.type === 51 ? parseNsec3ParamRdata(data) : null
       });
     });
 
@@ -1236,7 +1285,8 @@
         ttl: record.ttl,
         data: record.data,
         nsec: record.nsec,
-        nsec3: record.nsec3
+        nsec3: record.nsec3,
+        nsec3param: record.nsec3param
       })))
     });
   }
