@@ -451,6 +451,71 @@
     return target.toLowerCase();
   }
 
+  function parseSoaRdata(value) {
+    if (typeof value !== "string" || value !== value.trim()) {
+      throw new Error("DNS_SOA_RDATA_INVALID");
+    }
+    const fields = value.split(/\s+/);
+    if (fields.length !== 7) throw new Error("DNS_SOA_RDATA_INVALID");
+
+    let mname;
+    let rname;
+    try {
+      mname = normalizeAnswerName(fields[0], "DNS_SOA_RDATA_INVALID");
+      rname = normalizeAnswerName(fields[1], "DNS_SOA_RDATA_INVALID");
+    } catch {
+      throw new Error("DNS_SOA_RDATA_INVALID");
+    }
+
+    const numeric = fields.slice(2).map(field => {
+      if (!/^[0-9]{1,10}$/.test(field)) {
+        throw new Error("DNS_SOA_RDATA_INVALID");
+      }
+      const number = Number(field);
+      if (!Number.isInteger(number) || number < 0 || number > 0xFFFFFFFF) {
+        throw new Error("DNS_SOA_RDATA_INVALID");
+      }
+      return number;
+    });
+
+    return Object.freeze({
+      mname,
+      rname,
+      serial: numeric[0],
+      refresh: numeric[1],
+      retry: numeric[2],
+      expire: numeric[3],
+      minimum: numeric[4]
+    });
+  }
+
+  function deriveNegativeSoaCacheEvidence(authorityRecords, negativeName) {
+    if (typeof negativeName !== "string" || !negativeName) return null;
+
+    const matching = authorityRecords.filter(record =>
+      record.typeCode === 6 &&
+      record.soa &&
+      (negativeName === record.name || negativeName.endsWith("." + record.name))
+    );
+    if (!matching.length) return null;
+
+    const closestOwnerLength = Math.max(...matching.map(record => record.name.length));
+    const closest = matching.filter(record => record.name.length === closestOwnerLength);
+    // Multiple SOA RDATA at the same closest owner is ambiguous for this
+    // advisory cache-TTL calculation; retain raw evidence without guessing.
+    if (closest.length !== 1) return null;
+
+    const record = closest[0];
+    return Object.freeze({
+      owner: record.name,
+      ttl: record.ttl,
+      minimum: record.soa.minimum,
+      negativeTtlCandidateSeconds: Math.min(record.ttl, record.soa.minimum),
+      basis: "RFC2308_MINIMUM_OF_SOA_TTL_AND_MINIMUM",
+      cryptographicallyValidated: false
+    });
+  }
+
   const MAX_EXTENDED_DNS_ERRORS = 16;
   const MAX_DIAGNOSTIC_TEXT_LENGTH = 512;
 
