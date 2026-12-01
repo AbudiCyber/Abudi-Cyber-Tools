@@ -913,9 +913,11 @@
     const cnameFollowUp = status === 0 &&
       requestedType !== "CNAME" &&
       !hasRequestedRrset &&
-      finalCnameTarget
+      finalCnameTarget !== null
       ? Object.freeze({
-        target: finalCnameTarget,
+        // normalizeCnameTarget uses the empty string internally for the DNS
+        // root. Preserve its presentation form in public follow-up metadata.
+        target: finalCnameTarget || ".",
         basis: "CNAME_TARGET_NOT_RESOLVED_IN_ANSWER",
         definitive: false
       })
@@ -944,7 +946,7 @@
       : outcome === "alias-target-nxdomain"
         ? Object.freeze({
           basis: "NXDOMAIN_AFTER_CNAME_CHAIN",
-          terminalName: finalCnameTarget,
+          terminalName: finalCnameTarget || ".",
           authoritySection: authority.length > 0 ? "present-not-interpreted" : "empty-or-absent",
           authorityRecordCount: authority.length,
           definitive: false
