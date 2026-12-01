@@ -814,6 +814,22 @@ function response(payload, options = {}) {
   assert.equal(dnameCnameQuery.dnameRecords.length, 1);
   assert.equal(dnameCnameQuery.dnssecRecords.length, 1);
 
+  const zeroTtlDnameCname = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "host.redirect.cloudflare.com.", type: 1 }],
+    Answer: [
+      { name: "redirect.cloudflare.com.", type: 39, TTL: 300, data: "new.cloudflare.net." },
+      { name: "host.redirect.cloudflare.com.", type: 5, TTL: 0, data: "host.new.cloudflare.net." },
+      { name: "host.new.cloudflare.net.", type: 1, TTL: 60, data: "192.0.2.143" }
+    ]
+  }, "A", "host.redirect.cloudflare.com");
+  assert.equal(zeroTtlDnameCname.outcome, "answer");
+  assert.equal(
+    zeroTtlDnameCname.records.find(record => record.type === "CNAME").ttl,
+    0,
+    "RFC 6672 requires resolvers to accept a synthesized CNAME with TTL zero."
+  );
+
   assert.throws(
     () => service.parseResponse({
       Status: 0,
