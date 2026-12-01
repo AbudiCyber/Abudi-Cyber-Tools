@@ -176,6 +176,8 @@ function analyzeText() {
     metrics = outcome.data;
   } else {
     // Backward-compatible fallback for isolated legacy test harnesses.
+    // Do not retain an envelope produced by an earlier contract-enabled run.
+    lastTextAnalysisEnvelope = null;
     if (!rawText.trim()) {
       textAnalyzerResult.textContent = "⚠ Please enter text first.";
       lastTextAnalysisResult = "";
@@ -195,7 +197,6 @@ function analyzeText() {
       lines: rawText.split(/\r\n|\r|\n/).length,
       spaces: (rawText.match(/\s/gu) || []).length
     };
-    lastTextAnalysisEnvelope = null;
   }
 
   const { characters, words, numbers, symbols, lines, spaces } = metrics;

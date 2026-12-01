@@ -81,3 +81,61 @@ try {
 } finally {
   dom.window.close();
 }
+
+
+
+function verifyContractLoadFailureFallback() {
+  const fallbackDom = new JSDOM(html, {
+    runScripts: "outside-only",
+    url: "https://example.test/"
+  });
+
+  try {
+    const { window } = fallbackDom;
+    const input = window.document.getElementById("textInput");
+    const result = window.document.getElementById("textAnalyzerResult");
+
+    window.eval(contractsSource);
+    window.eval(
+      script +
+      "\nwindow.__textState = () => lastTextAnalysisResult; " +
+      "window.__textEnvelope = () => lastTextAnalysisEnvelope;"
+    );
+
+    input.value = "contract-enabled result";
+    window.analyzeText();
+    assert.equal(window.__textEnvelope().status, "success");
+
+    // Simulate the contracts script failing to load after a previous result.
+    delete window.AbudiToolContracts;
+    input.value = " \t\r\n ";
+    window.analyzeText();
+    assert.match(result.textContent, /Please enter text first/);
+    assert.equal(window.__textState(), "");
+    assert.equal(
+      window.__textEnvelope(),
+      null,
+      "The legacy fallback must not retain a stale contract envelope."
+    );
+
+    window.eval(contractsSource);
+    input.value = "another contract-enabled result";
+    window.analyzeText();
+    assert.equal(window.__textEnvelope().status, "success");
+
+    delete window.AbudiToolContracts;
+    input.value = "x".repeat(5001);
+    window.analyzeText();
+    assert.match(result.textContent, /Maximum supported length is 5000/);
+    assert.equal(window.__textState(), "");
+    assert.equal(
+      window.__textEnvelope(),
+      null,
+      "Fallback validation failures must invalidate prior envelopes."
+    );
+  } finally {
+    fallbackDom.window.close();
+  }
+}
+
+verifyContractLoadFailureFallback();

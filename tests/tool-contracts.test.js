@@ -63,6 +63,34 @@ try {
   assert.equal(unsupported.category, "unsupported");
   assert.equal(unsupported.retryable, false);
 
+  const categoryCases = [
+    { code: "INPUT_REQUIRED", category: "validation", retryable: false },
+    { code: "UNSUPPORTED_URL_SCHEME", category: "unsupported", retryable: false },
+    { code: "CRYPTO_UNAVAILABLE", category: "unavailable", retryable: true },
+    { code: "DNS_TIMEOUT", category: "transient", retryable: true },
+    { code: "OPERATION_CANCELLED", category: "cancelled", retryable: false },
+    { code: "OUTPUT_CONTRACT_INVALID", category: "contract", retryable: false },
+    { code: "TEXT_ANALYSIS_FAILED", category: "operation", retryable: false }
+  ];
+  for (const testCase of categoryCases) {
+    const normalized = contracts.normalizeError(
+      new Error(testCase.code),
+      { tool: "text-analyzer" }
+    );
+    assert.equal(normalized.code, testCase.code);
+    assert.equal(normalized.category, testCase.category, testCase.code);
+    assert.equal(normalized.retryable, testCase.retryable, testCase.code);
+  }
+
+  const abortOverridesTransientCode = new Error("DNS_TIMEOUT");
+  abortOverridesTransientCode.name = "AbortError";
+  const normalizedAbort = contracts.normalizeError(abortOverridesTransientCode, {
+    tool: "dns-intelligence"
+  });
+  assert.equal(normalizedAbort.code, "OPERATION_CANCELLED");
+  assert.equal(normalizedAbort.category, "cancelled");
+  assert.equal(normalizedAbort.retryable, false);
+
   assert.throws(
     () => contracts.createError("lowercase-code"),
     error => error.message === "TOOL_CONTRACT_ERROR_CODE_INVALID"
@@ -149,6 +177,10 @@ try {
     () => contracts.validateInteger(12, { typeCode: "bad" }),
     error => error.message === "TOOL_CONTRACT_ERROR_CODE_INVALID"
   );
+  assert.throws(
+    () => contracts.validateInteger(Number.MAX_SAFE_INTEGER + 1),
+    error => error.code === "INPUT_TYPE_INVALID"
+  );
   assert.equal(
     contracts.validateOneOf("SHA-256", ["SHA-1", "SHA-256"], {
       tool: "hash-generator"
@@ -160,6 +192,28 @@ try {
       tool: "hash-generator"
     }),
     error => error.code === "INPUT_UNSUPPORTED"
+  );
+  assert.throws(
+    () => contracts.validateOneOf("SHA-256", [], { tool: "hash-generator" }),
+    error => error.message === "TOOL_CONTRACT_ALLOWED_VALUES_INVALID"
+  );
+
+  const validOutput = { characters: 3 };
+  assert.equal(
+    contracts.validateOutput(validOutput, value => value.characters === 3, {
+      tool: "text-analyzer"
+    }),
+    validOutput
+  );
+  assert.throws(
+    () => contracts.validateOutput({ characters: "three" }, value =>
+      Number.isSafeInteger(value.characters), { tool: "text-analyzer" }),
+    error => error.code === "OUTPUT_CONTRACT_INVALID" &&
+      error.category === "contract"
+  );
+  assert.throws(
+    () => contracts.validateOutput({}, null, { tool: "text-analyzer" }),
+    error => error.code === "OUTPUT_CONTRACT_INVALID"
   );
 
   // Result envelopes are uniform and self-validating.
