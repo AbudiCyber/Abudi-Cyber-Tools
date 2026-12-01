@@ -1757,6 +1757,60 @@ function response(payload, options = {}) {
   );
 
 
+  // The DNS root is a valid CNAME target. It must not collapse into
+  // the absence of a target when the follow-up state is classified.
+  const rootCnameFollowUp = await service.lookup("cloudflare.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [{
+        name: "cloudflare.com.",
+        type: 5,
+        TTL: 60,
+        data: "."
+      }]
+    })
+  });
+  assert.equal(
+    rootCnameFollowUp.results[0].outcome,
+    "cname-follow-up-required",
+    "A CNAME target of the DNS root must remain a follow-up state, not be classified as a NODATA candidate."
+  );
+  assert.equal(
+    rootCnameFollowUp.results[0].cnameFollowUp.target,
+    ".",
+    "The DNS root target must be represented by its presentation name."
+  );
+  assert.equal(rootCnameFollowUp.noDataCandidates.length, 0);
+
+  const rootAliasTargetNxdomain = await service.lookup("cloudflare.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [{
+        name: "cloudflare.com.",
+        type: 5,
+        TTL: 60,
+        data: "."
+      }]
+    })
+  });
+  assert.equal(
+    rootAliasTargetNxdomain.results[0].outcome,
+    "alias-target-nxdomain"
+  );
+  assert.equal(
+    rootAliasTargetNxdomain.results[0].negativeEvidence.terminalName,
+    ".",
+    "NXDOMAIN diagnostics must preserve the root target rather than rendering an empty hostname."
+  );
+  assert.match(
+    service.format(rootAliasTargetNxdomain),
+    /terminal target \. does not exist/
+  );
+
   const badContentType = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({
