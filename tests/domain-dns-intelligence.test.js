@@ -1695,6 +1695,34 @@ function response(payload, options = {}) {
     error => error.message === "DNS_NSEC_RDATA_INVALID",
     "Duplicate NSEC type bitmap entries must be rejected."
   );
+  const nsec3OptOut = service.parseResponse({
+    Status: 3,
+    Question: [{ name: "missing.example.net.", type: 1 }],
+    Authority: [{
+      name: "0123456789ABCDEFGHIJKLMNOPQRSTUV.example.net.",
+      type: 50,
+      TTL: 900,
+      data: "1 1 0 - 0123456789ABCDEFGHIJKLMNOPQRSTUV A NS"
+    }]
+  }, "A", "missing.example.net");
+  assert.equal(nsec3OptOut.authorityRecords[0].nsec3.optOut, true);
+  assert.equal(nsec3OptOut.authorityRecords[0].nsec3.flags, 1);
+  assert.equal(nsec3OptOut.authorityRecords[0].nsec3.cryptographicallyValidated, false);
+
+  const nsec3UnknownAlgorithm = service.parseResponse({
+    Status: 3,
+    Question: [{ name: "missing.example.net.", type: 1 }],
+    Authority: [{
+      name: "0123456789ABCDEFGHIJKLMNOPQRSTUV.example.net.",
+      type: 50,
+      TTL: 900,
+      data: "2 0 0 - ABCD A NS"
+    }]
+  }, "A", "missing.example.net");
+  assert.equal(nsec3UnknownAlgorithm.authorityRecords[0].nsec3.hashAlgorithm, 2);
+  assert.equal(nsec3UnknownAlgorithm.authorityRecords[0].nsec3.hashAlgorithmSupported, false);
+  assert.equal(nsec3UnknownAlgorithm.authorityRecords[0].nsec3.cryptographicallyValidated, false);
+
   assert.throws(
     () => service.parseResponse({
       Status: 3,
