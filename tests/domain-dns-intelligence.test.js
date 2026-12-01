@@ -1582,6 +1582,16 @@ function response(payload, options = {}) {
     liveNsec3AliasNxDomain.authorityRecords.filter(record => record.type === "NSEC3").length,
     3
   );
+  const firstNsec3 = liveNsec3AliasNxDomain.authorityRecords.find(record => record.typeCode === 50);
+  assert.equal(firstNsec3.nsec3.hashAlgorithm, 1);
+  assert.equal(firstNsec3.nsec3.hashAlgorithmSupported, true);
+  assert.equal(firstNsec3.nsec3.flags, 0);
+  assert.equal(firstNsec3.nsec3.optOut, false);
+  assert.equal(firstNsec3.nsec3.iterations, 0);
+  assert.equal(firstNsec3.nsec3.saltHex, null);
+  assert.equal(firstNsec3.nsec3.nextHashedOwner.length, 32);
+  assert.equal(firstNsec3.nsec3.cryptographicallyValidated, false);
+  assert.ok(firstNsec3.nsec3.types.includes("A"));
   assert.equal(
     liveNsec3AliasNxDomain.authorityRecords.filter(record => record.type === "RRSIG").length,
     4
@@ -1658,9 +1668,59 @@ function response(payload, options = {}) {
     liveNsecNxDomain.authorityRecords.filter(record => record.type === "NSEC").length,
     2
   );
+  const firstNsec = liveNsecNxDomain.authorityRecords.find(record => record.typeCode === 47);
+  assert.equal(firstNsec.nsec.nextDomainName, "a.nsec-a.nsec3.uk");
+  assert.ok(firstNsec.nsec.types.includes("NS"));
+  assert.ok(firstNsec.nsec.types.includes("NSEC"));
   assert.equal(
     liveNsecNxDomain.authorityRecords.filter(record => record.type === "RRSIG").length,
     3
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [{ name: "example.net.", type: 47, TTL: 900, data: "bad..name NS SOA" }]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_NSEC_RDATA_INVALID",
+    "Malformed NSEC next-domain names must be rejected."
+  );
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [{ name: "example.net.", type: 47, TTL: 900, data: "next.example.net. NS ns" }]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_NSEC_RDATA_INVALID",
+    "Duplicate NSEC type bitmap entries must be rejected."
+  );
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [{ name: "0123456789ABCDEFGHIJKLMNOPQRSTUV.example.net.", type: 50, TTL: 900, data: "1 2 0 - 0123456789ABCDEFGHIJKLMNOPQRSTUV A NS" }]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_NSEC3_RDATA_INVALID",
+    "Reserved NSEC3 flag bits must be rejected."
+  );
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [{ name: "0123456789ABCDEFGHIJKLMNOPQRSTUV.example.net.", type: 50, TTL: 900, data: "1 0 0 A 0123456789ABCDEFGHIJKLMNOPQRSTUV A NS" }]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_NSEC3_RDATA_INVALID",
+    "Odd-length NSEC3 salt hex must be rejected."
+  );
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [{ name: "0123456789ABCDEFGHIJKLMNOPQRSTUV.example.net.", type: 50, TTL: 900, data: "1 0 0 - 0123456789ABCDEFGHIJKLMNOPQRSTU! A NS" }]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_NSEC3_RDATA_INVALID",
+    "Non-base32hex NSEC3 next hashes must be rejected."
   );
 
   assert.throws(
