@@ -932,6 +932,25 @@ function response(payload, options = {}) {
   );
 
 
+  const longDnameTarget = "a".repeat(63) + "." + "b".repeat(63) + "." + "c".repeat(2);
+  const longDnamePrefix = "p".repeat(63) + "." + "q".repeat(63);
+  const longDnameQuestion = longDnamePrefix + ".x.example";
+  const longDnameSynthesized = longDnamePrefix + "." + longDnameTarget;
+  assert.ok(longDnameQuestion.length <= 253);
+  assert.ok(longDnameSynthesized.length > 253);
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: longDnameQuestion + ".", type: 1 }],
+      Answer: [
+        { name: "x.example.", type: 39, TTL: 300, data: longDnameTarget + "." },
+        { name: longDnameQuestion + ".", type: 5, TTL: 300, data: longDnameSynthesized + "." }
+      ]
+    }, "A", longDnameQuestion),
+    error => error.message === "DNS_DNAME_SYNTHESIS_INVALID",
+    "A DNAME substitution exceeding the DNS wire-name limit must be rejected."
+  );
+
   assert.throws(
     () => service.parseResponse({
       Status: 0,
