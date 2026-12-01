@@ -358,7 +358,7 @@
         );
       }
       normalized.push({
-        owner: ownerName, ownerHashLabel: labels[0].toUpperCase(),
+        owner: ownerName, ownerHashLabel: ownerName.split('.')[0].toUpperCase(),
         ownerHash, nextHash, nextHashedOwner: encodeBase32hex(nextHash),
         params, flags: record.nsec3.flags,
         optOut: (record.nsec3.flags & 1) === 1, types
