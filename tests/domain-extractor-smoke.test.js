@@ -1,10 +1,10 @@
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { JSDOM } = require("jsdom");
+const { JSDOM, VirtualConsole } = require("jsdom");
 const { TextEncoder, TextDecoder } = require("node:util");
 
 const pagePath = path.join(__dirname, "..", "domain-extractor.html");
-const virtualConsole = new JSDOM.VirtualConsole();
+const virtualConsole = new VirtualConsole();
 const expectedResourceErrors = [];
 const unexpectedJsdomErrors = [];
 virtualConsole.on("jsdomError", error => {
