@@ -146,7 +146,7 @@ function response(payload, options = {}) {
 (async () => {
   const service = createService();
 
-  assert.equal(service.version, "1.2.0");
+  assert.equal(service.version, "1.3.0");
   assert.deepEqual(
     Array.from(service.supportedTypes),
     ["A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA"]
@@ -1548,11 +1548,11 @@ function response(payload, options = {}) {
     /NSEC interval match \(structural, unverified\)/
   );
 
-  const nsec3CoveredNxdomain = await service.lookup("example.com", {
+  const nsec3CoveredNxdomain = await service.lookup("alpha.beta.example.com", {
     types: ["A"],
     fetchImpl: async () => response({
       Status: 3,
-      Question: [{ name: "example.com.", type: 1 }],
+      Question: [{ name: "alpha.beta.example.com.", type: 1 }],
       Authority: [
         {
           name: "example.com.",
@@ -1567,10 +1567,10 @@ function response(payload, options = {}) {
           data: "1 0 12 AABBCCDD"
         },
         {
-          name: "00000000000000000000000000000000.example.com.",
+          name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
           type: 50,
           TTL: 300,
-          data: "1 0 12 AABBCCDD VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV A RRSIG"
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA NSEC3 RRSIG"
         }
       ]
     })
@@ -1578,14 +1578,30 @@ function response(payload, options = {}) {
   assert.equal(nsec3CoveredNxdomain.results[0].outcome, "nxdomain");
   assert.equal(nsec3CoveredNxdomain.results[0].nsec3Coverage.status, "covered");
   assert.equal(
-    nsec3CoveredNxdomain.results[0].nsec3Coverage.targetHash,
-    "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G"
+    nsec3CoveredNxdomain.results[0].nsec3ClosestEncloserProof.status,
+    "structural-proof-candidate"
+  );
+  assert.equal(
+    nsec3CoveredNxdomain.results[0].nsec3ClosestEncloserProof.closestEncloser,
+    "example.com"
+  );
+  assert.equal(
+    nsec3CoveredNxdomain.results[0].nsec3ClosestEncloserProof.nextCloserName,
+    "beta.example.com"
+  );
+  assert.equal(
+    nsec3CoveredNxdomain.results[0].nsec3ClosestEncloserProof.cryptographicallyValidated,
+    false
+  );
+  assert.equal(
+    nsec3CoveredNxdomain.results[0].nsec3ClosestEncloserProof.proofComplete,
+    false
   );
   assert.equal(nsec3CoveredNxdomain.results[0].nsec3Coverage.cryptographicallyValidated, false);
   assert.equal(nsec3CoveredNxdomain.results[0].nsec3Coverage.proofComplete, false);
   assert.match(
     service.format(nsec3CoveredNxdomain),
-    /NSEC3 interval match \(structural, unverified\)/
+    /NSEC3 closest-encloser \(structural, unverified\): example.com/
   );
 
   const aliasTargetNxdomain = await service.lookup("cloudflare.com", {

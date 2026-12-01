@@ -6,6 +6,7 @@
   const MAX_RECORDS = 256;
   // Conservative local processing cap: RFC 5155 §10.3 sets 150 for 1024-bit keys.
   const MAX_ITERATIONS = 150;
+  const MAX_ANCESTOR_NAMES = 32;
   const HASH_BYTES = 20;
   const BASIS = "RFC5155_NSEC3_SHA1_HASH_RANGE";
 
@@ -215,6 +216,330 @@
     if (ownerNext < 0) return targetOwner > 0 && targetNext < 0;
     if (ownerNext > 0) return targetOwner > 0 || targetNext < 0;
     return targetOwner !== 0;
+  }
+
+  function deriveNextCloserName(qnameValue, closestEncloserValue) {
+    const qname = normalizeName(qnameValue);
+    const encloser = normalizeName(closestEncloserValue);
+    const q = qname === "." ? [] : qname.split(".");
+    const c = encloser === "." ? [] : encloser.split(".");
+    const ancestor = encloser === "." ? qname !== "." :
+      qname !== encloser && qname.endsWith("." + encloser);
+    if (!ancestor || q.length <= c.length) {
+      throw new Error("DNSSEC_NSEC3_CLOSEST_ENCLOSER_NOT_ANCESTOR");
+    }
+    return q.slice(-(c.length + 1)).join(".");
+  }
+
+  function freezeClosestEncloserResult(status, targetName, zoneApex, recordCount, extra = {}) {
+    const copy = record => record ? Object.freeze({
+      owner: record.owner,
+      ownerHash: record.ownerHash,
+      nextHashedOwner: record.nextHashedOwner,
+      flags: record.flags,
+      optOut: record.optOut,
+      types: Object.freeze([...(record.types || [])])
+    }) : null;
+    const matchedRecord = copy(extra.matchedRecord);
+    const coveringRecord = copy(extra.coveringRecord);
+    const optOut = Boolean(coveringRecord?.optOut);
+    return Object.freeze({
+      status, targetName, zoneApex: zoneApex || null,
+      encloserKind: extra.candidate
+        ? (optOut ? "closest-provable-encloser" : "closest-encloser")
+        : null,
+      closestEncloser: extra.candidate && !optOut ? extra.candidate : null,
+      closestProvableEncloser: extra.candidate && optOut ? extra.candidate : null,
+      nextCloserName: extra.nextCloserName || null,
+      closestEncloserHash: extra.closestEncloserHash || null,
+      nextCloserHash: extra.nextCloserHash || null,
+      nsec3RecordCount: recordCount,
+      matchedRecord, coveringRecord, optOut,
+      reason: extra.reason || null,
+      resourceLimit: extra.resourceLimit ?? null,
+      basis: "RFC5155_SECTION_8_3",
+      structuralEvidenceComplete: status === "structural-proof-candidate",
+      cryptographicallyValidated: false,
+      proofComplete: false
+    });
+  }
+
+  async function evaluateClosestEncloserProof(authorityRecords, targetName, options = {}) {
+    if (!Array.isArray(authorityRecords) || authorityRecords.length > MAX_RECORDS) {
+      throw new Error("DNSSEC_NSEC3_RECORDS_INVALID");
+    }
+    if (options === null || typeof options !== "object" || Array.isArray(options)) {
+      throw new Error("DNSSEC_NSEC3_OPTIONS_INVALID");
+    }
+    const target = normalizeName(targetName);
+    const records = authorityRecords.filter(record =>
+      record && (record.typeCode === 50 || record.type === "NSEC3")
+    );
+    if (!records.length) return freezeClosestEncloserResult("no-nsec3-evidence", target, null, 0);
+
+    const soa = authorityRecords.filter(record =>
+      record && (record.typeCode === 6 || record.type === "SOA")
+    );
+    if (!soa.length) return freezeClosestEncloserResult(
+      "insufficient-zone-context", target, null, records.length,
+      { reason: "SOA_ZONE_APEX_UNAVAILABLE" }
+    );
+
+    let soaOwners, soaRdata;
+    try {
+      soaOwners = new Set(soa.map(record => normalizeName(record.name)));
+      soaRdata = new Set(soa.map(record => {
+        if (typeof record.data !== "string" || !record.data.trim()) {
+          throw new Error("DNSSEC_NSEC3_SOA_RDATA_INVALID");
+        }
+        return record.data.trim();
+      }));
+    } catch (error) {
+      return freezeClosestEncloserResult(
+        "invalid-zone-context", target, null, records.length,
+        { reason: error?.message || "SOA_ZONE_CONTEXT_INVALID" }
+      );
+    }
+    if (soaOwners.size !== 1 || soaRdata.size !== 1) {
+      return freezeClosestEncloserResult(
+        "ambiguous-zone-context", target, null, records.length,
+        { reason: "SOA_ZONE_APEX_OR_RDATA_CONFLICT" }
+      );
+    }
+    const zone = [...soaOwners][0];
+    if (!withinZone(target, zone)) return freezeClosestEncloserResult(
+      "target-outside-zone", target, zone, records.length,
+      { reason: "TARGET_OUTSIDE_NSEC3_ZONE" }
+    );
+
+    const normalized = [];
+    for (const record of records) {
+      if (
+        !record.nsec3 || typeof record.name !== "string" ||
+        !Array.isArray(record.nsec3.types) ||
+        !Number.isInteger(record.nsec3.flags) || (record.nsec3.flags & ~1) !== 0 ||
+        !Number.isInteger(record.nsec3.hashAlgorithm) ||
+        !Number.isInteger(record.nsec3.iterations)
+      ) return freezeClosestEncloserResult(
+        "invalid-evidence", target, zone, records.length,
+        { reason: "NSEC3_RECORD_STRUCTURE_INVALID" }
+      );
+
+      let ownerName, ownerHash, nextHash, params, types;
+      try {
+        ownerName = normalizeName(record.name);
+        const labels = ownerName === "." ? [] : ownerName.split(".");
+        if (!labels.length) throw new Error("NSEC3_OWNER_NAME_INVALID");
+        const ownerZone = labels.slice(1).join(".") || ".";
+        if (ownerZone !== zone) throw new Error("NSEC3_OWNER_OUTSIDE_SOA_ZONE");
+        ownerHash = decodeBase32hex(labels[0]);
+        nextHash = decodeBase32hex(record.nsec3.nextHashedOwner);
+        params = normalizeParams({
+          hashAlgorithm: record.nsec3.hashAlgorithm,
+          iterations: record.nsec3.iterations,
+          flags: record.nsec3.flags,
+          saltHex: record.nsec3.saltHex
+        });
+        types = [...new Set(record.nsec3.types.map(type => {
+          if (typeof type !== "string" || !type.length) throw new Error("NSEC3_TYPE_BITMAP_INVALID");
+          return type.toUpperCase();
+        }))].sort();
+      } catch (error) {
+        return freezeClosestEncloserResult(
+          "invalid-evidence", target, zone, records.length,
+          { reason: error?.message || "NSEC3_RECORD_DATA_INVALID" }
+        );
+      }
+      if (params.hashAlgorithm === 1 &&
+          (ownerHash.length !== HASH_BYTES || nextHash.length !== HASH_BYTES)) {
+        return freezeClosestEncloserResult(
+          "invalid-evidence", target, zone, records.length,
+          { reason: "NSEC3_SHA1_HASH_LENGTH_INVALID" }
+        );
+      }
+      normalized.push({
+        owner: ownerName, ownerHashLabel: labels[0].toUpperCase(),
+        ownerHash, nextHash, nextHashedOwner: encodeBase32hex(nextHash),
+        params, flags: record.nsec3.flags,
+        optOut: (record.nsec3.flags & 1) === 1, types
+      });
+    }
+
+    const paramKeys = new Set(normalized.map(record =>
+      record.params.hashAlgorithm + "|" + record.params.iterations + "|" +
+      (record.params.saltHex || "-")
+    ));
+    if (paramKeys.size !== 1) return freezeClosestEncloserResult(
+      "inconsistent-parameters", target, zone, records.length,
+      {
+        reason: "NSEC3_RESPONSE_PARAMETER_SET_MISMATCH",
+        matchingOwners: normalized.map(record => record.owner)
+      }
+    );
+    const params = normalized[0].params;
+    if (params.hashAlgorithm !== 1) return freezeClosestEncloserResult(
+      "unsupported-algorithm", target, zone, records.length,
+      { reason: "NSEC3_HASH_ALGORITHM_NOT_SUPPORTED" }
+    );
+    if (params.iterations > MAX_ITERATIONS) return freezeClosestEncloserResult(
+      "resource-limit", target, zone, records.length,
+      { reason: "NSEC3_ITERATION_LIMIT_EXCEEDED", resourceLimit: MAX_ITERATIONS }
+    );
+
+    const byOwner = new Map();
+    for (const record of normalized) {
+      const fingerprint = record.nextHashedOwner + "|" + record.flags + "|" + record.types.join(",");
+      const previous = byOwner.get(record.ownerHashLabel);
+      if (previous && previous.fingerprint !== fingerprint) return freezeClosestEncloserResult(
+        "ambiguous-evidence", target, zone, records.length,
+        { reason: "NSEC3_OWNER_HAS_CONFLICTING_RDATA", matchingOwners: [record.owner] }
+      );
+      if (!previous) byOwner.set(record.ownerHashLabel, { ...record, fingerprint });
+    }
+    const unique = [...byOwner.values()];
+    const targetLabels = target === "." ? [] : target.split(".");
+    const zoneLabels = zone === "." ? [] : zone.split(".");
+    const depth = targetLabels.length - zoneLabels.length;
+    const candidateCount = depth + 1;
+    if (depth < 0 || candidateCount < 1) return freezeClosestEncloserResult(
+      "target-outside-zone", target, zone, records.length,
+      { reason: "TARGET_OUTSIDE_NSEC3_ZONE" }
+    );
+    if (candidateCount > MAX_ANCESTOR_NAMES) return freezeClosestEncloserResult(
+      "resource-limit", target, zone, records.length,
+      {
+        reason: "NSEC3_ANCESTOR_HASH_BUDGET_EXCEEDED",
+        resourceLimit: MAX_ANCESTOR_NAMES
+      }
+    );
+
+    for (let remove = 0; remove < candidateCount; remove += 1) {
+      if (options.signal?.aborted) {
+        const error = new Error("DNSSEC_NSEC3_HASH_ABORTED");
+        error.name = "AbortError";
+        throw error;
+      }
+      const candidate = targetLabels.slice(remove).join(".") || ".";
+      let candidateHash;
+      try {
+        candidateHash = await hashOwnerName(candidate, params, options);
+      } catch (error) {
+        if (error?.name === "AbortError") throw error;
+        const reason = error?.message || "DNSSEC_NSEC3_HASH_FAILED";
+        return freezeClosestEncloserResult(
+          reason === "DNSSEC_NSEC3_CRYPTO_UNAVAILABLE" ? "crypto-unavailable" : "hash-failed",
+          target, zone, records.length,
+          {
+            reason,
+            resourceLimit: reason === "DNSSEC_NSEC3_ITERATION_LIMIT_EXCEEDED"
+              ? MAX_ITERATIONS : null
+          }
+        );
+      }
+
+      const candidateBytes = decodeBase32hex(candidateHash.hashBase32hex);
+      const exact = unique.filter(record => compareBytes(record.ownerHash, candidateBytes) === 0);
+      if (exact.length > 1) return freezeClosestEncloserResult(
+        "ambiguous-evidence", target, zone, records.length,
+        {
+          candidate,
+          closestEncloserHash: candidateHash.hashBase32hex,
+          reason: "NSEC3_ANCESTOR_HASH_COLLISION",
+          matchingOwners: exact.map(record => record.owner)
+        }
+      );
+      if (!exact.length) continue;
+
+      const matched = exact[0];
+      if (candidate === target) return freezeClosestEncloserResult(
+        "query-name-exact-match", target, zone, records.length,
+        {
+          candidate,
+          closestEncloserHash: candidateHash.hashBase32hex,
+          matchedRecord: matched,
+          reason: "QNAME_MATCHES_NSEC3_OWNER"
+        }
+      );
+
+      if (matched.types.includes("DNAME") ||
+          (matched.types.includes("NS") && !matched.types.includes("SOA"))) {
+        return freezeClosestEncloserResult(
+          "invalid-evidence", target, zone, records.length,
+          {
+            candidate,
+            closestEncloserHash: candidateHash.hashBase32hex,
+            matchedRecord: matched,
+            reason: matched.types.includes("DNAME")
+              ? "CLOSEST_ENCLOSER_DNAME_BIT_SET"
+              : "CLOSEST_ENCLOSER_NS_WITHOUT_SOA"
+          }
+        );
+      }
+
+      let nextCloser;
+      let nextHash;
+      try {
+        nextCloser = deriveNextCloserName(target, candidate);
+        nextHash = await hashOwnerName(nextCloser, params, options);
+      } catch (error) {
+        if (error?.name === "AbortError") throw error;
+        return freezeClosestEncloserResult(
+          "hash-failed", target, zone, records.length,
+          {
+            candidate,
+            closestEncloserHash: candidateHash.hashBase32hex,
+            matchedRecord: matched,
+            nextCloserName: nextCloser,
+            reason: error?.message || "NSEC3_NEXT_CLOSER_HASH_FAILED"
+          }
+        );
+      }
+
+      const nextBytes = decodeBase32hex(nextHash.hashBase32hex);
+      const covers = unique.filter(record => nsec3CoversHash({
+        ownerHash: record.ownerHashLabel,
+        nextHashedOwner: record.nextHashedOwner
+      }, nextBytes));
+      if (covers.length > 1) return freezeClosestEncloserResult(
+        "ambiguous-evidence", target, zone, records.length,
+        {
+          candidate,
+          closestEncloserHash: candidateHash.hashBase32hex,
+          nextCloserName: nextCloser,
+          nextCloserHash: nextHash.hashBase32hex,
+          matchedRecord: matched,
+          reason: "MULTIPLE_NSEC3_INTERVALS_COVER_NEXT_CLOSER",
+          matchingOwners: covers.map(record => record.owner)
+        }
+      );
+      if (!covers.length) return freezeClosestEncloserResult(
+        "missing-next-closer-coverage", target, zone, records.length,
+        {
+          candidate,
+          closestEncloserHash: candidateHash.hashBase32hex,
+          nextCloserName: nextCloser,
+          nextCloserHash: nextHash.hashBase32hex,
+          matchedRecord: matched,
+          reason: "NEXT_CLOSER_NOT_COVERED"
+        }
+      );
+      return freezeClosestEncloserResult(
+        "structural-proof-candidate", target, zone, records.length,
+        {
+          candidate,
+          closestEncloserHash: candidateHash.hashBase32hex,
+          nextCloserName: nextCloser,
+          nextCloserHash: nextHash.hashBase32hex,
+          matchedRecord: matched,
+          coveringRecord: covers[0]
+        }
+      );
+    }
+
+    return freezeClosestEncloserResult(
+      "no-provable-encloser", target, zone, records.length,
+      { reason: "NO_ANCESTOR_MATCHES_NSEC3_OWNER" }
+    );
   }
 
   function withinZone(nameValue, zoneValue) {
@@ -487,7 +812,7 @@
   }
 
   window.AbudiDNSSECNsec3HashRange = Object.freeze({
-    version: "1.0.0",
+    version: "1.1.0",
     maxHashIterations: MAX_ITERATIONS,
     canonicalWireName,
     decodeBase32hex,
@@ -495,6 +820,8 @@
     compareHashes,
     hashOwnerName,
     nsec3CoversHash,
-    evaluateNsec3Coverage
+    deriveNextCloserName,
+    evaluateNsec3Coverage,
+    evaluateClosestEncloserProof
   });
 })();

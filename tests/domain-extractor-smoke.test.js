@@ -94,13 +94,13 @@ function waitFor(condition, timeout = 5000) {
     assert.equal(window.AbudiDomainBootstrap.version, "1.10.1");
     assert.equal(
       window.document.querySelector('script[src^="domain-extractor-bootstrap-v1-9.js"]').getAttribute("src"),
-      "domain-extractor-bootstrap-v1-9.js?v=1-9-38",
+      "domain-extractor-bootstrap-v1-9.js?v=1-9-39",
       "The bootstrap entry point must carry the current cache version."
     );
     assert.equal(
       Array.from(window.document.querySelectorAll("script[src]"))
         .filter(script => script.src.includes("domain-extractor-") && script.src.includes("?v="))
-        .every(script => new URL(script.src).searchParams.get("v") === "1-9-38"),
+        .every(script => new URL(script.src).searchParams.get("v") === "1-9-39"),
       true,
       "Every dynamically loaded module must use the same cache version."
     );
@@ -123,6 +123,16 @@ function waitFor(condition, timeout = 5000) {
       src.includes("domain-dnssec-nsec3-hash-range-v1-9.js")
     );
     assert.ok(nsec3HashRangeModuleIndex >= 0, "NSEC3 hash-range module must be loaded.");
+    assert.equal(
+      typeof window.AbudiDNSSECNsec3HashRange.deriveNextCloserName,
+      "function",
+      "NSEC3 next-closer derivation must be available at runtime."
+    );
+    assert.equal(
+      typeof window.AbudiDNSSECNsec3HashRange.evaluateClosestEncloserProof,
+      "function",
+      "NSEC3 closest-encloser evaluation must be available at runtime."
+    );
     assert.ok(
       nsec3HashRangeModuleIndex < dnsIntelligenceModuleIndex,
       "NSEC3 hash-range dependency must load before DNS Intelligence consumes it."

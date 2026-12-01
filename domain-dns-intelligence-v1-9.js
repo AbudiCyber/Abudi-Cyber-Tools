@@ -1569,12 +1569,27 @@
         denialTarget,
         { signal: controller.signal }
       );
+      let nsec3ClosestEncloserProof = null;
+      if (["nxdomain", "alias-target-nxdomain"].includes(parsed.outcome)) {
+        if (typeof nsec3Engine.evaluateClosestEncloserProof !== "function") {
+          throw new Error("DNSSEC_NSEC3_CLOSEST_ENCLOSER_ENGINE_NOT_READY");
+        }
+        nsec3ClosestEncloserProof = await nsec3Engine.evaluateClosestEncloserProof(
+          parsed.authorityRecords,
+          denialTarget,
+          { signal: controller.signal }
+        );
+      }
       if (controller.signal.aborted) {
         const error = new Error("DNS_OPERATION_ABORTED");
         error.name = "AbortError";
         throw error;
       }
-      return Object.freeze({ ...parsed, nsec3Coverage });
+      return Object.freeze({
+        ...parsed,
+        nsec3Coverage,
+        nsec3ClosestEncloserProof
+      });
     } catch (error) {
       if (timedOut) throw new Error("DNS_TIMEOUT");
       if (options.signal?.aborted) throw new Error("DNS_LOOKUP_CANCELLED");
@@ -1636,6 +1651,9 @@
     const dnameRecords = results.flatMap(result => result.dnameRecords || []);
     const dnssecRecords = results.flatMap(result => result.dnssecRecords || []);
     const nsec3CoverageResults = results.filter(result => result.nsec3Coverage);
+    const nsec3ClosestEncloserProofResults = results.filter(
+      result => result.nsec3ClosestEncloserProof
+    );
     return Object.freeze({
       hostname,
       provider: "Google Public DNS",
@@ -1652,6 +1670,7 @@
       dnameRecords: Object.freeze(dnameRecords),
       dnssecRecords: Object.freeze(dnssecRecords),
       nsec3CoverageResults: Object.freeze(nsec3CoverageResults),
+      nsec3ClosestEncloserProofResults: Object.freeze(nsec3ClosestEncloserProofResults),
       complete: failures.length === 0
     });
   }
@@ -1723,6 +1742,37 @@
           "  DNSSEC supplemental records (unverified): " +
           item.dnssecRecords.length + " [" + dnssecTypes.join(", ") + "]"
         );
+      }
+
+      if (item.nsec3ClosestEncloserProof) {
+        const proof = item.nsec3ClosestEncloserProof;
+        if (proof.status === "structural-proof-candidate") {
+          const encloser = proof.closestEncloser || proof.closestProvableEncloser;
+          lines.push(
+            "  NSEC3 " + proof.encloserKind + " (structural, unverified): " + encloser
+          );
+          lines.push(
+            "  NSEC3 next closer (structural, unverified): " +
+            proof.nextCloserName + " covered by " +
+            proof.coveringRecord.ownerHash + " -> " +
+            proof.coveringRecord.nextHashedOwner
+          );
+          if (proof.optOut) {
+            lines.push(
+              "  NSEC3 next-closer coverage has Opt-Out set: an insecure delegation " +
+              "may exist in the covered interval."
+            );
+          }
+          lines.push(
+            "  Closest-encloser evidence is not cryptographically validated; " +
+            "DNSSEC proof is not complete."
+          );
+        } else {
+          lines.push(
+            "  NSEC3 closest-encloser analysis (unverified): " +
+            proof.status + (proof.reason ? " (" + proof.reason + ")" : "")
+          );
+        }
       }
 
       if (item.nsec3Coverage) {
@@ -1853,6 +1903,10 @@
       "NSEC3 structural analyses (unverified): " + (result.nsec3CoverageResults?.length || 0)
     );
     lines.push(
+      "NSEC3 closest-encloser analyses (unverified): " +
+      (result.nsec3ClosestEncloserProofResults?.length || 0)
+    );
+    lines.push(
       "Note: DNSSEC supplemental records are resolver-provided and have not been cryptographically validated. Transport completeness does not imply DNS resolution success. AD is resolver-provided, not independent DNSSEC validation."
     );
 
@@ -1860,7 +1914,7 @@
   }
 
   window.AbudiDNSIntelligence = Object.freeze({
-    version: "1.2.0",
+    version: "1.3.0",
     provider: "Google Public DNS",
     supportedTypes: DEFAULT_TYPES,
     normalizeHostname,

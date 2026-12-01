@@ -101,7 +101,9 @@
         () => window.AbudiDNSSECNsec3HashRange?.compareHashes,
         () => window.AbudiDNSSECNsec3HashRange?.hashOwnerName,
         () => window.AbudiDNSSECNsec3HashRange?.nsec3CoversHash,
-        () => window.AbudiDNSSECNsec3HashRange?.evaluateNsec3Coverage
+        () => window.AbudiDNSSECNsec3HashRange?.evaluateNsec3Coverage,
+        () => window.AbudiDNSSECNsec3HashRange?.deriveNextCloserName,
+        () => window.AbudiDNSSECNsec3HashRange?.evaluateClosestEncloserProof
       ])
     }),
     Object.freeze({
@@ -143,7 +145,7 @@
   }
 
   window.AbudiDomainContracts = Object.freeze({
-    version: "1.9.7",
+    version: "1.9.8",
     validateModules
   });
 })();

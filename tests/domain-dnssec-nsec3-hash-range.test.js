@@ -15,7 +15,7 @@ vm.runInNewContext(source, { window }, {
 
 const engine = window.AbudiDNSSECNsec3HashRange;
 assert.ok(engine);
-assert.equal(engine.version, "1.0.0");
+assert.equal(engine.version, "1.1.0");
 assert.equal(engine.maxHashIterations, 150);
 assert.deepEqual(
   Array.from(engine.canonicalWireName("Example.COM.")),
@@ -67,6 +67,17 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   assert.equal(engine.nsec3CoversHash({ ownerHash: low, nextHashedOwner: high }, low), false);
   assert.equal(engine.nsec3CoversHash({ ownerHash: low, nextHashedOwner: high }, high), false);
   assert.equal(engine.nsec3CoversHash({ ownerHash: "C0000000000000000000000000000000", nextHashedOwner: "10000000000000000000000000000000" }, vector.hashBase32hex), true);
+
+  assert.equal(engine.deriveNextCloserName("alpha.beta.gamma.example", "gamma.example"), "beta.gamma.example");
+  assert.equal(engine.deriveNextCloserName("alpha.beta.example.com", "example.com"), "beta.example.com");
+  assert.throws(
+    () => engine.deriveNextCloserName("example.com", "example.com"),
+    error => error.message === "DNSSEC_NSEC3_CLOSEST_ENCLOSER_NOT_ANCESTOR"
+  );
+  assert.throws(
+    () => engine.deriveNextCloserName("attacker.net", "example.com"),
+    error => error.message === "DNSSEC_NSEC3_CLOSEST_ENCLOSER_NOT_ANCESTOR"
+  );
 
   function nsec3(ownerHash, nextHash, opts = {}) {
     return {
@@ -145,6 +156,111 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   assert.equal(outside.status, "target-outside-zone");
   const noEvidence = await engine.evaluateNsec3Coverage([soa], "example.com");
   assert.equal(noEvidence.status, "no-nsec3-evidence");
+
+  const ceHash = await engine.hashOwnerName("example.com", {
+    hashAlgorithm: 1, flags: 0, iterations: 12, saltHex: "AABBCCDD"
+  });
+  const nextCloserHash = await engine.hashOwnerName("beta.example.com", {
+    hashAlgorithm: 1, flags: 0, iterations: 12, saltHex: "AABBCCDD"
+  });
+  const ceQuery = "alpha.beta.example.com";
+  const ceRecord = nsec3(ceHash.hashBase32hex, ceHash.hashBase32hex, {
+    types: ["NS", "SOA", "NSEC3", "RRSIG"]
+  });
+
+  const closestProof = await engine.evaluateClosestEncloserProof([soa, ceRecord], ceQuery);
+  assert.equal(closestProof.status, "structural-proof-candidate");
+  assert.equal(closestProof.closestEncloser, "example.com");
+  assert.equal(closestProof.closestProvableEncloser, null);
+  assert.equal(closestProof.nextCloserName, "beta.example.com");
+  assert.equal(closestProof.closestEncloserHash, ceHash.hashBase32hex);
+  assert.equal(closestProof.nextCloserHash, nextCloserHash.hashBase32hex);
+  assert.equal(closestProof.coveringRecord.ownerHash, ceHash.hashBase32hex);
+  assert.equal(closestProof.optOut, false);
+  assert.equal(closestProof.structuralEvidenceComplete, true);
+  assert.equal(closestProof.cryptographicallyValidated, false);
+  assert.equal(closestProof.proofComplete, false);
+  assert.equal(Object.isFrozen(closestProof), true);
+  assert.equal(Object.isFrozen(closestProof.matchedRecord), true);
+  assert.equal(Object.isFrozen(closestProof.coveringRecord), true);
+
+  const optOutProof = await engine.evaluateClosestEncloserProof([
+    soa,
+    nsec3(ceHash.hashBase32hex, ceHash.hashBase32hex, {
+      flags: 1, types: ["NS", "SOA", "NSEC3", "RRSIG"]
+    })
+  ], ceQuery);
+  assert.equal(optOutProof.status, "structural-proof-candidate");
+  assert.equal(optOutProof.closestEncloser, null);
+  assert.equal(optOutProof.closestProvableEncloser, "example.com");
+  assert.equal(optOutProof.encloserKind, "closest-provable-encloser");
+  assert.equal(optOutProof.optOut, true);
+  assert.equal(optOutProof.proofComplete, false);
+
+  const missingNext = await engine.evaluateClosestEncloserProof([
+    soa,
+    nsec3(ceHash.hashBase32hex, nextCloserHash.hashBase32hex, {
+      types: ["NS", "SOA", "NSEC3", "RRSIG"]
+    })
+  ], ceQuery);
+  assert.equal(missingNext.status, "missing-next-closer-coverage");
+  assert.equal(missingNext.reason, "NEXT_CLOSER_NOT_COVERED");
+  assert.equal(missingNext.nextCloserName, "beta.example.com");
+
+  const queryHash = await engine.hashOwnerName(ceQuery, {
+    hashAlgorithm: 1, flags: 0, iterations: 12, saltHex: "AABBCCDD"
+  });
+  const exactQuery = await engine.evaluateClosestEncloserProof([
+    soa,
+    nsec3(queryHash.hashBase32hex, queryHash.hashBase32hex, { types: ["A", "RRSIG"] })
+  ], ceQuery);
+  assert.equal(exactQuery.status, "query-name-exact-match");
+  assert.equal(exactQuery.reason, "QNAME_MATCHES_NSEC3_OWNER");
+
+  const noEncloser = await engine.evaluateClosestEncloserProof([
+    soa, nsec3(low, high)
+  ], ceQuery);
+  assert.equal(noEncloser.status, "no-provable-encloser");
+
+  const noSoa = await engine.evaluateClosestEncloserProof([ceRecord], ceQuery);
+  assert.equal(noSoa.status, "insufficient-zone-context");
+
+  const outsideZone = await engine.evaluateClosestEncloserProof(
+    [soa, ceRecord], "alpha.beta.example.net"
+  );
+  assert.equal(outsideZone.status, "target-outside-zone");
+
+  const dnameBitmap = await engine.evaluateClosestEncloserProof([
+    soa,
+    nsec3(ceHash.hashBase32hex, ceHash.hashBase32hex, {
+      types: ["DNAME", "SOA", "RRSIG"]
+    })
+  ], ceQuery);
+  assert.equal(dnameBitmap.status, "invalid-evidence");
+  assert.equal(dnameBitmap.reason, "CLOSEST_ENCLOSER_DNAME_BIT_SET");
+
+  const nsWithoutSoa = await engine.evaluateClosestEncloserProof([
+    soa,
+    nsec3(ceHash.hashBase32hex, ceHash.hashBase32hex, { types: ["NS", "RRSIG"] })
+  ], ceQuery);
+  assert.equal(nsWithoutSoa.status, "invalid-evidence");
+  assert.equal(nsWithoutSoa.reason, "CLOSEST_ENCLOSER_NS_WITHOUT_SOA");
+
+  const soaConflict = await engine.evaluateClosestEncloserProof([
+    soa,
+    { name: "example.com", typeCode: 6, data: "different SOA RDATA" },
+    ceRecord
+  ], ceQuery);
+  assert.equal(soaConflict.status, "ambiguous-zone-context");
+
+  const abortedProof = new AbortController();
+  abortedProof.abort();
+  await assert.rejects(
+    engine.evaluateClosestEncloserProof([soa, ceRecord], ceQuery, {
+      signal: abortedProof.signal
+    }),
+    error => error.name === "AbortError"
+  );
 
   const aborted = new AbortController();
   aborted.abort();
