@@ -811,8 +811,100 @@
     );
   }
 
+  async function evaluateNsec3NameErrorProof(authorityRecords, targetName, options = {}) {
+    if (!Array.isArray(authorityRecords) || authorityRecords.length > MAX_RECORDS) {
+      throw new Error("DNSSEC_NSEC3_RECORDS_INVALID");
+    }
+    if (options === null || typeof options !== "object" || Array.isArray(options)) {
+      throw new Error("DNSSEC_NSEC3_OPTIONS_INVALID");
+    }
+
+    const target = normalizeName(targetName);
+    const closestEncloserProof = await evaluateClosestEncloserProof(
+      authorityRecords, target, options
+    );
+    const wrapResult = (status, extra = {}) => Object.freeze({
+      status,
+      targetName: target,
+      zoneApex: closestEncloserProof.zoneApex,
+      closestEncloserProof,
+      wildcardName: extra.wildcardName || null,
+      wildcardHash: extra.wildcardHash || null,
+      wildcardCoverage: extra.wildcardCoverage || null,
+      reason: extra.reason || null,
+      basis: "RFC5155_SECTION_8_4",
+      cryptographicallyValidated: false,
+      proofComplete: false
+    });
+
+    if (closestEncloserProof.status === "query-name-exact-match") {
+      return wrapResult("qname-present", { reason: "QNAME_MATCHES_NSEC3_OWNER" });
+    }
+    if (closestEncloserProof.status !== "structural-proof-candidate") {
+      return wrapResult("closest-encloser-proof-unavailable", {
+        reason: closestEncloserProof.reason || "CLOSEST_ENCLOSER_PROOF_NOT_AVAILABLE"
+      });
+    }
+
+    const closestName = closestEncloserProof.closestEncloser ||
+      closestEncloserProof.closestProvableEncloser;
+    if (typeof closestName !== "string" || !closestName) {
+      return wrapResult("invalid-evidence", { reason: "CLOSEST_ENCLOSER_NAME_MISSING" });
+    }
+    const wildcardName = closestName === "." ? "*." : "*." + closestName;
+
+    let wildcardCoverage;
+    try {
+      wildcardCoverage = await evaluateNsec3Coverage(authorityRecords, wildcardName, options);
+    } catch (error) {
+      if (error?.name === "AbortError") throw error;
+      return wrapResult("wildcard-evidence-invalid", {
+        wildcardName,
+        reason: error?.message || "NSEC3_WILDCARD_EVALUATION_FAILED"
+      });
+    }
+
+    if (wildcardCoverage.status === "exact-owner") {
+      return wrapResult("wildcard-name-present", {
+        wildcardName,
+        wildcardHash: wildcardCoverage.targetHash,
+        wildcardCoverage,
+        reason: "WILDCARD_NAME_MATCHES_NSEC3_OWNER"
+      });
+    }
+    if (wildcardCoverage.status === "covered") {
+      if (wildcardCoverage.matchedRecord?.optOut) {
+        return wrapResult("wildcard-denial-inconclusive-opt-out", {
+          wildcardName,
+          wildcardHash: wildcardCoverage.targetHash,
+          wildcardCoverage,
+          reason: "WILDCARD_COVERED_BY_OPTOUT_NSEC3"
+        });
+      }
+      return wrapResult("structural-name-error-proof-candidate", {
+        wildcardName,
+        wildcardHash: wildcardCoverage.targetHash,
+        wildcardCoverage
+      });
+    }
+    if (wildcardCoverage.status === "not-covered") {
+      return wrapResult("missing-wildcard-denial-coverage", {
+        wildcardName,
+        wildcardHash: wildcardCoverage.targetHash,
+        wildcardCoverage,
+        reason: "WILDCARD_NOT_COVERED_BY_NSEC3"
+      });
+    }
+    return wrapResult("wildcard-evidence-unavailable", {
+      wildcardName,
+      wildcardHash: wildcardCoverage.targetHash,
+      wildcardCoverage,
+      reason: wildcardCoverage.reason || wildcardCoverage.status
+    });
+  }
+
   window.AbudiDNSSECNsec3HashRange = Object.freeze({
-    version: "1.1.0",
+    version: "1.2.0",
     maxHashIterations: MAX_ITERATIONS,
     canonicalWireName,
     decodeBase32hex,
@@ -822,6 +914,7 @@
     nsec3CoversHash,
     deriveNextCloserName,
     evaluateNsec3Coverage,
-    evaluateClosestEncloserProof
+    evaluateClosestEncloserProof,
+    evaluateNsec3NameErrorProof
   });
 })();
