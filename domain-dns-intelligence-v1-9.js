@@ -662,12 +662,14 @@
       ) {
         throw new Error("DNS_AUTHORITY_RECORD_INVALID");
       }
+      const data = validateRecordText(record.data);
       return Object.freeze({
         name: normalizeAnswerName(record.name, "DNS_AUTHORITY_RECORD_INVALID"),
         type: TYPE_CODES[record.type] || "TYPE" + record.type,
         typeCode: record.type,
         ttl: record.TTL,
-        data: validateRecordText(record.data)
+        data,
+        soa: record.type === 6 ? parseSoaRdata(data) : null
       });
     });
 
@@ -1001,11 +1003,20 @@
         : status === 3
           ? "nxdomain"
           : "resolver-error";
+    const negativeName = outcome === "alias-target-nxdomain"
+      ? finalCnameTarget
+      : outcome === "nxdomain" || outcome === "no-data-candidate"
+        ? hostname.toLowerCase().replace(/\.$/, "")
+        : null;
+    const soaCache = negativeName
+      ? deriveNegativeSoaCacheEvidence(normalizedAuthority, negativeName)
+      : null;
     const negativeEvidence = outcome === "no-data-candidate"
       ? Object.freeze({
         basis: "NOERROR_WITHOUT_REQUESTED_RRSET_IN_ANSWER",
         authoritySection: authority.length > 0 ? "present-not-interpreted" : "empty-or-absent",
         authorityRecordCount: authority.length,
+        soaCache,
         definitive: false
       })
       : outcome === "alias-target-nxdomain"
@@ -1014,9 +1025,19 @@
           terminalName: finalCnameTarget || ".",
           authoritySection: authority.length > 0 ? "present-not-interpreted" : "empty-or-absent",
           authorityRecordCount: authority.length,
+          soaCache,
           definitive: false
         })
-        : null;
+        : outcome === "nxdomain"
+          ? Object.freeze({
+            basis: "NXDOMAIN_RCODE_FROM_RESOLVER",
+            terminalName: hostname.toLowerCase().replace(/\.$/, ""),
+            authoritySection: authority.length > 0 ? "present-not-interpreted" : "empty-or-absent",
+            authorityRecordCount: authority.length,
+            soaCache,
+            definitive: false
+          })
+          : null;
 
     return Object.freeze({
       hostname,
