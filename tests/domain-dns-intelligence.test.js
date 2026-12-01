@@ -313,6 +313,36 @@ function response(payload, options = {}) {
     "*.cloudflare.com"
   );
 
+  // RFC 4034 §3.1.3: RRSIG Labels excludes both the root label and
+  // the leftmost asterisk label. *.cloudflare.com therefore has Labels=2,
+  // not 3. The parser must reject a count that includes the wildcard label.
+  const validWildcardRrsig = service.parseResponse({
+    Status: 3,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Authority: [{
+      name: "*.cloudflare.com.",
+      type: 46,
+      TTL: 300,
+      data: "A 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
+    }]
+  }, "A", "cloudflare.com");
+  assert.equal(validWildcardRrsig.authorityRecords[0].type, "RRSIG");
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Authority: [{
+        name: "*.cloudflare.com.",
+        type: 46,
+        TTL: 300,
+        data: "A 13 3 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
+      }]
+    }, "A", "cloudflare.com"),
+    error => error.message === "DNS_RRSIG_DATA_INVALID",
+    "RRSIG Labels must exclude the wildcard owner label."
+  );
+
   // A wildcard name in RDATA is a literal target; it is not expanded by
   // the response parser (RFC 4592, Section 2.3).
   const wildcardCnameTargetResponse = service.parseResponse({
