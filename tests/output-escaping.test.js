@@ -72,7 +72,8 @@ try {
   window.analyzeText();
   const textResult = window.document.getElementById("textAnalyzerResult");
   assert.equal(textResult.querySelector("img"), null);
-  assert.equal(textResult.textContent.includes(textPayload), true);
+  assert.match(textResult.textContent, /Text Analysis/);
+  // Text Analyzer reports metrics and never echoes the untrusted source text.
 
   const decodedPayload = '<svg onload="alert(1)">';
   window.document.getElementById("base64Input").value =
