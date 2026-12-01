@@ -1582,7 +1582,7 @@ function response(payload, options = {}) {
     liveNsec3AliasNxDomain.authorityRecords.filter(record => record.type === "NSEC3").length,
     3
   );
-  const firstNsec3 = liveNsec3AliasNxDomain.authorityRecords.find(record => record.typeCode === 50);
+  const firstNsec3 = liveNsec3AliasNxDomain.authorityRecords.find(record => record.type === "NSEC3");
   assert.equal(firstNsec3.nsec3.hashAlgorithm, 1);
   assert.equal(firstNsec3.nsec3.hashAlgorithmSupported, true);
   assert.equal(firstNsec3.nsec3.flags, 0);
@@ -1668,7 +1668,7 @@ function response(payload, options = {}) {
     liveNsecNxDomain.authorityRecords.filter(record => record.type === "NSEC").length,
     2
   );
-  const firstNsec = liveNsecNxDomain.authorityRecords.find(record => record.typeCode === 47);
+  const firstNsec = liveNsecNxDomain.authorityRecords.find(record => record.type === "NSEC");
   assert.equal(firstNsec.nsec.nextDomainName, "a.nsec-a.nsec3.uk");
   assert.ok(firstNsec.nsec.types.includes("NS"));
   assert.ok(firstNsec.nsec.types.includes("NSEC"));
