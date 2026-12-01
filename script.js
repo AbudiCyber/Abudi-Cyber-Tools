@@ -671,50 +671,104 @@ function secureShuffle(value) {
   return chars.join("");
 }
 
-function generatePassword() {
-  const requestedLength = Number.parseInt(passwordLength.value, 10);
-  const len = Number.isInteger(requestedLength) && requestedLength >= 8 && requestedLength <= 64
-    ? requestedLength
-    : 12;
+function createSecurePassword(len) {
   const lower = "abcdefghijklmnopqrstuvwxyz";
   const upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   const numbers = "0123456789";
   const symbols = "!@#$%^&*()_+-=[]{}|;:,.<>/?";
   const all = lower + upper + numbers + symbols;
-
-  try {
-    const required = [
-      lower[secureRandomIndex(lower.length)],
-      upper[secureRandomIndex(upper.length)],
-      numbers[secureRandomIndex(numbers.length)],
-      symbols[secureRandomIndex(symbols.length)]
-    ];
-    let pass = required.join("");
-    for (let i = pass.length; i < len; i++) {
-      pass += all[secureRandomIndex(all.length)];
-    }
-
-    generatedPassword = secureShuffle(pass);
-    passwordGeneratorResult.replaceChildren();
-    passwordGeneratorResult.style.whiteSpace = "pre-wrap";
-    passwordGeneratorResult.append(
-      document.createTextNode(
-        `🎲 Generated Password\n\nLength: ${len} characters\nContains: Uppercase, lowercase, numbers, symbols\n\nPassword:\n`
-      )
-    );
-    const passwordOutput = document.createElement("code");
-    passwordOutput.className = "generated-password";
-    passwordOutput.textContent = generatedPassword;
-    passwordGeneratorResult.append(passwordOutput);
-  } catch {
-    generatedPassword = "";
-    passwordGeneratorResult.textContent =
-      "❌ Secure password generation is unavailable in this browser. No password was generated.";
+  const required = [
+    lower[secureRandomIndex(lower.length)],
+    upper[secureRandomIndex(upper.length)],
+    numbers[secureRandomIndex(numbers.length)],
+    symbols[secureRandomIndex(symbols.length)]
+  ];
+  let pass = required.join("");
+  for (let i = pass.length; i < len; i++) {
+    pass += all[secureRandomIndex(all.length)];
   }
+  return secureShuffle(pass);
+}
+
+function isPasswordGeneratorOutput(value) {
+  return value !== null &&
+    typeof value === "object" &&
+    Number.isSafeInteger(value.length) &&
+    value.length >= 8 &&
+    value.length <= 64 &&
+    value.requiredCharacterClasses === 4 &&
+    value.randomSource === "crypto.getRandomValues";
+}
+
+function renderGeneratedPassword(password, len) {
+  generatedPassword = password;
+  passwordGeneratorResult.replaceChildren();
+  passwordGeneratorResult.style.whiteSpace = "pre-wrap";
+  passwordGeneratorResult.append(
+    document.createTextNode(
+      "🎲 Generated Password\n\nLength: " + len +
+      " characters\nContains: Uppercase, lowercase, numbers, symbols\n\nPassword:\n"
+    )
+  );
+  const passwordOutput = document.createElement("code");
+  passwordOutput.className = "generated-password";
+  passwordOutput.textContent = generatedPassword;
+  passwordGeneratorResult.append(passwordOutput);
+}
+
+function generatePassword() {
+  const requestedLength = Number.parseInt(passwordLength.value, 10);
+  const len = Number.isInteger(requestedLength) && requestedLength >= 8 && requestedLength <= 64
+    ? requestedLength
+    : 12;
+  const contracts = window.AbudiToolContracts;
+  let candidate = "";
+
+  if (contracts) {
+    const outcome = contracts.capture("password-generator", () => {
+      contracts.validateInteger(len, {
+        min: 8,
+        max: 64,
+        tool: "password-generator"
+      });
+      candidate = createSecurePassword(len);
+      return contracts.validateOutput(
+        {
+          length: len,
+          requiredCharacterClasses: 4,
+          randomSource: "crypto.getRandomValues"
+        },
+        isPasswordGeneratorOutput,
+        { tool: "password-generator" }
+      );
+    }, "PASSWORD_GENERATION_FAILED");
+
+    lastPasswordGeneratorEnvelope = outcome;
+    if (outcome.status === "failure") {
+      generatedPassword = "";
+      passwordGeneratorResult.textContent =
+        "❌ Secure password generation is unavailable in this browser. No password was generated.";
+      return;
+    }
+  } else {
+    lastPasswordGeneratorEnvelope = null;
+    try {
+      candidate = createSecurePassword(len);
+    } catch {
+      generatedPassword = "";
+      passwordGeneratorResult.textContent =
+        "❌ Secure password generation is unavailable in this browser. No password was generated.";
+      return;
+    }
+  }
+
+  // Secret material stays outside the shared envelope.
+  renderGeneratedPassword(candidate, len);
 }
 function clearPasswordResult() {
   generatedPassword = "";
-  passwordGeneratorResult.innerHTML = "Waiting for password generation...";
+  lastPasswordGeneratorEnvelope = null;
+  passwordGeneratorResult.textContent = "Waiting for password generation...";
 }
 
 // ===== Link Analyzer Pro =====
