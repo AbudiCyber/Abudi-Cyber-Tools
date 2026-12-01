@@ -943,8 +943,7 @@ function response(payload, options = {}) {
       Status: 0,
       Question: [{ name: longDnameQuestion + ".", type: 1 }],
       Answer: [
-        { name: "x.example.", type: 39, TTL: 300, data: longDnameTarget + "." },
-        { name: longDnameQuestion + ".", type: 5, TTL: 300, data: longDnameSynthesized + "." }
+        { name: "x.example.", type: 39, TTL: 300, data: longDnameTarget + "." }
       ]
     }, "A", longDnameQuestion),
     error => error.message === "DNS_DNAME_SYNTHESIS_INVALID",
