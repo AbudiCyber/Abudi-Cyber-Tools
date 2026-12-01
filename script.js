@@ -34,6 +34,7 @@ let lastPasswordCheckResult = "";
 let lastLinkAnalysisResult = "";
 let lastHashResult = "";
 let lastBase64Result = "";
+let lastBase64Envelope = null;
 let lastEmailResult = "";
 let lastUrlParserResult = "";
 let lastUrlCodecResult = "";
@@ -553,42 +554,118 @@ function clearHashResult() {
 function encodeBase64() {
   // Whitespace is valid data and must not be trimmed from the input.
   const text = base64Input.value;
-  if (text.length === 0) {
-    base64Result.textContent = "⚠ Please enter text to encode first.";
-    lastBase64Result = "";
-    return;
+  const contracts = window.AbudiToolContracts;
+  let encoded;
+
+  if (contracts) {
+    const outcome = contracts.capture("base64", () => {
+      const validatedText = contracts.validateString(text, {
+        tool: "base64",
+        required: true,
+        allowWhitespaceOnly: true,
+        requiredCode: "INPUT_REQUIRED"
+      });
+      const data = {
+        encoded: encodeUnicodeBase64(validatedText)
+      };
+      return contracts.validateOutput(
+        data,
+        value => value !== null &&
+          typeof value === "object" &&
+          typeof value.encoded === "string",
+        { tool: "base64" }
+      );
+    }, "BASE64_ENCODE_FAILED");
+
+    lastBase64Envelope = outcome;
+    if (outcome.status === "failure") {
+      lastBase64Result = "";
+      base64Result.textContent = outcome.error.code === "INPUT_REQUIRED"
+        ? "⚠ Please enter text to encode first."
+        : "❌ Failed to encode Base64.";
+      return;
+    }
+    encoded = outcome.data.encoded;
+  } else {
+    // Compatibility path for isolated callers that do not load the contract module.
+    lastBase64Envelope = null;
+    if (text.length === 0) {
+      base64Result.textContent = "⚠ Please enter text to encode first.";
+      lastBase64Result = "";
+      return;
+    }
+    try {
+      encoded = encodeUnicodeBase64(text);
+    } catch {
+      base64Result.textContent = "❌ Failed to encode Base64.";
+      lastBase64Result = "";
+      return;
+    }
   }
-  try {
-    const encoded = encodeUnicodeBase64(text);
-    lastBase64Result = encoded;
-    base64Result.innerHTML = `🔢 Base64 Encoded<br><br>${codeBlock(encoded)}`;
-  } catch {
-    base64Result.textContent = "❌ Failed to encode Base64.";
-    lastBase64Result = "";
-  }
+
+  lastBase64Result = encoded;
+  base64Result.innerHTML = `🔢 Base64 Encoded<br><br>${codeBlock(encoded)}`;
 }
 
 function decodeBase64() {
   const text = base64Input.value;
-  if (!text.trim()) {
-    base64Result.textContent = "⚠ Please enter Base64 text to decode first.";
-    lastBase64Result = "";
-    return;
+  const contracts = window.AbudiToolContracts;
+  let decoded;
+
+  if (contracts) {
+    const outcome = contracts.capture("base64", () => {
+      const validatedText = contracts.validateString(text, {
+        tool: "base64",
+        required: true,
+        requiredCode: "INPUT_REQUIRED"
+      });
+      const data = {
+        decoded: decodeUnicodeBase64(validatedText)
+      };
+      return contracts.validateOutput(
+        data,
+        value => value !== null &&
+          typeof value === "object" &&
+          typeof value.decoded === "string",
+        { tool: "base64" }
+      );
+    }, "BASE64_DECODE_FAILED");
+
+    lastBase64Envelope = outcome;
+    if (outcome.status === "failure") {
+      lastBase64Result = "";
+      base64Result.textContent = outcome.error.code === "INPUT_REQUIRED"
+        ? "⚠ Please enter Base64 text to decode first."
+        : "❌ Invalid Base64 or malformed UTF-8 text.";
+      return;
+    }
+    decoded = outcome.data.decoded;
+  } else {
+    // Compatibility path preserves the established whitespace-only empty-input behavior.
+    lastBase64Envelope = null;
+    if (!text.trim()) {
+      base64Result.textContent = "⚠ Please enter Base64 text to decode first.";
+      lastBase64Result = "";
+      return;
+    }
+    try {
+      decoded = decodeUnicodeBase64(text);
+    } catch {
+      base64Result.textContent = "❌ Invalid Base64 or malformed UTF-8 text.";
+      lastBase64Result = "";
+      return;
+    }
   }
-  try {
-    const decoded = decodeUnicodeBase64(text);
-    lastBase64Result = decoded;
-    base64Result.innerHTML = `🔓 Base64 Decoded<br><br>${codeBlock(decoded)}`;
-  } catch {
-    base64Result.textContent = "❌ Invalid Base64 or malformed UTF-8 text.";
-    lastBase64Result = "";
-  }
+
+  lastBase64Result = decoded;
+  base64Result.innerHTML = `🔓 Base64 Decoded<br><br>${codeBlock(decoded)}`;
 }
 
 function clearBase64Result() {
   base64Input.value = "";
   base64Result.textContent = "Waiting for Base64 input...";
   lastBase64Result = "";
+  lastBase64Envelope = null;
 }
 // ===== Email Format Checker =====
 function inspectEmailAddress(email) {
