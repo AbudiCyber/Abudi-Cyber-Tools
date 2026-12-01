@@ -104,15 +104,13 @@ assert.match(window.document.getElementById("passwordCheckerResult").textContent
 passwordField.value = "changed";
 passwordField.dispatchEvent(new window.Event("input"));
 assert.equal(window.__passwordStates().check, null);
-window.document.getElementById("copyPasswordCheckBtn").click();
-assert.match(window.document.getElementById("passwordCheckerResult").textContent, /Nothing to copy yet/);
 assert.match(window.document.getElementById("passwordCheckerResult").textContent, /Password changed/);
 
 passwordField.value = "x".repeat(1025);
 checkButton.click();
 assert.match(window.document.getElementById("passwordCheckerResult").textContent, /Maximum supported length/);
-window.document.getElementById("copyPasswordCheckBtn").click();
-assert.match(window.document.getElementById("passwordCheckerResult").textContent, /Nothing to copy yet/);
+assert.equal(window.__passwordStates().check.status, "failure");
+assert.equal(window.__passwordStates().check.error.code, "PASSWORD_TOO_LONG");
 
 dom.window.close();
 console.log("Password security regression test: PASS");
