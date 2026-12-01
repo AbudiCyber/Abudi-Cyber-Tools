@@ -1014,7 +1014,11 @@
     const negativeEvidence = outcome === "no-data-candidate"
       ? Object.freeze({
         basis: "NOERROR_WITHOUT_REQUESTED_RRSET_IN_ANSWER",
-        authoritySection: authority.length > 0 ? "present-not-interpreted" : "empty-or-absent",
+        authoritySection: authority.length === 0
+          ? "empty-or-absent"
+          : normalizedAuthority.some(record => record.typeCode === 6)
+            ? "present-soa-parsed-other-records-uninterpreted"
+            : "present-not-interpreted",
         authorityRecordCount: authority.length,
         soaCache,
         definitive: false
@@ -1023,7 +1027,11 @@
         ? Object.freeze({
           basis: "NXDOMAIN_AFTER_CNAME_CHAIN",
           terminalName: finalCnameTarget || ".",
-          authoritySection: authority.length > 0 ? "present-not-interpreted" : "empty-or-absent",
+          authoritySection: authority.length === 0
+          ? "empty-or-absent"
+          : normalizedAuthority.some(record => record.typeCode === 6)
+            ? "present-soa-parsed-other-records-uninterpreted"
+            : "present-not-interpreted",
           authorityRecordCount: authority.length,
           soaCache,
           definitive: false
@@ -1032,7 +1040,11 @@
           ? Object.freeze({
             basis: "NXDOMAIN_RCODE_FROM_RESOLVER",
             terminalName: hostname.toLowerCase().replace(/\.$/, ""),
-            authoritySection: authority.length > 0 ? "present-not-interpreted" : "empty-or-absent",
+            authoritySection: authority.length === 0
+          ? "empty-or-absent"
+          : normalizedAuthority.some(record => record.typeCode === 6)
+            ? "present-soa-parsed-other-records-uninterpreted"
+            : "present-not-interpreted",
             authorityRecordCount: authority.length,
             soaCache,
             definitive: false
@@ -1510,7 +1522,7 @@
         lines.push(
           "  SOA negative-cache TTL candidate: min(SOA TTL " + soaCache.ttl +
           "s, SOA.MINIMUM " + soaCache.minimum + "s) = " +
-          soaCache.negativeTtlCandidateSeconds + "s; zone " + soaCache.owner +
+          soaCache.negativeTtlCandidateSeconds + "s; candidate zone owner " + soaCache.owner +
           " (resolver-provided evidence; not cryptographically validated)."
         );
       }
