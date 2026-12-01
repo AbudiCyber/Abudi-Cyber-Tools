@@ -4,6 +4,16 @@ const { JSDOM } = require("jsdom");
 const { TextEncoder, TextDecoder } = require("node:util");
 
 const pagePath = path.join(__dirname, "..", "domain-extractor.html");
+const virtualConsole = new JSDOM.VirtualConsole();
+const expectedResourceErrors = [];
+const unexpectedJsdomErrors = [];
+virtualConsole.on("jsdomError", error => {
+  if (error.message.includes("missing-test-module.js")) {
+    expectedResourceErrors.push(error);
+  } else {
+    unexpectedJsdomErrors.push(error);
+  }
+});
 
 function waitFor(condition, timeout = 5000) {
   const started = Date.now();
@@ -31,6 +41,7 @@ function waitFor(condition, timeout = 5000) {
   const dom = await JSDOM.fromFile(pagePath, {
     runScripts: "dangerously",
     resources: "usable",
+    virtualConsole,
     beforeParse(window) {
       window.TextEncoder = TextEncoder;
       window.TextDecoder = TextDecoder;
@@ -186,6 +197,16 @@ function waitFor(condition, timeout = 5000) {
         error &&
         error.message === "MODULE_LOAD_FAILED" &&
         error.moduleFile === "missing-test-module.js"
+    );
+    assert.equal(
+      expectedResourceErrors.length,
+      1,
+      "The negative module-load test must emit exactly one expected jsdom resource error."
+    );
+    assert.equal(
+      unexpectedJsdomErrors.length,
+      0,
+      "Unexpected jsdom resource or runtime errors must fail the smoke test."
     );
 
     window.AbudiDomainRuntime.validate();
