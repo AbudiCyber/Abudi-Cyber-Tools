@@ -1786,6 +1786,31 @@ function response(payload, options = {}) {
     () => service.parseResponse({
       Status: 3,
       Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [{ name: "example.net.", type: 47, TTL: 900, data: "next.example.net. TYPE0" }]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_NSEC_RDATA_INVALID",
+    "Reserved DNS RR type zero must not appear in an NSEC bitmap."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [{
+        name: "0123456789ABCDEFGHIJKLMNOPQRSTUV.example.net.",
+        type: 50,
+        TTL: 900,
+        data: "2 0 0 - AB"
+      }]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_NSEC3_RDATA_INVALID",
+    "Base32hex encodings with non-zero unused padding bits must be rejected."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
       Authority: [{
         name: "0123456789ABCDEFGHIJKLMNOPQRSTUV.example.net.",
         type: 50,
