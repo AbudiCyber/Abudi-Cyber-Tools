@@ -39,10 +39,9 @@ try {
     new window.DOMException("Aborted", "AbortError"),
     { tool: "dns-intelligence" }
   );
-  assert.deepEqual(
-    { code: cancelled.code, category: cancelled.category, retryable: cancelled.retryable },
-    { code: "OPERATION_CANCELLED", category: "cancelled", retryable: false }
-  );
+  assert.equal(cancelled.code, "OPERATION_CANCELLED");
+  assert.equal(cancelled.category, "cancelled");
+  assert.equal(cancelled.retryable, false);
 
   const legacy = contracts.normalizeError(new Error("INVALID_BASE64_FORMAT"), {
     tool: "base64"
@@ -136,13 +135,13 @@ try {
 
   // Result envelopes are uniform and self-validating.
   const success = contracts.success("base64", { encoded: "aGVsbG8=" });
-  assert.deepEqual(success, {
+  assert.equal(JSON.stringify(success), JSON.stringify({
     version: 1,
     tool: "base64",
     status: "success",
     data: { encoded: "aGVsbG8=" },
     error: null
-  });
+  }));
   assert.equal(Object.isFrozen(success), true);
   assert.equal(contracts.isResult(success, "base64"), true);
   assert.equal(contracts.isResult(success, "email-validator"), false);
