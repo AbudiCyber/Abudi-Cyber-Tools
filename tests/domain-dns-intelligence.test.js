@@ -841,7 +841,7 @@ function response(payload, options = {}) {
       ]
     }, "A", "host.redirect.cloudflare.com"),
     error => error.message === "DNS_DNAME_TTL_MISMATCH",
-    "A synthesized CNAME TTL must equal its DNAME TTL."
+    "A synthesized CNAME TTL must equal its DNAME TTL unless the synthesized TTL is zero."
   );
 
 
