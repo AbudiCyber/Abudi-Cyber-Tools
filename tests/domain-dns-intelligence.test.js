@@ -1522,7 +1522,11 @@ function response(payload, options = {}) {
       ]
     })
   });
-  assert.equal(nsecCoveredNxdomain.results[0].outcome, "nxdomain");
+  assert.equal(
+    nsecCoveredNxdomain.results[0].outcome,
+    "nxdomain",
+    JSON.stringify(nsecCoveredNxdomain.results[0])
+  );
   assert.equal(nsecCoveredNxdomain.results[0].nsecCoverage.status, "covered");
   assert.equal(nsecCoveredNxdomain.results[0].nsecCoverage.targetName, "missing.example.com");
   assert.equal(nsecCoveredNxdomain.results[0].nsecCoverage.matchedRecord.owner, "a.example.com");
