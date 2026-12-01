@@ -398,6 +398,7 @@ function clearPasswordResult() {
 const SENSITIVE_LINK_PARAMETER_NAMES = new Set([
   "access_token",
   "accesstoken",
+  "token",
   "refresh_token",
   "refreshtoken",
   "id_token",
