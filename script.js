@@ -32,6 +32,7 @@ let lastTextAnalysisEnvelope = null;
 let generatedPassword = "";
 let lastPasswordCheckResult = "";
 let lastLinkAnalysisResult = "";
+let lastLinkAnalysisEnvelope = null;
 let lastHashResult = "";
 let lastBase64Result = "";
 let lastBase64Envelope = null;
@@ -394,90 +395,291 @@ function clearPasswordResult() {
 }
 
 // ===== Link Analyzer Pro =====
-function analyzeLink() {
-  const input = linkInput.value.trim();
-  if (!input) {
-    linkAnalyzerResult.textContent = "⚠ Please enter a URL or domain first.";
-    lastLinkAnalysisResult = "";
-    return;
+const SENSITIVE_LINK_PARAMETER_NAMES = new Set([
+  "access_token",
+  "accesstoken",
+  "refresh_token",
+  "refreshtoken",
+  "id_token",
+  "client_secret",
+  "api_key",
+  "apikey",
+  "api-key",
+  "password",
+  "passwd",
+  "secret",
+  "sessionid",
+  "authorization",
+  "signature",
+  "sig",
+  "x-amz-signature",
+  "x-amz-credential",
+  "x-amz-security-token"
+]);
+
+function redactLinkUrlParameters(component) {
+  if (!component) return { value: component, redacted: false };
+
+  const prefix = component[0] === "?" || component[0] === "#"
+    ? component[0]
+    : "";
+  const body = prefix ? component.slice(1) : component;
+  let redacted = false;
+
+  const safeBody = body.split("&").map(segment => {
+    const separator = segment.indexOf("=");
+    const rawName = separator === -1 ? segment : segment.slice(0, separator);
+    let decodedName = rawName;
+
+    try {
+      decodedName = decodeURIComponent(rawName.replace(/\+/g, " "));
+    } catch {
+      // Keep malformed parameter names unchanged; do not reinterpret their values.
+    }
+
+    const normalizedName = decodedName.toLowerCase().replace(/\[\]$/, "");
+    if (!SENSITIVE_LINK_PARAMETER_NAMES.has(normalizedName)) {
+      return segment;
+    }
+
+    redacted = true;
+    return rawName + "=[REDACTED]";
+  }).join("&");
+
+  return { value: prefix + safeBody, redacted };
+}
+
+function inspectLinkAddress(input) {
+  const isHttpUrl = /^https?:\/\//i.test(input);
+  const isBareHostWithPort = /^[^/:?#\s]+:\d+(?:[/?#]|$)/.test(input);
+  const hasExplicitScheme = /^[a-z][a-z0-9+.-]*:/i.test(input) && !isBareHostWithPort;
+  if (hasExplicitScheme && !isHttpUrl) {
+    throw new Error("UNSUPPORTED_URL_SCHEME");
   }
 
+  const normalizedInput = isHttpUrl ? input : "https://" + input;
+  let parsed;
   try {
-    const isHttpUrl = /^https?:\/\//i.test(input);
-    const isBareHostWithPort = /^[^/:?#\s]+:\d+(?:[/?#]|$)/.test(input);
-    const hasExplicitScheme = /^[a-z][a-z0-9+.-]*:/i.test(input) && !isBareHostWithPort;
-    if (hasExplicitScheme && !isHttpUrl) {
-      throw new Error("UNSUPPORTED_URL_SCHEME");
-    }
-
-    const normalizedInput = isHttpUrl ? input : "https://" + input;
-    const parsed = new URL(normalizedInput);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      throw new Error("UNSUPPORTED_URL_SCHEME");
-    }
-    if (!parsed.hostname) {
-      throw new Error("MISSING_HOSTNAME");
-    }
-
-    const hostname = parsed.hostname;
-    const protocol = parsed.protocol;
-    const path = parsed.pathname || "/";
-    const query = parsed.search || "None";
-    const isHttps = protocol === "https:";
-    const suspiciousKeywords = ["login", "verify", "update", "account", "bank", "free", "gift", "password", "wallet"];
-    const hasSuspiciousKeyword = suspiciousKeywords.some(keyword => normalizedInput.toLowerCase().includes(keyword));
-    const hasCredentials = Boolean(parsed.username || parsed.password);
-    const hasLongHost = hostname.length > 40;
-    const hasManySubdomains = hostname.split(".").length > 4;
-    const hasSingleLabelHost = !hostname.includes(".");
-    const hasNonStandardPort = Boolean(parsed.port);
-    const flags = [
-      !isHttps,
-      hasCredentials,
-      hasSuspiciousKeyword,
-      hasLongHost,
-      hasManySubdomains,
-      hasSingleLabelHost,
-      hasNonStandardPort
-    ];
-    const hasIndicators = flags.some(Boolean);
-    const riskLevel = hasIndicators
-      ? "⚠ Potentially suspicious indicators"
-      : "ℹ No obvious heuristic indicators";
-    const advice = hasIndicators
-      ? "Review the address carefully. These are structural heuristics, not a malware or reputation verdict."
-      : "No listed structural indicators were detected. This does not establish that the destination is trustworthy or safe.";
-
-    lastLinkAnalysisResult = `Link Analysis
-Assessment: ${riskLevel}
-Original Input: ${input}
-Normalized URL: ${parsed.href}
-Protocol: ${protocol}
-Hostname: ${hostname}
-Path: ${path}
-Query: ${query}
-HTTPS: ${isHttps ? "Yes" : "No"}
-Embedded Credentials: ${hasCredentials ? "Yes" : "No"}
-Suspicious Keywords: ${hasSuspiciousKeyword ? "Yes" : "No"}
-Long Hostname: ${hasLongHost ? "Yes" : "No"}
-Many Subdomains: ${hasManySubdomains ? "Yes" : "No"}
-Single-label Host: ${hasSingleLabelHost ? "Yes" : "No"}
-Non-standard Port: ${hasNonStandardPort ? "Yes" : "No"}
-Advice: ${advice}
-Limitations: No DNS, redirect, content, malware, or domain-reputation lookup.`;
-
-    linkAnalyzerResult.innerHTML = `🔗 Link Analysis<br><br><b>Assessment:</b> ${sanitize(riskLevel)}<br><b>Original Input:</b> ${sanitize(input)}<br><b>Normalized URL:</b> ${sanitize(parsed.href)}<br><b>Protocol:</b> ${sanitize(protocol)}<br><b>Hostname:</b> ${sanitize(hostname)}<br><b>Path:</b> ${sanitize(path)}<br><b>Query:</b> ${sanitize(query)}<br><br><b>Structural checks:</b><br>${isHttps ? "✅" : "⚠"} HTTPS<br>${hasCredentials ? "⚠" : "✅"} Embedded credentials<br>${hasSuspiciousKeyword ? "⚠" : "✅"} Suspicious keywords<br>${hasLongHost ? "⚠" : "✅"} Hostname length<br>${hasManySubdomains ? "⚠" : "✅"} Subdomain count<br>${hasSingleLabelHost ? "⚠" : "✅"} Single-label hostname<br>${hasNonStandardPort ? "⚠" : "✅"} Non-standard port<br><br><b>Advice:</b> ${sanitize(advice)}<br><br><small>Heuristic only. No DNS, redirect, page-content, malware, or domain-reputation lookup. No result proves a URL is safe.</small>`;
+    parsed = new URL(normalizedInput);
   } catch {
-    linkAnalyzerResult.textContent = "❌ Invalid URL or unsupported URL scheme. Only HTTP and HTTPS links are supported.";
-    lastLinkAnalysisResult = "";
+    throw new Error("INVALID_URL");
   }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("UNSUPPORTED_URL_SCHEME");
+  }
+  if (!parsed.hostname) {
+    throw new Error("MISSING_HOSTNAME");
+  }
+
+  const hostname = parsed.hostname;
+  const protocol = parsed.protocol;
+  const path = parsed.pathname || "/";
+  const isHttps = protocol === "https:";
+  const hasCredentials = Boolean(parsed.username || parsed.password);
+
+  // Never place URL credentials or known secret-bearing parameter values in
+  // the rendered report, result envelope, or copied logical result.
+  const safeUrl = new URL(parsed.href);
+  safeUrl.username = "";
+  safeUrl.password = "";
+
+  const safeQuery = redactLinkUrlParameters(parsed.search);
+  const safeFragment = redactLinkUrlParameters(parsed.hash);
+  safeUrl.search = safeQuery.value;
+  safeUrl.hash = safeFragment.value;
+
+  const hasSensitiveParameters = safeQuery.redacted || safeFragment.redacted;
+  const displayInput = hasCredentials || hasSensitiveParameters
+    ? "[URL contains sensitive data; redacted]"
+    : input;
+  const query = safeUrl.search || "None";
+
+  const suspiciousKeywords = [
+    "login",
+    "verify",
+    "update",
+    "account",
+    "bank",
+    "free",
+    "gift",
+    "password",
+    "wallet"
+  ];
+  const lowerInput = input.toLowerCase();
+  const hasSuspiciousKeyword = suspiciousKeywords.some(
+    keyword => lowerInput.includes(keyword)
+  );
+  const hasLongHost = hostname.length > 40;
+  const hasManySubdomains = hostname.split(".").length > 4;
+  const hasSingleLabelHost = !hostname.includes(".");
+  const hasNonStandardPort = Boolean(parsed.port);
+  const indicators = {
+    https: isHttps,
+    embeddedCredentials: hasCredentials,
+    sensitiveParameters: hasSensitiveParameters,
+    suspiciousKeywords: hasSuspiciousKeyword,
+    longHostname: hasLongHost,
+    manySubdomains: hasManySubdomains,
+    singleLabelHostname: hasSingleLabelHost,
+    nonStandardPort: hasNonStandardPort
+  };
+  const hasIndicators = !isHttps ||
+    hasCredentials ||
+    hasSensitiveParameters ||
+    hasSuspiciousKeyword ||
+    hasLongHost ||
+    hasManySubdomains ||
+    hasSingleLabelHost ||
+    hasNonStandardPort;
+  const riskLevel = hasIndicators
+    ? "⚠ Potentially suspicious indicators"
+    : "ℹ No obvious heuristic indicators";
+  const advice = hasIndicators
+    ? "Review the address carefully. These are structural heuristics, not a malware or reputation verdict."
+    : "No listed structural indicators were detected. This does not establish that the destination is trustworthy or safe.";
+
+  return {
+    originalInput: displayInput,
+    normalizedUrl: safeUrl.href,
+    protocol,
+    hostname,
+    path,
+    query,
+    riskLevel,
+    advice,
+    indicators
+  };
+}
+
+function isLinkAnalysisOutput(value) {
+  return value !== null &&
+    typeof value === "object" &&
+    typeof value.originalInput === "string" &&
+    typeof value.normalizedUrl === "string" &&
+    typeof value.protocol === "string" &&
+    typeof value.hostname === "string" &&
+    typeof value.path === "string" &&
+    typeof value.query === "string" &&
+    typeof value.riskLevel === "string" &&
+    typeof value.advice === "string" &&
+    value.indicators !== null &&
+    typeof value.indicators === "object" &&
+    Object.values(value.indicators).every(flag => typeof flag === "boolean");
+}
+
+function renderLinkAnalysis(analysis) {
+  const flags = analysis.indicators;
+  const isHttps = flags.https;
+  const hasCredentials = flags.embeddedCredentials;
+  const hasSensitiveParameters = flags.sensitiveParameters;
+  const hasSuspiciousKeyword = flags.suspiciousKeywords;
+  const hasLongHost = flags.longHostname;
+  const hasManySubdomains = flags.manySubdomains;
+  const hasSingleLabelHost = flags.singleLabelHostname;
+  const hasNonStandardPort = flags.nonStandardPort;
+
+  lastLinkAnalysisResult = [
+    "Link Analysis",
+    "Assessment: " + analysis.riskLevel,
+    "Original Input: " + analysis.originalInput,
+    "Normalized URL: " + analysis.normalizedUrl,
+    "Protocol: " + analysis.protocol,
+    "Hostname: " + analysis.hostname,
+    "Path: " + analysis.path,
+    "Query: " + analysis.query,
+    "HTTPS: " + (isHttps ? "Yes" : "No"),
+    "Embedded Credentials: " + (hasCredentials ? "Yes" : "No"),
+    "Sensitive URL Parameters: " + (hasSensitiveParameters ? "Yes (values redacted)" : "No"),
+    "Suspicious Keywords: " + (hasSuspiciousKeyword ? "Yes" : "No"),
+    "Long Hostname: " + (hasLongHost ? "Yes" : "No"),
+    "Many Subdomains: " + (hasManySubdomains ? "Yes" : "No"),
+    "Single-label Host: " + (hasSingleLabelHost ? "Yes" : "No"),
+    "Non-standard Port: " + (hasNonStandardPort ? "Yes" : "No"),
+    "Advice: " + analysis.advice,
+    "Limitations: No DNS, redirect, content, malware, or domain-reputation lookup."
+  ].join("\n");
+
+  linkAnalyzerResult.innerHTML = [
+    "🔗 Link Analysis",
+    "<b>Assessment:</b> " + sanitize(analysis.riskLevel),
+    "<b>Original Input:</b> " + sanitize(analysis.originalInput),
+    "<b>Normalized URL:</b> " + sanitize(analysis.normalizedUrl),
+    "<b>Protocol:</b> " + sanitize(analysis.protocol),
+    "<b>Hostname:</b> " + sanitize(analysis.hostname),
+    "<b>Path:</b> " + sanitize(analysis.path),
+    "<b>Query:</b> " + sanitize(analysis.query),
+    "<br><b>Structural checks:</b>",
+    (isHttps ? "✅" : "⚠") + " HTTPS",
+    (hasCredentials ? "⚠" : "✅") + " Embedded credentials",
+    (hasSensitiveParameters ? "⚠" : "✅") + " Sensitive URL parameters (values redacted)",
+    (hasSuspiciousKeyword ? "⚠" : "✅") + " Suspicious keywords",
+    (hasLongHost ? "⚠" : "✅") + " Hostname length",
+    (hasManySubdomains ? "⚠" : "✅") + " Subdomain count",
+    (hasSingleLabelHost ? "⚠" : "✅") + " Single-label hostname",
+    (hasNonStandardPort ? "⚠" : "✅") + " Non-standard port",
+    "<br><b>Advice:</b> " + sanitize(analysis.advice),
+    "<br><small>Heuristic only. No DNS, redirect, page-content, malware, or domain-reputation lookup. No result proves a URL is safe.</small>"
+  ].join("<br>");
+}
+
+function analyzeLink() {
+  const rawInput = linkInput.value;
+  const contracts = window.AbudiToolContracts;
+  let analysis;
+
+  if (contracts) {
+    const outcome = contracts.capture("link-analyzer", () => {
+      const input = contracts.validateString(rawInput, {
+        tool: "link-analyzer",
+        required: true,
+        requiredCode: "INPUT_REQUIRED",
+        trim: true
+      });
+      const data = inspectLinkAddress(input);
+      return contracts.validateOutput(data, isLinkAnalysisOutput, {
+        tool: "link-analyzer"
+      });
+    }, "LINK_ANALYSIS_FAILED");
+
+    lastLinkAnalysisEnvelope = outcome;
+    if (outcome.status === "failure") {
+      lastLinkAnalysisResult = "";
+      linkAnalyzerResult.textContent = outcome.error.code === "INPUT_REQUIRED"
+        ? "⚠ Please enter a URL or domain first."
+        : "❌ Invalid URL or unsupported URL scheme. Only HTTP and HTTPS links are supported.";
+      return;
+    }
+
+    analysis = outcome.data;
+  } else {
+    // Compatibility path preserves the previous behavior without the registry.
+    lastLinkAnalysisEnvelope = null;
+    const input = rawInput.trim();
+    if (!input) {
+      linkAnalyzerResult.textContent = "⚠ Please enter a URL or domain first.";
+      lastLinkAnalysisResult = "";
+      return;
+    }
+    try {
+      analysis = inspectLinkAddress(input);
+    } catch {
+      linkAnalyzerResult.textContent = "❌ Invalid URL or unsupported URL scheme. Only HTTP and HTTPS links are supported.";
+      lastLinkAnalysisResult = "";
+      return;
+    }
+  }
+
+  renderLinkAnalysis(analysis);
 }
 
 function clearLinkAnalysisResult() {
   linkInput.value = "";
   linkAnalyzerResult.textContent = "Waiting for link input...";
   lastLinkAnalysisResult = "";
+  lastLinkAnalysisEnvelope = null;
 }
+
 // ===== Hash Generator Pro =====
 const HASH_GENERATOR_MAX_BYTES = 1024 * 1024;
 const HASH_GENERATOR_ALGORITHMS = new Set(["SHA-1", "SHA-256"]);
