@@ -1759,6 +1759,53 @@ function response(payload, options = {}) {
   assert.equal(noDataWithAuthority.results[0].negativeEvidence.definitive, false);
   assert.match(service.format(noDataWithAuthority), /Authority records: 3/);
 
+  const noDataWithSoa = await service.lookup("www.cloudflare.com", {
+    types: ["TXT"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "www.cloudflare.com.", type: 16 }],
+      Authority: [{
+        name: "cloudflare.com.",
+        type: 6,
+        TTL: 120,
+        data: "ns.cloudflare.com. hostmaster.cloudflare.com. 1 3600 600 86400 300"
+      }]
+    })
+  });
+  assert.equal(noDataWithSoa.results[0].outcome, "no-data-candidate");
+  assert.deepEqual(
+    noDataWithSoa.results[0].negativeEvidence.soaCache,
+    {
+      owner: "cloudflare.com",
+      ttl: 120,
+      minimum: 300,
+      negativeTtlCandidateSeconds: 120,
+      basis: "RFC2308_MINIMUM_OF_SOA_TTL_AND_MINIMUM",
+      cryptographicallyValidated: false
+    },
+    "Negative cache TTL candidate must be min(SOA RR TTL, SOA.MINIMUM), explicitly unvalidated."
+  );
+
+  const noDataWithOutOfZoneSoa = await service.lookup("www.cloudflare.com", {
+    types: ["TXT"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "www.cloudflare.com.", type: 16 }],
+      Authority: [{
+        name: "attacker.example.net.",
+        type: 6,
+        TTL: 120,
+        data: "ns.example.net. hostmaster.example.net. 1 3600 600 86400 300"
+      }]
+    })
+  });
+  assert.equal(noDataWithOutOfZoneSoa.results[0].outcome, "no-data-candidate");
+  assert.equal(
+    noDataWithOutOfZoneSoa.results[0].negativeEvidence.soaCache,
+    null,
+    "An out-of-zone SOA must not be used to derive a negative cache TTL candidate."
+  );
+
   const cnameFollowUp = await service.lookup("alias.cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({
