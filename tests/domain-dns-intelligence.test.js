@@ -1785,6 +1785,25 @@ function response(payload, options = {}) {
     },
     "Negative cache TTL candidate must be min(SOA RR TTL, SOA.MINIMUM), explicitly unvalidated."
   );
+  assert.match(
+    service.format(noDataWithSoa),
+    /SOA negative-cache TTL candidate: min\\(SOA TTL 120s, SOA\\.MINIMUM 300s\\) = 120s; zone cloudflare\\.com/
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "www.cloudflare.com.", type: 16 }],
+      Authority: [{
+        name: "cloudflare.com.",
+        type: 6,
+        TTL: 120,
+        data: "ns.cloudflare.com. hostmaster.cloudflare.com. 1 3600 600 86400"
+      }]
+    }, "TXT", "www.cloudflare.com"),
+    error => error.message === "DNS_SOA_RDATA_INVALID",
+    "Malformed SOA numeric fields must not be accepted as negative-cache evidence."
+  );
 
   const noDataWithOutOfZoneSoa = await service.lookup("www.cloudflare.com", {
     types: ["TXT"],
