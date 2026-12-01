@@ -1505,6 +1505,16 @@
         lines.push("  No answer records returned");
       }
 
+      if (item.negativeEvidence?.soaCache) {
+        const soaCache = item.negativeEvidence.soaCache;
+        lines.push(
+          "  SOA negative-cache TTL candidate: min(SOA TTL " + soaCache.ttl +
+          "s, SOA.MINIMUM " + soaCache.minimum + "s) = " +
+          soaCache.negativeTtlCandidateSeconds + "s; zone " + soaCache.owner +
+          " (resolver-provided evidence; not cryptographically validated)."
+        );
+      }
+
       for (const record of item.records) {
         lines.push(
           "  " + record.type +
