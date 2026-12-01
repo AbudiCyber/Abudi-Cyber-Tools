@@ -32,6 +32,12 @@
     "contract",
     "operation"
   ]);
+  const ERROR_SOURCES = new Set([
+    "fallback",
+    "normalized-abort",
+    "typed",
+    "legacy"
+  ]);
 
   function assertToolName(tool) {
     if (typeof tool !== "string" || !TOOL_NAMES.has(tool)) {
@@ -97,6 +103,16 @@
     return "operation";
   }
 
+  function readErrorProperty(error, property) {
+    try {
+      return error === null || error === undefined
+        ? undefined
+        : error[property];
+    } catch {
+      return undefined;
+    }
+  }
+
   function createError(code, options = {}) {
     assertErrorCode(code);
     const tool = options.tool === undefined ? null : assertToolName(options.tool);
@@ -108,9 +124,16 @@
       throw new TypeError("TOOL_CONTRACT_ERROR_CATEGORY_INVALID");
     }
 
+    if (
+      options.retryable !== undefined &&
+      typeof options.retryable !== "boolean"
+    ) {
+      throw new TypeError("TOOL_CONTRACT_RETRYABILITY_INVALID");
+    }
+
     const retryable = options.retryable === undefined
       ? category === "transient" || category === "unavailable"
-      : options.retryable === true;
+      : options.retryable;
 
     const error = new Error(code);
     error.name = "AbudiToolError";
@@ -125,35 +148,43 @@
 
   function normalizeError(error, options = {}) {
     const tool = options.tool === undefined ? "domain-extractor" : assertToolName(options.tool);
-    const fallbackCode = assertErrorCode(options.fallbackCode || "OPERATION_FAILED");
+    const fallbackCode = assertErrorCode(
+      options.fallbackCode === undefined
+        ? "OPERATION_FAILED"
+        : options.fallbackCode
+    );
     let code = fallbackCode;
     let source = "fallback";
 
-    if (error && error.name === "AbortError") {
+    const errorName = readErrorProperty(error, "name");
+    const errorCode = readErrorProperty(error, "code");
+    const errorMessage = readErrorProperty(error, "message");
+
+    if (errorName === "AbortError") {
       code = "OPERATION_CANCELLED";
       source = "normalized-abort";
     } else if (
-      error &&
-      typeof error.code === "string" &&
-      ERROR_CODE_PATTERN.test(error.code)
+      typeof errorCode === "string" &&
+      ERROR_CODE_PATTERN.test(errorCode)
     ) {
-      code = error.code;
+      code = errorCode;
       source = "typed";
     } else if (
-      error &&
-      typeof error.message === "string" &&
-      ERROR_CODE_PATTERN.test(error.message)
+      typeof errorMessage === "string" &&
+      ERROR_CODE_PATTERN.test(errorMessage)
     ) {
       // Legacy modules encode stable error identifiers in Error.message.
-      code = error.message;
+      code = errorMessage;
       source = "legacy";
     }
 
-    const explicitCategory = error && CATEGORIES.has(error.category)
-      ? error.category
+    const errorCategory = readErrorProperty(error, "category");
+    const explicitCategory = CATEGORIES.has(errorCategory)
+      ? errorCategory
       : inferCategory(code);
-    const retryable = error && typeof error.retryable === "boolean"
-      ? error.retryable
+    const errorRetryable = readErrorProperty(error, "retryable");
+    const retryable = typeof errorRetryable === "boolean"
+      ? errorRetryable
       : explicitCategory === "transient" || explicitCategory === "unavailable";
 
     return Object.freeze({
@@ -197,14 +228,31 @@
   }
 
   function validateInteger(value, options = {}) {
+    const typeCode = assertErrorCode(
+      options.typeCode === undefined ? "INPUT_TYPE_INVALID" : options.typeCode
+    );
+    const rangeCode = assertErrorCode(
+      options.rangeCode === undefined ? "INPUT_OUT_OF_RANGE" : options.rangeCode
+    );
+    const min = options.min;
+    const max = options.max;
+
+    if (
+      (min !== undefined && !Number.isSafeInteger(min)) ||
+      (max !== undefined && !Number.isSafeInteger(max)) ||
+      (min !== undefined && max !== undefined && min > max)
+    ) {
+      throw new TypeError("TOOL_CONTRACT_INTEGER_RANGE_INVALID");
+    }
+
     if (!Number.isSafeInteger(value)) {
-      throw createError(options.typeCode || "INPUT_TYPE_INVALID", { tool: options.tool });
+      throw createError(typeCode, { tool: options.tool });
     }
     if (
-      (options.min !== undefined && value < options.min) ||
-      (options.max !== undefined && value > options.max)
+      (min !== undefined && value < min) ||
+      (max !== undefined && value > max)
     ) {
-      throw createError(options.rangeCode || "INPUT_OUT_OF_RANGE", { tool: options.tool });
+      throw createError(rangeCode, { tool: options.tool });
     }
     return value;
   }
@@ -258,27 +306,37 @@
   }
 
   function isResult(value, expectedTool) {
-    if (
-      !value ||
-      typeof value !== "object" ||
-      value.version !== RESULT_VERSION ||
-      !TOOL_NAMES.has(value.tool) ||
-      !["success", "failure"].includes(value.status)
-    ) return false;
+    try {
+      if (
+        !value ||
+        typeof value !== "object" ||
+        value.version !== RESULT_VERSION ||
+        typeof value.tool !== "string" ||
+        !TOOL_NAMES.has(value.tool) ||
+        (expectedTool !== undefined && value.tool !== expectedTool) ||
+        (value.status !== "success" && value.status !== "failure")
+      ) return false;
 
-    if (expectedTool !== undefined && value.tool !== expectedTool) return false;
+      if (value.status === "success") {
+        return value.error === null && value.data !== undefined;
+      }
 
-    if (value.status === "success") {
-      return value.error === null && value.data !== undefined;
+      const error = value.error;
+      return value.data === null &&
+        error !== null &&
+        typeof error === "object" &&
+        error.tool === value.tool &&
+        typeof error.code === "string" &&
+        ERROR_CODE_PATTERN.test(error.code) &&
+        typeof error.category === "string" &&
+        CATEGORIES.has(error.category) &&
+        typeof error.retryable === "boolean" &&
+        typeof error.source === "string" &&
+        ERROR_SOURCES.has(error.source);
+    } catch {
+      // A result predicate must reject malformed or hostile values, not throw.
+      return false;
     }
-
-    return value.data === null &&
-      value.error !== null &&
-      typeof value.error === "object" &&
-      value.error.tool === value.tool &&
-      ERROR_CODE_PATTERN.test(value.error.code) &&
-      CATEGORIES.has(value.error.category) &&
-      typeof value.error.retryable === "boolean";
   }
 
   function assertResult(value, expectedTool) {
@@ -300,11 +358,11 @@
       const data = operation();
       const then = data && data.then;
       if (typeof then === "function") {
-        // capture() is synchronous. Observe the async result's rejection before
-        // returning the contract failure so callers do not create unhandled
-        // rejections by accidentally passing an async operation.
+        // capture() is synchronous. Assimilate the thenable with both callbacks
+        // so a later rejection is observed without violating the thenable API.
         try {
-          then.call(data, undefined, () => {});
+          new Promise((resolve, reject) => then.call(data, resolve, reject))
+            .catch(() => {});
         } catch {
           // A malformed thenable is still an unsupported async result.
         }

@@ -28,6 +28,10 @@ try {
   assert.equal(typedError.tool, "email-validator");
   assert.equal(typedError.category, "validation");
   assert.equal(typedError.retryable, false);
+  assert.throws(
+    () => contracts.createError("DNS_TIMEOUT", { retryable: "yes" }),
+    error => error.message === "TOOL_CONTRACT_RETRYABILITY_INVALID"
+  );
 
   const transientError = contracts.createError("DNS_TIMEOUT", {
     tool: "dns-intelligence"
@@ -129,6 +133,22 @@ try {
     }),
     error => error.code === "INPUT_OUT_OF_RANGE"
   );
+  assert.throws(
+    () => contracts.validateInteger(12, { min: NaN }),
+    error => error.message === "TOOL_CONTRACT_INTEGER_RANGE_INVALID"
+  );
+  assert.throws(
+    () => contracts.validateInteger(12, { max: 8, min: 9 }),
+    error => error.message === "TOOL_CONTRACT_INTEGER_RANGE_INVALID"
+  );
+  assert.throws(
+    () => contracts.validateInteger(12, { max: 8.5 }),
+    error => error.message === "TOOL_CONTRACT_INTEGER_RANGE_INVALID"
+  );
+  assert.throws(
+    () => contracts.validateInteger(12, { typeCode: "bad" }),
+    error => error.message === "TOOL_CONTRACT_ERROR_CODE_INVALID"
+  );
   assert.equal(
     contracts.validateOneOf("SHA-256", ["SHA-1", "SHA-256"], {
       tool: "hash-generator"
@@ -154,6 +174,54 @@ try {
   assert.equal(Object.isFrozen(success), true);
   assert.equal(contracts.isResult(success, "base64"), true);
   assert.equal(contracts.isResult(success, "email-validator"), false);
+  assert.equal(contracts.isResult({ ...success, tool: "unknown-tool" }), false);
+
+  const malformedSymbolCode = {
+    version: 1,
+    tool: "base64",
+    status: "failure",
+    data: null,
+    error: {
+      tool: "base64",
+      code: Symbol("INVALID_CODE"),
+      category: "validation",
+      retryable: false,
+      source: "typed"
+    }
+  };
+  assert.equal(contracts.isResult(malformedSymbolCode), false);
+
+  const malformedSource = {
+    version: 1,
+    tool: "base64",
+    status: "failure",
+    data: null,
+    error: {
+      tool: "base64",
+      code: "INVALID_BASE64_FORMAT",
+      category: "validation",
+      retryable: false,
+      source: "unknown"
+    }
+  };
+  assert.equal(contracts.isResult(malformedSource), false);
+
+  const throwingGetterResult = {
+    version: 1,
+    tool: "base64",
+    status: "failure",
+    data: null,
+    error: {
+      tool: "base64",
+      category: "validation",
+      retryable: false,
+      source: "typed"
+    }
+  };
+  Object.defineProperty(throwingGetterResult.error, "code", {
+    get() { throw new Error("UNTRUSTED_RESULT_GETTER"); }
+  });
+  assert.equal(contracts.isResult(throwingGetterResult), false);
 
   const failure = contracts.failure(
     "base64",
@@ -189,6 +257,19 @@ try {
   const asyncMisuse = contracts.capture("dns-intelligence", () => Promise.resolve("bad"));
   assert.equal(asyncMisuse.status, "failure");
   assert.equal(asyncMisuse.error.code, "OUTPUT_ASYNC_OPERATION_NOT_SUPPORTED");
+
+  const throwingError = {};
+  for (const property of ["name", "code", "message", "category", "retryable"]) {
+    Object.defineProperty(throwingError, property, {
+      get() { throw new Error("HOSTILE_ERROR_GETTER"); }
+    });
+  }
+  const hostileFailure = contracts.capture("text-analyzer", () => {
+    throw throwingError;
+  }, "TEXT_ANALYSIS_FAILED");
+  assert.equal(hostileFailure.status, "failure");
+  assert.equal(hostileFailure.error.code, "TEXT_ANALYSIS_FAILED");
+  assert.equal(hostileFailure.error.source, "fallback");
 
   console.log("Shared tool contracts regression test: PASS");
 } finally {
@@ -232,10 +313,35 @@ async function verifyAsyncCapture() {
 
       rejectPending(new Error("DNS_ASYNC_REJECTION"));
       await new Promise(resolve => setImmediate(resolve));
+
+      let thenableCallbacksValid = false;
+      const rejectedThenable = {
+        then(resolve, reject) {
+          thenableCallbacksValid =
+            typeof resolve === "function" && typeof reject === "function";
+          setImmediate(() => reject(new Error("THENABLE_ASYNC_REJECTION")));
+        }
+      };
+      const capturedThenableFailure = contracts.capture(
+        "dns-intelligence",
+        () => rejectedThenable
+      );
+      assert.equal(capturedThenableFailure.status, "failure");
+      assert.equal(
+        capturedThenableFailure.error.code,
+        "OUTPUT_ASYNC_OPERATION_NOT_SUPPORTED"
+      );
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(
+        thenableCallbacksValid,
+        true,
+        "Thenable assimilation must provide both standard callbacks."
+      );
+
       assert.deepEqual(
         unhandledRejections,
         [],
-        "Synchronous capture must observe rejected async operations."
+        "Synchronous capture must observe rejected promises and thenables."
       );
     } finally {
       process.removeListener("unhandledRejection", onUnhandledRejection);
