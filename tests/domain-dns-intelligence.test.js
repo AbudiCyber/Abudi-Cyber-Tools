@@ -1774,7 +1774,7 @@ function response(payload, options = {}) {
   });
   assert.equal(noDataWithSoa.results[0].outcome, "no-data-candidate");
   assert.deepEqual(
-    noDataWithSoa.results[0].negativeEvidence.soaCache,
+    { ...noDataWithSoa.results[0].negativeEvidence.soaCache },
     {
       owner: "cloudflare.com",
       ttl: 120,
