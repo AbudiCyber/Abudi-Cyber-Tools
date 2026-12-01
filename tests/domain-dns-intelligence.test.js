@@ -1847,9 +1847,15 @@ function response(payload, options = {}) {
     ".",
     "NXDOMAIN diagnostics must preserve the root target rather than rendering an empty hostname."
   );
+  const rootAliasTargetNxdomainReport = service.format(rootAliasTargetNxdomain);
   assert.match(
-    service.format(rootAliasTargetNxdomain),
-    /terminal target \. does not exist/
+    rootAliasTargetNxdomainReport,
+    /terminal target \. was reported nonexistent by the resolver \(not independently validated\)/
+  );
+  assert.doesNotMatch(
+    rootAliasTargetNxdomainReport,
+    /terminal target \. does not exist/,
+    "A resolver-reported NXDOMAIN must not be presented as independent proof."
   );
 
   const badContentType = await service.lookup("cloudflare.com", {
