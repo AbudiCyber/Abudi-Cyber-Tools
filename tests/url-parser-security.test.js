@@ -6,13 +6,19 @@ const { JSDOM } = require("jsdom");
 const root = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const script = fs.readFileSync(path.join(root, "script.js"), "utf8");
+const contractsSource = fs.readFileSync(path.join(root, "tool-contracts-v1-9.js"), "utf8");
 const dom = new JSDOM(html, { runScripts: "outside-only", url: "https://example.test/" });
 
 try {
   const { window } = dom;
   const input = window.document.getElementById("urlParserInput");
   const result = window.document.getElementById("urlParserResult");
-  window.eval(script + "\nwindow.__urlParserState = () => lastUrlParserResult;");
+  window.eval(contractsSource);
+  window.eval(
+    script +
+    "\nwindow.__urlParserState = () => lastUrlParserResult; " +
+    "window.__urlParserEnvelope = () => lastUrlParserEnvelope;"
+  );
 
   input.value = "example.com/path?q=hello#section";
   window.parseURL();
@@ -20,6 +26,9 @@ try {
   assert.match(window.__urlParserState(), /Protocol: https:/);
   assert.match(window.__urlParserState(), /Hostname: example.com/);
   assert.match(window.__urlParserState(), /Credentials: None/);
+  assert.equal(window.__urlParserEnvelope().tool, "url-parser");
+  assert.equal(window.__urlParserEnvelope().status, "success");
+  assert.equal(window.AbudiToolContracts.isResult(window.__urlParserEnvelope(), "url-parser"), true);
 
   input.value = "http://example.com:8080/a";
   window.parseURL();
@@ -45,6 +54,15 @@ try {
   assert.match(window.__urlParserState(), /token=\[REDACTED\]/);
   assert.match(window.__urlParserState(), /URL contains sensitive data; redacted/);
 
+  input.value = "https://example.com/path?api%5Fkey=encoded-secret&token=first-secret&token=second-secret&mode=read#refresh%5Ftoken=fragment-secret";
+  window.parseURL();
+  const redactedReport = window.__urlParserState();
+  assert.doesNotMatch(redactedReport, /encoded-secret|first-secret|second-secret|fragment-secret/);
+  assert.match(redactedReport, /api%5Fkey=\[REDACTED\]/);
+  assert.match(redactedReport, /token=\[REDACTED\]/);
+  assert.match(redactedReport, /mode=read/);
+  assert.equal(JSON.stringify(window.__urlParserEnvelope()).includes("fragment-secret"), false);
+
   for (const invalid of [
     "ftp://example.com",
     "javascript:alert(1)",
@@ -58,6 +76,7 @@ try {
     input.value = invalid;
     window.parseURL();
     assert.equal(window.__urlParserState(), "", invalid);
+    assert.equal(window.__urlParserEnvelope().status, "failure");
     assert.match(result.textContent, /Only HTTP and HTTPS|Invalid URL|control characters/, invalid);
   }
 
@@ -77,6 +96,7 @@ try {
   window.clearUrlParserResult();
   assert.equal(input.value, "");
   assert.equal(window.__urlParserState(), "");
+  assert.equal(window.__urlParserEnvelope(), null);
   assert.match(result.textContent, /Waiting for URL input/);
 
   console.log("URL parser protocol and credential regression test: PASS");

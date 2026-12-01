@@ -32,8 +32,5 @@ jobs:
       - name: Validate all repository JavaScript syntax
         run: npm run check:js-syntax
 
-      - name: Validate shared tool contracts
-        run: npm run test:tool-contracts
-
-      - name: Run every tool and integration regression test
+      - name: Run shared contracts and every tool integration regression test
         run: npm run test:all
