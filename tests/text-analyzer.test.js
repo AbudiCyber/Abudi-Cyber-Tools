@@ -81,6 +81,14 @@ try {
   assert.equal(window.__textEnvelope().data.numbers, 3);
   assert.equal(window.__textEnvelope().data.symbols, 1);
 
+  input.value = "\uD800";
+  window.analyzeText();
+  assert.equal(window.__textEnvelope().status, "failure");
+  assert.equal(window.__textEnvelope().error.code, "INVALID_UTF16_INPUT");
+  assert.equal(window.__textEnvelope().error.category, "validation");
+  assert.equal(window.__textState(), "");
+  assert.match(result.textContent, /unpaired UTF-16 surrogate/i);
+
   input.value = "first\r\nsecond\rthird\nfourth";
   window.analyzeText();
   assert.match(result.textContent, /Lines: 4/);

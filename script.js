@@ -45,6 +45,7 @@ let lastUrlCodecEnvelope = null;
 let lastIpAnalysisResult = "";
 let lastIpAnalysisEnvelope = null;
 let lastFileHash = "";
+let lastFileHashEnvelope = null;
 let lastFileName = "";
 let lastFileReport = "";
 
@@ -100,36 +101,48 @@ function isWellFormedUnicodeText(text) {
   return true;
 }
 
-function encodeUnicodeBase64(text) {
-  if (typeof text !== "string") throw new Error("INVALID_BASE64_INPUT");
-  if (text.length > BASE64_MAX_UTF8_BYTES * 2) {
-    throw new Error("INPUT_TOO_LARGE");
+function getUtf8ByteLength(text, maxBytes) {
+  if (typeof text !== "string") throw new Error("INVALID_UTF8_INPUT");
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+    throw new Error("INVALID_UTF8_LIMIT");
   }
-  if (!isWellFormedUnicodeText(text)) {
-    throw new Error("INVALID_UTF16_INPUT");
+  if (text.length > maxBytes) throw new Error("INPUT_TOO_LARGE");
+  if (!isWellFormedUnicodeText(text)) throw new Error("INVALID_UTF16_INPUT");
+
+  let byteLength = 0;
+  for (let i = 0; i < text.length; i++) {
+    const codeUnit = text.charCodeAt(i);
+    let codePoint = codeUnit;
+    if (codeUnit >= 0xD800 && codeUnit <= 0xDBFF) {
+      const low = text.charCodeAt(i + 1);
+      codePoint = 0x10000 + ((codeUnit - 0xD800) << 10) + (low - 0xDC00);
+      i += 1;
+    }
+
+    byteLength += codePoint <= 0x7F ? 1 :
+      codePoint <= 0x7FF ? 2 :
+        codePoint <= 0xFFFF ? 3 : 4;
+
+    if (byteLength > maxBytes) throw new Error("INPUT_TOO_LARGE");
   }
+  return byteLength;
+}
+
+function encodeBoundedUtf8Text(text, maxBytes) {
+  const expectedByteLength = getUtf8ByteLength(text, maxBytes);
   if (typeof TextEncoder !== "function") {
     throw new Error("TEXT_ENCODER_UNAVAILABLE");
   }
-
-  const encoder = new TextEncoder();
-  let bytes;
-  if (typeof encoder.encodeInto === "function") {
-    // A fixed-size target bounds UTF-8 allocation before encoding completes.
-    const boundedBuffer = new Uint8Array(BASE64_MAX_UTF8_BYTES + 1);
-    const result = encoder.encodeInto(text, boundedBuffer);
-    if (result.read !== text.length || result.written > BASE64_MAX_UTF8_BYTES) {
-      throw new Error("INPUT_TOO_LARGE");
-    }
-    bytes = boundedBuffer.subarray(0, result.written);
-  } else {
-    // Compatibility fallback; input length is bounded above before allocation.
-    bytes = encoder.encode(text);
-    if (bytes.byteLength > BASE64_MAX_UTF8_BYTES) {
-      throw new Error("INPUT_TOO_LARGE");
-    }
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.byteLength !== expectedByteLength) {
+    throw new Error("UTF8_ENCODING_LENGTH_MISMATCH");
   }
+  return bytes;
+}
 
+function encodeUnicodeBase64(text) {
+  if (typeof text !== "string") throw new Error("INVALID_BASE64_INPUT");
+  const bytes = encodeBoundedUtf8Text(text, BASE64_MAX_UTF8_BYTES);
   let binary = "";
   const chunkSize = 0x8000;
   for (let offset = 0; offset < bytes.length; offset += chunkSize) {
@@ -220,6 +233,9 @@ async function copyLogicalValue(value, resultBox, successMessage) {
 const TEXT_ANALYZER_MAX_CODE_POINTS = 5000;
 
 function measureTextMetrics(rawText) {
+  if (!isWellFormedUnicodeText(rawText)) {
+    throw new Error("INVALID_UTF16_INPUT");
+  }
   const codePoints = Array.from(rawText);
   return {
     characters: codePoints.length,
@@ -325,7 +341,9 @@ function analyzeText() {
         ? "⚠ Please enter text first."
         : outcome.error.code === "TEXT_INPUT_TOO_LONG"
           ? "⚠ Text is too long. Maximum supported length is 5000 Unicode code points."
-          : "❌ Text analysis failed. Please review the input and try again.";
+          : outcome.error.code === "INVALID_UTF16_INPUT"
+            ? "⚠ Text contains an unpaired UTF-16 surrogate and is not well-formed Unicode."
+            : "❌ Text analysis failed. Please review the input and try again.";
       return;
     }
     metrics = outcome.data;
@@ -335,6 +353,11 @@ function analyzeText() {
     lastTextAnalysisEnvelope = null;
     if (!rawText.trim()) {
       textAnalyzerResult.textContent = "⚠ Please enter text first.";
+      lastTextAnalysisResult = "";
+      return;
+    }
+    if (!isWellFormedUnicodeText(rawText)) {
+      textAnalyzerResult.textContent = "⚠ Text contains an unpaired UTF-16 surrogate and is not well-formed Unicode.";
       lastTextAnalysisResult = "";
       return;
     }
@@ -879,13 +902,17 @@ async function computeHashOutput(rawInput, rawAlgorithm, contracts) {
     throw createHashGeneratorError("UNSUPPORTED_HASH_ALGORITHM", contracts, "unsupported");
   }
 
-  if (typeof TextEncoder !== "function") {
-    throw createHashGeneratorError("CRYPTO_UNAVAILABLE", contracts, "unavailable");
-  }
-
-  const data = new TextEncoder().encode(input);
-  if (data.byteLength > HASH_GENERATOR_MAX_BYTES) {
-    throw createHashGeneratorError("INPUT_TOO_LARGE", contracts, "validation");
+  let data;
+  try {
+    data = encodeBoundedUtf8Text(input, HASH_GENERATOR_MAX_BYTES);
+  } catch (error) {
+    const code = error && typeof error.message === "string"
+      ? error.message
+      : "HASH_INPUT_ENCODING_FAILED";
+    const category = code === "INPUT_TOO_LARGE" || code === "INVALID_UTF16_INPUT"
+      ? "validation"
+      : "unavailable";
+    throw createHashGeneratorError(code, contracts, category);
   }
 
   const cryptoApi = globalThis.crypto;
@@ -933,7 +960,9 @@ function showHashFailure(code) {
     hashResult.textContent = "❌ Unsupported hash algorithm.";
   } else if (code === "INPUT_TOO_LARGE") {
     hashResult.textContent = "⚠ Input is too large. Maximum supported size is 1 MiB of UTF-8 data.";
-  } else if (code === "CRYPTO_UNAVAILABLE") {
+  } else if (code === "INVALID_UTF16_INPUT") {
+    hashResult.textContent = "❌ Text contains an unpaired UTF-16 surrogate and cannot be hashed as UTF-8.";
+  } else if (code === "CRYPTO_UNAVAILABLE" || code === "TEXT_ENCODER_UNAVAILABLE") {
     hashResult.textContent = "❌ Hash generation is unavailable in this browser context. Open Abudi over HTTPS or use a browser that supports Web Crypto.";
   } else {
     hashResult.textContent = "❌ Hash generation failed. The browser cryptographic operation could not be completed.";
@@ -1883,6 +1912,7 @@ function invalidateFileHashRequest() {
   lastFileHash = "";
   lastFileName = "";
   lastFileReport = "";
+  lastFileHashEnvelope = null;
 }
 
 function handleFileHashSelectionChange() {
@@ -1892,77 +1922,205 @@ function handleFileHashSelectionChange() {
     : "Waiting for file input...";
 }
 
-async function generateFileHash() {
-  const requestId = ++fileHashRequestId;
-  const file = fileHashInput.files && fileHashInput.files[0];
+function createFileHashError(code, contracts, category) {
+  return contracts
+    ? contracts.createError(code, { tool: "file-hash-checker", category })
+    : new Error(code);
+}
 
-  // Never leave a previous file's hash available while a new request is running.
-  lastFileHash = "";
-  lastFileName = "";
-  lastFileReport = "";
+function isFileHashOutput(value) {
+  return value !== null &&
+    typeof value === "object" &&
+    value.algorithm === "SHA-256" &&
+    typeof value.digest === "string" &&
+    /^[a-f0-9]{64}$/.test(value.digest) &&
+    typeof value.fileName === "string" &&
+    typeof value.fileType === "string" &&
+    Number.isSafeInteger(value.fileSize) &&
+    value.fileSize >= 0 &&
+    value.fileSize <= FILE_HASH_MAX_BYTES &&
+    typeof value.lastModified === "string" &&
+    value.securityNote !== null &&
+    typeof value.securityNote === "object" &&
+    typeof value.securityNote.icon === "string" &&
+    typeof value.securityNote.title === "string" &&
+    typeof value.securityNote.message === "string";
+}
 
+async function computeFileHashOutput(file, contracts) {
   if (!file) {
-    fileHashResult.innerHTML = "⚠ Please choose a file first.";
-    return;
+    throw createFileHashError("FILE_INPUT_REQUIRED", contracts, "validation");
   }
-
-  if (!Number.isFinite(file.size) || file.size < 0 || file.size > FILE_HASH_MAX_BYTES) {
-    fileHashResult.innerHTML = `⚠ File is too large or has an invalid size.<br><br><b>Maximum supported size:</b> ${formatFileSize(FILE_HASH_MAX_BYTES)}<br><b>Your file size:</b> ${formatFileSize(file.size)}<br><br>🛡️ The limit helps reduce memory pressure and browser instability, especially on mobile devices.`;
-    return;
+  if (!Number.isSafeInteger(file.size) || file.size < 0) {
+    throw createFileHashError("FILE_SIZE_INVALID", contracts, "validation");
+  }
+  if (file.size > FILE_HASH_MAX_BYTES) {
+    throw createFileHashError("FILE_TOO_LARGE", contracts, "validation");
   }
 
   const cryptoApi = globalThis.crypto;
   if (!cryptoApi || !cryptoApi.subtle || typeof cryptoApi.subtle.digest !== "function") {
-    fileHashResult.innerHTML = "❌ SHA-256 is unavailable in this browser context. Open Abudi over HTTPS or use a browser that supports Web Crypto.";
-    return;
+    throw createFileHashError("CRYPTO_UNAVAILABLE", contracts, "unavailable");
   }
   if (typeof file.arrayBuffer !== "function") {
-    fileHashResult.innerHTML = "❌ This browser cannot read the selected file. Try a current browser.";
+    throw createFileHashError("FILE_READ_UNAVAILABLE", contracts, "unavailable");
+  }
+
+  const buffer = await file.arrayBuffer();
+  if (
+    !buffer ||
+    Object.prototype.toString.call(buffer) !== "[object ArrayBuffer]" ||
+    !Number.isSafeInteger(buffer.byteLength)
+  ) {
+    throw createFileHashError("FILE_READ_INVALID", contracts, "operation");
+  }
+  if (buffer.byteLength !== file.size) {
+    throw createFileHashError("FILE_SIZE_MISMATCH", contracts, "validation");
+  }
+  if (buffer.byteLength > FILE_HASH_MAX_BYTES) {
+    throw createFileHashError("FILE_TOO_LARGE", contracts, "validation");
+  }
+
+  const hashBuffer = await cryptoApi.subtle.digest("SHA-256", buffer);
+  const hashBytes = new Uint8Array(hashBuffer);
+  if (hashBytes.byteLength !== 32) {
+    throw createFileHashError("OUTPUT_HASH_LENGTH_INVALID", contracts, "contract");
+  }
+
+  const hashHex = Array.from(hashBytes)
+    .map(byte => byte.toString(16).padStart(2, "0"))
+    .join("");
+  const safeFileName = sanitizeReportField(file.name);
+  const fileType = sanitizeReportField(file.type || "Unknown") || "Unknown";
+  const lastModified = Number.isFinite(file.lastModified)
+    ? sanitizeReportField(formatDate(file.lastModified))
+    : "Unknown";
+  const securityNote = getFileSecurityNote(file);
+
+  const output = {
+    algorithm: "SHA-256",
+    digest: hashHex,
+    fileName: safeFileName,
+    fileType,
+    fileSize: file.size,
+    lastModified,
+    securityNote: {
+      icon: securityNote.icon,
+      title: sanitizeReportField(securityNote.title),
+      message: sanitizeReportField(securityNote.message)
+    }
+  };
+
+  return contracts
+    ? contracts.validateOutput(output, isFileHashOutput, { tool: "file-hash-checker" })
+    : output;
+}
+
+function renderFileHashOutput(output) {
+  lastFileHash = output.digest;
+  lastFileName = output.fileName;
+  const fileSizeFormatted = formatFileSize(output.fileSize);
+  const generatedAt = new Date().toLocaleString();
+
+  lastFileReport = [
+    "File Hash Report",
+    "Generated: " + generatedAt,
+    "Algorithm: " + output.algorithm,
+    "File Name: " + output.fileName,
+    "File Type: " + output.fileType,
+    "File Size: " + fileSizeFormatted + " (" + output.fileSize + " bytes)",
+    "Last Modified: " + output.lastModified,
+    "SHA-256: " + output.digest,
+    "",
+    "Security Notes:",
+    "- The file was processed locally in the browser.",
+    "- The file was not uploaded.",
+    "- The file was not executed.",
+    "- This tool generates a hash only; it does not claim the file is virus-free.",
+    "- Security warning: " + output.securityNote.title + " - " + output.securityNote.message
+  ].join("\n");
+
+  fileHashResult.innerHTML =
+    "📂 File Hash<br><br><b>File Name:</b> " + sanitize(output.fileName) +
+    "<br><b>File Type:</b> " + sanitize(output.fileType) +
+    "<br><b>File Size:</b> " + sanitize(fileSizeFormatted) +
+    " (" + output.fileSize + " bytes)" +
+    "<br><b>Last Modified:</b> " + sanitize(output.lastModified) +
+    "<br><br>" + sanitize(output.securityNote.icon) +
+    " <b>" + sanitize(output.securityNote.title) + ":</b> " +
+    sanitize(output.securityNote.message) +
+    "<br><br>🛡️ <b>Privacy:</b> Local-only. The file is not uploaded and not executed." +
+    "<br>⚠️ <b>Important:</b> Hash generated successfully, but this is not an antivirus scan and does not prove the file is safe." +
+    "<br><br><b>SHA-256:</b><br><br>" + codeBlock(output.digest);
+}
+
+function showFileHashFailure(code, file) {
+  const actualSize = file && Number.isFinite(file.size) && file.size >= 0
+    ? formatFileSize(file.size)
+    : "Unknown";
+  lastFileHash = "";
+  lastFileName = "";
+  lastFileReport = "";
+
+  if (code === "FILE_INPUT_REQUIRED") {
+    fileHashResult.textContent = "⚠ Please choose a file first.";
+  } else if (code === "FILE_TOO_LARGE" || code === "FILE_SIZE_INVALID") {
+    fileHashResult.textContent =
+      "⚠ File is too large or has an invalid size.\n\nMaximum supported size: " +
+      formatFileSize(FILE_HASH_MAX_BYTES) + "\nYour file size: " + actualSize +
+      "\n\nThe limit helps reduce memory pressure and browser instability.";
+  } else if (code === "CRYPTO_UNAVAILABLE") {
+    fileHashResult.textContent = "❌ SHA-256 is unavailable in this browser context. Open Abudi over HTTPS or use a browser that supports Web Crypto.";
+  } else if (code === "FILE_READ_UNAVAILABLE" || code === "FILE_READ_INVALID" || code === "FILE_SIZE_MISMATCH") {
+    fileHashResult.textContent = "❌ This browser could not read the selected file consistently. Try selecting the file again.";
+  } else if (code === "OUTPUT_HASH_LENGTH_INVALID" || code === "OUTPUT_CONTRACT_INVALID") {
+    fileHashResult.textContent = "❌ The cryptographic operation returned an invalid result. No hash was accepted.";
+  } else {
+    fileHashResult.textContent = "❌ Failed to generate file hash. The file could not be read or the browser's cryptographic operation failed.";
+  }
+}
+
+async function generateFileHash() {
+  const requestId = ++fileHashRequestId;
+  const file = fileHashInput.files && fileHashInput.files[0];
+  const contracts = window.AbudiToolContracts;
+
+  lastFileHash = "";
+  lastFileName = "";
+  lastFileReport = "";
+  lastFileHashEnvelope = null;
+  fileHashResult.textContent = "⏳ Generating SHA-256 locally...";
+
+  if (contracts) {
+    const outcome = await contracts.captureAsync(
+      "file-hash-checker",
+      () => computeFileHashOutput(file, contracts),
+      "FILE_HASH_FAILED"
+    );
+
+    if (requestId !== fileHashRequestId) return;
+
+    lastFileHashEnvelope = outcome;
+    if (outcome.status === "failure") {
+      showFileHashFailure(outcome.error.code, file);
+      return;
+    }
+
+    renderFileHashOutput(outcome.data);
     return;
   }
 
+  // Compatibility path for isolated callers without the shared registry.
   try {
-    fileHashResult.innerHTML = "⏳ Generating SHA-256 locally...";
-    const buffer = await file.arrayBuffer();
+    const output = await computeFileHashOutput(file, null);
     if (requestId !== fileHashRequestId) return;
-
-    const hashBuffer = await cryptoApi.subtle.digest("SHA-256", buffer);
+    renderFileHashOutput(output);
+  } catch (error) {
     if (requestId !== fileHashRequestId) return;
-
-    const hashBytes = new Uint8Array(hashBuffer);
-    if (hashBytes.length !== 32) {
-      throw new Error("Unexpected SHA-256 digest length");
-    }
-    const hashHex = Array.from(hashBytes).map(byte => byte.toString(16).padStart(2, "0")).join("");
-    const securityNote = getFileSecurityNote(file);
-    const fileType = file.type || "Unknown";
-    const fileSizeFormatted = formatFileSize(file.size);
-    const lastModified = formatDate(file.lastModified);
-
-    lastFileHash = hashHex;
-    lastFileName = file.name;
-    lastFileReport = `File Hash Report
-Generated: ${new Date().toLocaleString()}
-File Name: ${sanitizeReportField(file.name)}
-File Type: ${sanitizeReportField(fileType)}
-File Size: ${fileSizeFormatted} (${file.size} bytes)
-Last Modified: ${lastModified}
-SHA-256: ${hashHex}
-
-Security Notes:
-- The file was processed locally in the browser.
-- The file was not uploaded.
-- The file was not executed.
-- This tool generates a hash only; it does not claim the file is virus-free.
-- Security warning: ${securityNote.title} - ${securityNote.message}`;
-
-    fileHashResult.innerHTML = `📂 File Hash<br><br><b>File Name:</b> ${sanitize(file.name)}<br><b>File Type:</b> ${sanitize(fileType)}<br><b>File Size:</b> ${sanitize(fileSizeFormatted)} (${file.size} bytes)<br><b>Last Modified:</b> ${sanitize(lastModified)}<br><br>${securityNote.icon} <b>${sanitize(securityNote.title)}:</b> ${sanitize(securityNote.message)}<br><br>🛡️ <b>Privacy:</b> Local-only. The file is not uploaded and not executed.<br>⚠️ <b>Important:</b> Hash generated successfully, but this is not an antivirus scan and does not prove the file is safe.<br><br><b>SHA-256:</b><br><br>${codeBlock(hashHex)}`;
-  } catch {
-    if (requestId !== fileHashRequestId) return;
-    fileHashResult.innerHTML = "❌ Failed to generate file hash. The file could not be read or the browser's cryptographic operation failed.";
-    lastFileHash = "";
-    lastFileName = "";
-    lastFileReport = "";
+    const code = error && typeof error.message === "string"
+      ? error.message
+      : "FILE_HASH_FAILED";
+    showFileHashFailure(code, file);
   }
 }
 

@@ -130,6 +130,14 @@ async function main() {
     assert.equal(window.__hashEnvelope().status, "failure");
     assert.equal(window.__hashEnvelope().error.code, "INPUT_REQUIRED");
 
+    input.value = "\uD800";
+    await window.generateHash();
+    assert.equal(window.__hashEnvelope().status, "failure");
+    assert.equal(window.__hashEnvelope().error.code, "INVALID_UTF16_INPUT");
+    assert.equal(window.__hashEnvelope().error.category, "validation");
+    assert.equal(window.__hashState().value, "");
+    assert.match(result.textContent, /unpaired UTF-16 surrogate/i);
+
     const unsupportedOption = window.document.createElement("option");
     unsupportedOption.value = "MD5";
     unsupportedOption.textContent = "MD5";

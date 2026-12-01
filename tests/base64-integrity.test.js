@@ -21,7 +21,7 @@ try {
     script +
     "\nwindow.__base64State = () => lastBase64Result; " +
     "window.__base64Envelope = () => lastBase64Envelope; " +
-    "window.__base64Helpers = { encode: encodeUnicodeBase64, decode: decodeUnicodeBase64, maxBytes: BASE64_MAX_UTF8_BYTES, maxRawInput: BASE64_MAX_RAW_INPUT_CODE_UNITS };"
+    "window.__base64Helpers = { encode: encodeUnicodeBase64, decode: decodeUnicodeBase64, maxBytes: BASE64_MAX_UTF8_BYTES, maxRawInput: BASE64_MAX_RAW_INPUT_CODE_UNITS, getUtf8ByteLength, encodeBoundedUtf8Text };"
   );
 
   const original = "  hello\n🌸 مرحباً  ";
@@ -89,6 +89,15 @@ try {
   assert.throws(
     () => window.__base64Helpers.encode("\uDC00"),
     error => error.message === "INVALID_UTF16_INPUT"
+  );
+  assert.equal(window.__base64Helpers.getUtf8ByteLength("A🌸", 5), 5);
+  assert.throws(
+    () => window.__base64Helpers.getUtf8ByteLength("A🌸", 4),
+    error => error.message === "INPUT_TOO_LARGE"
+  );
+  assert.equal(
+    Buffer.from(window.__base64Helpers.encodeBoundedUtf8Text("A🌸", 5)).toString("utf8"),
+    "A🌸"
   );
   assert.throws(
     () => window.__base64Helpers.decode("/w=="),
