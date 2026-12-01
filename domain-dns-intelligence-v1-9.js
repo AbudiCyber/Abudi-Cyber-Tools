@@ -1412,7 +1412,8 @@
       } else if (item.outcome === "alias-target-nxdomain") {
         lines.push(
           "  Alias target NXDOMAIN: the CNAME alias exists in the Answer section; " +
-          "the terminal target " + item.negativeEvidence.terminalName + " does not exist."
+          "terminal target " + item.negativeEvidence.terminalName +
+          " was reported nonexistent by the resolver (not independently validated)."
         );
       } else if (item.records.length === 0) {
         lines.push("  No answer records returned");
