@@ -1445,6 +1445,31 @@ function response(payload, options = {}) {
   assert.equal(nxdomain.failures.length, 0);
   assert.equal(nxdomain.resolverErrors.length, 0);
   assert.equal(nxdomain.negativeAnswers.length, 1);
+
+  const nxdomainWithSoa = await service.lookup("www.cloudflare.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      Question: [{ name: "www.cloudflare.com.", type: 1 }],
+      Authority: [{
+        name: "cloudflare.com.",
+        type: 6,
+        TTL: 600,
+        data: "ns.cloudflare.com. hostmaster.cloudflare.com. 1 3600 600 86400 300"
+      }]
+    })
+  });
+  assert.equal(nxdomainWithSoa.results[0].outcome, "nxdomain");
+  assert.equal(nxdomainWithSoa.results[0].negativeEvidence.basis, "NXDOMAIN_RCODE_FROM_RESOLVER");
+  assert.equal(
+    nxdomainWithSoa.results[0].negativeEvidence.soaCache.negativeTtlCandidateSeconds,
+    300,
+    "NXDOMAIN SOA cache TTL candidate must use the lower SOA.MINIMUM value."
+  );
+  assert.equal(
+    nxdomainWithSoa.results[0].negativeEvidence.soaCache.cryptographicallyValidated,
+    false
+  );
   const aliasTargetNxdomain = await service.lookup("cloudflare.com", {
     types: ["A"],
     fetchImpl: async () => response({
