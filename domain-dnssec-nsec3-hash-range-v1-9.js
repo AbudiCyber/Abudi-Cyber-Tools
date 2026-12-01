@@ -429,7 +429,14 @@
         saltHex: params.saltHex,
         targetHash: targetHash.hashBase32hex,
         matchCount: 1,
-        matchedRecord: exact[0]
+        matchedRecord: {
+          owner: exact[0].owner,
+          ownerHash: exact[0].ownerHashLabel,
+          nextHashedOwner: exact[0].nextHashedOwner,
+          flags: exact[0].flags,
+          optOut: exact[0].optOut,
+          types: exact[0].types
+        }
       }
     );
 
@@ -467,7 +474,14 @@
         saltHex: params.saltHex,
         targetHash: targetHash.hashBase32hex,
         matchCount: 1,
-        matchedRecord: matches[0]
+        matchedRecord: {
+          owner: matches[0].owner,
+          ownerHash: matches[0].ownerHashLabel,
+          nextHashedOwner: matches[0].nextHashedOwner,
+          flags: matches[0].flags,
+          optOut: matches[0].optOut,
+          types: matches[0].types
+        }
       }
     );
   }
