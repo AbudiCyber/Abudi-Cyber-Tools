@@ -2,7 +2,7 @@
 (() => {
   "use strict";
 
-  const CACHE_VERSION = "1-9-37";
+  const CACHE_VERSION = "1-9-38";
 
   const files = [
     "domain-extractor-errors-v1-9.js",
@@ -21,6 +21,7 @@
     "domain-result-service-v1-9.js",
     "domain-clipboard-service-v1-9.js",
     "domain-dnssec-nsec-coverage-v1-9.js",
+    "domain-dnssec-nsec3-hash-range-v1-9.js",
     "domain-dns-intelligence-v1-9.js",
     "domain-extractor-actions-v1-9.js"
   ];

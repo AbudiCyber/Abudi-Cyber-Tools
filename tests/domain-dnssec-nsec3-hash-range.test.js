@@ -1,0 +1,166 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { webcrypto } = require("node:crypto");
+
+const sourcePath = path.join(__dirname, "..", "domain-dnssec-nsec3-hash-range-v1-9.js");
+const source = fs.readFileSync(sourcePath, "utf8");
+const window = { crypto: webcrypto };
+vm.runInNewContext(source, { window }, {
+  filename: "domain-dnssec-nsec3-hash-range-v1-9.js"
+});
+
+const engine = window.AbudiDNSSECNsec3HashRange;
+assert.ok(engine);
+assert.equal(engine.version, "1.0.0");
+assert.equal(engine.maxHashIterations, 150);
+assert.deepEqual(
+  Array.from(engine.canonicalWireName("Example.COM.")),
+  [7, 101, 120, 97, 109, 112, 108, 101, 3, 99, 111, 109, 0]
+);
+assert.deepEqual(Array.from(engine.canonicalWireName(".")), [0]);
+assert.equal(
+  engine.encodeBase32hex(engine.decodeBase32hex("ONIB9MGUB9H0RML3CDF5BGRJ59DKJHVK")),
+  "ONIB9MGUB9H0RML3CDF5BGRJ59DKJHVK"
+);
+assert.equal(
+  engine.compareHashes("00000000000000000000000000000000", "VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV"),
+  -1
+);
+assert.equal(
+  engine.compareHashes("VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV", "00000000000000000000000000000000"),
+  1
+);
+for (const invalid of ["", "ABC", "0000000=", "01", "0000000000000000000000000000000W"]) {
+  assert.throws(() => engine.decodeBase32hex(invalid), error =>
+    error.message === "DNSSEC_NSEC3_BASE32HEX_INVALID"
+  );
+}
+assert.throws(() => engine.canonicalWireName("bad..example.com"), error =>
+  error.message === "DNSSEC_NSEC3_NAME_INVALID"
+);
+assert.throws(() => engine.canonicalWireName("münich.example"), error =>
+  error.message === "DNSSEC_NSEC3_NAME_INVALID"
+);
+
+(async () => {
+  // Independently generated SHA-1/Base32hex reference vector:
+  // example.com, salt AABBCCDD, 12 additional iterations.
+  const vector = await engine.hashOwnerName("Example.COM.", {
+    hashAlgorithm: 1, flags: 0, iterations: 12, saltHex: "AABBCCDD"
+  });
+  assert.equal(vector.hashBase32hex, "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G");
+  assert.equal(vector.hashHex, "C625C03CA355A8E1D0CDBC258E16955D7A6950F0");
+  assert.equal(vector.cryptographicallyValidated, false);
+
+  const zeroIteration = await engine.hashOwnerName("example.com", {
+    hashAlgorithm: 1, flags: 0, iterations: 0, saltHex: null
+  });
+  assert.equal(zeroIteration.hashBase32hex, "ONIB9MGUB9H0RML3CDF5BGRJ59DKJHVK");
+
+  const low = "00000000000000000000000000000000";
+  const high = "VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV";
+  assert.equal(engine.nsec3CoversHash({ ownerHash: low, nextHashedOwner: high }, vector.hashBase32hex), true);
+  assert.equal(engine.nsec3CoversHash({ ownerHash: low, nextHashedOwner: high }, low), false);
+  assert.equal(engine.nsec3CoversHash({ ownerHash: low, nextHashedOwner: high }, high), false);
+  assert.equal(engine.nsec3CoversHash({ ownerHash: high, nextHashedOwner: low }, vector.hashBase32hex), true);
+
+  function nsec3(ownerHash, nextHash, opts = {}) {
+    return {
+      name: ownerHash + ".example.com",
+      typeCode: 50,
+      nsec3: {
+        hashAlgorithm: opts.hashAlgorithm ?? 1,
+        flags: opts.flags ?? 0,
+        iterations: opts.iterations ?? 12,
+        saltHex: opts.saltHex ?? "AABBCCDD",
+        nextHashedOwner: nextHash,
+        types: opts.types ?? ["A", "RRSIG"]
+      }
+    };
+  }
+  const soa = { name: "example.com", typeCode: 6, data: "soa fixture" };
+
+  const covered = await engine.evaluateNsec3Coverage([soa, nsec3(low, high)], "example.com");
+  assert.equal(covered.status, "covered");
+  assert.equal(covered.zoneApex, "example.com");
+  assert.equal(covered.targetHash, vector.hashBase32hex);
+  assert.equal(covered.matchedRecord.ownerHash, low);
+  assert.equal(covered.optOut, false);
+  assert.equal(covered.cryptographicallyValidated, false);
+  assert.equal(covered.proofComplete, false);
+  assert.equal(Object.isFrozen(covered), true);
+
+  const exact = await engine.evaluateNsec3Coverage([soa, nsec3(vector.hashBase32hex, high)], "example.com");
+  assert.equal(exact.status, "exact-owner");
+
+  const notCovered = await engine.evaluateNsec3Coverage([
+    soa,
+    nsec3(low, "00000000000000000000000000000001")
+  ], "example.com");
+  assert.equal(notCovered.status, "not-covered");
+
+  const optOut = await engine.evaluateNsec3Coverage([soa, nsec3(low, high, { flags: 1 })], "example.com");
+  assert.equal(optOut.status, "covered");
+  assert.equal(optOut.optOut, true);
+  assert.equal(optOut.matchedRecord.optOut, true);
+
+  const unsupported = await engine.evaluateNsec3Coverage([
+    soa, nsec3(low, high, { hashAlgorithm: 2 })
+  ], "example.com");
+  assert.equal(unsupported.status, "unsupported-algorithm");
+
+  const resourceLimit = await engine.evaluateNsec3Coverage([
+    soa, nsec3(low, high, { iterations: 151 })
+  ], "example.com");
+  assert.equal(resourceLimit.status, "resource-limit");
+  assert.equal(resourceLimit.resourceLimit, 150);
+
+  const inconsistent = await engine.evaluateNsec3Coverage([
+    soa,
+    nsec3(low, high),
+    nsec3("11111111111111111111111111111111", high, { saltHex: "AABBCCDE" })
+  ], "example.com");
+  assert.equal(inconsistent.status, "inconsistent-parameters");
+
+  const conflict = await engine.evaluateNsec3Coverage([
+    soa,
+    nsec3(low, high),
+    nsec3(low, "11111111111111111111111111111111")
+  ], "example.com");
+  assert.equal(conflict.status, "ambiguous-evidence");
+  assert.equal(conflict.reason, "NSEC3_OWNER_HAS_CONFLICTING_RDATA");
+
+  const overlapping = await engine.evaluateNsec3Coverage([
+    soa,
+    nsec3(low, high),
+    nsec3("11111111111111111111111111111111", high)
+  ], "example.com");
+  assert.equal(overlapping.status, "ambiguous-evidence");
+
+  const outside = await engine.evaluateNsec3Coverage([soa, nsec3(low, high)], "example.net");
+  assert.equal(outside.status, "target-outside-zone");
+  const noEvidence = await engine.evaluateNsec3Coverage([soa], "example.com");
+  assert.equal(noEvidence.status, "no-nsec3-evidence");
+
+  const aborted = new AbortController();
+  aborted.abort();
+  await assert.rejects(
+    engine.hashOwnerName("example.com", {
+      hashAlgorithm: 1, iterations: 0, saltHex: null
+    }, { signal: aborted.signal }),
+    error => error.name === "AbortError"
+  );
+  await assert.rejects(
+    engine.evaluateNsec3Coverage({}, "example.com"),
+    error => error.message === "DNSSEC_NSEC3_RECORDS_INVALID"
+  );
+
+  console.log("DNSSEC NSEC3 hash-range engine regression test: PASS");
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

@@ -93,6 +93,18 @@
       ])
     }),
     Object.freeze({
+      errorCode: "DNSSEC_NSEC3_HASH_RANGE_NOT_READY",
+      checks: Object.freeze([
+        () => window.AbudiDNSSECNsec3HashRange?.canonicalWireName,
+        () => window.AbudiDNSSECNsec3HashRange?.decodeBase32hex,
+        () => window.AbudiDNSSECNsec3HashRange?.encodeBase32hex,
+        () => window.AbudiDNSSECNsec3HashRange?.compareHashes,
+        () => window.AbudiDNSSECNsec3HashRange?.hashOwnerName,
+        () => window.AbudiDNSSECNsec3HashRange?.nsec3CoversHash,
+        () => window.AbudiDNSSECNsec3HashRange?.evaluateNsec3Coverage
+      ])
+    }),
+    Object.freeze({
       errorCode: "DOMAIN_DNS_INTELLIGENCE_NOT_READY",
       checks: Object.freeze([
         () => window.AbudiDNSIntelligence?.lookup,
@@ -131,7 +143,7 @@
   }
 
   window.AbudiDomainContracts = Object.freeze({
-    version: "1.9.6",
+    version: "1.9.7",
     validateModules
   });
 })();

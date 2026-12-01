@@ -94,13 +94,13 @@ function waitFor(condition, timeout = 5000) {
     assert.equal(window.AbudiDomainBootstrap.version, "1.10.1");
     assert.equal(
       window.document.querySelector('script[src^="domain-extractor-bootstrap-v1-9.js"]').getAttribute("src"),
-      "domain-extractor-bootstrap-v1-9.js?v=1-9-37",
+      "domain-extractor-bootstrap-v1-9.js?v=1-9-38",
       "The bootstrap entry point must carry the current cache version."
     );
     assert.equal(
       Array.from(window.document.querySelectorAll("script[src]"))
         .filter(script => script.src.includes("domain-extractor-") && script.src.includes("?v="))
-        .every(script => new URL(script.src).searchParams.get("v") === "1-9-37"),
+        .every(script => new URL(script.src).searchParams.get("v") === "1-9-38"),
       true,
       "Every dynamically loaded module must use the same cache version."
     );
@@ -118,6 +118,14 @@ function waitFor(condition, timeout = 5000) {
     assert.ok(
       nsecCoverageModuleIndex < dnsIntelligenceModuleIndex,
       "NSEC coverage dependency must load before DNS Intelligence consumes it."
+    );
+    const nsec3HashRangeModuleIndex = loadedModuleScripts.findIndex(src =>
+      src.includes("domain-dnssec-nsec3-hash-range-v1-9.js")
+    );
+    assert.ok(nsec3HashRangeModuleIndex >= 0, "NSEC3 hash-range module must be loaded.");
+    assert.ok(
+      nsec3HashRangeModuleIndex < dnsIntelligenceModuleIndex,
+      "NSEC3 hash-range dependency must load before DNS Intelligence consumes it."
     );
     assert.equal(Object.isFrozen(window.AbudiDomainBootstrap), true);
     assert.equal(typeof window.AbudiDomainBootstrap.start, "function");
@@ -219,7 +227,8 @@ function waitFor(condition, timeout = 5000) {
       ["AbudiDomainTLD", "DOMAIN_TLD_EXTENSION_NOT_READY"],
       ["AbudiDomainSubdomain", "DOMAIN_SUBDOMAIN_EXTENSION_NOT_READY"],
       ["AbudiDNSIntelligence", "DOMAIN_DNS_INTELLIGENCE_NOT_READY"],
-      ["AbudiDNSSECNsecCoverage", "DNSSEC_NSEC_COVERAGE_NOT_READY"]
+      ["AbudiDNSSECNsecCoverage", "DNSSEC_NSEC_COVERAGE_NOT_READY"],
+      ["AbudiDNSSECNsec3HashRange", "DNSSEC_NSEC3_HASH_RANGE_NOT_READY"]
     ];
 
     for (const [globalName, expectedError] of runtimeDependencyCases) {

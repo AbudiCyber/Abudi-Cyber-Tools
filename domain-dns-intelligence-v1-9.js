@@ -1260,6 +1260,7 @@
       outcome,
       negativeEvidence,
       nsecCoverage,
+      nsec3Coverage: null,
       authorityRecordCount: authority.length,
       cnameFollowUp,
       dnameRecords: Object.freeze(dnameRecords.map(record => Object.freeze({
@@ -1547,7 +1548,33 @@
       }
 
       const payload = await readJSONResponse(response, controller.signal);
-      return parseResponse(payload, type, hostname);
+      const parsed = parseResponse(payload, type, hostname);
+      const hasNsec3Evidence = parsed.authorityRecords.some(record => record.typeCode === 50);
+      if (
+        !hasNsec3Evidence ||
+        !["nxdomain", "alias-target-nxdomain", "no-data-candidate"].includes(parsed.outcome)
+      ) {
+        return parsed;
+      }
+
+      const nsec3Engine = window.AbudiDNSSECNsec3HashRange;
+      if (typeof nsec3Engine?.evaluateNsec3Coverage !== "function") {
+        throw new Error("DNSSEC_NSEC3_HASH_ENGINE_NOT_READY");
+      }
+      const denialTarget = parsed.outcome === "alias-target-nxdomain"
+        ? parsed.negativeEvidence?.terminalName
+        : parsed.hostname;
+      const nsec3Coverage = await nsec3Engine.evaluateNsec3Coverage(
+        parsed.authorityRecords,
+        denialTarget,
+        { signal: controller.signal }
+      );
+      if (controller.signal.aborted) {
+        const error = new Error("DNS_OPERATION_ABORTED");
+        error.name = "AbortError";
+        throw error;
+      }
+      return Object.freeze({ ...parsed, nsec3Coverage });
     } catch (error) {
       if (timedOut) throw new Error("DNS_TIMEOUT");
       if (options.signal?.aborted) throw new Error("DNS_LOOKUP_CANCELLED");
@@ -1608,6 +1635,7 @@
     const cnameFollowUps = results.filter(result => result.outcome === "cname-follow-up-required");
     const dnameRecords = results.flatMap(result => result.dnameRecords || []);
     const dnssecRecords = results.flatMap(result => result.dnssecRecords || []);
+    const nsec3CoverageResults = results.filter(result => result.nsec3Coverage);
     return Object.freeze({
       hostname,
       provider: "Google Public DNS",
@@ -1623,6 +1651,7 @@
       cnameFollowUps: Object.freeze(cnameFollowUps),
       dnameRecords: Object.freeze(dnameRecords),
       dnssecRecords: Object.freeze(dnssecRecords),
+      nsec3CoverageResults: Object.freeze(nsec3CoverageResults),
       complete: failures.length === 0
     });
   }
@@ -1694,6 +1723,35 @@
           "  DNSSEC supplemental records (unverified): " +
           item.dnssecRecords.length + " [" + dnssecTypes.join(", ") + "]"
         );
+      }
+
+      if (item.nsec3Coverage) {
+        const coverage = item.nsec3Coverage;
+        if (coverage.status === "covered") {
+          lines.push(
+            "  NSEC3 interval match (structural, unverified): " +
+            coverage.matchedRecord.ownerHash + " -> " +
+            coverage.matchedRecord.nextHashedOwner + " covers hash " +
+            coverage.targetHash + "; hash algorithm SHA-1, iterations " +
+            coverage.iterations + "."
+          );
+          if (coverage.optOut) {
+            lines.push(
+              "  NSEC3 Opt-Out: set. The interval may cover unsigned delegations; " +
+              "this does not establish their existence or non-existence."
+            );
+          }
+        } else if (coverage.status === "exact-owner") {
+          lines.push(
+            "  NSEC3 exact-owner hash match (structural, unverified): " +
+            coverage.matchedRecord.ownerHash + "; type-bitmap denial is not proof-validated."
+          );
+        } else {
+          lines.push(
+            "  NSEC3 hash-range analysis (structural, unverified): " +
+            coverage.status + (coverage.reason ? " (" + coverage.reason + ")" : "")
+          );
+        }
       }
 
       if (item.nsecCoverage && item.nsecCoverage.status !== "no-nsec-evidence") {
@@ -1792,6 +1850,9 @@
       "DNSSEC supplemental records (unverified): " + (result.dnssecRecords?.length || 0)
     );
     lines.push(
+      "NSEC3 structural analyses (unverified): " + (result.nsec3CoverageResults?.length || 0)
+    );
+    lines.push(
       "Note: DNSSEC supplemental records are resolver-provided and have not been cryptographically validated. Transport completeness does not imply DNS resolution success. AD is resolver-provided, not independent DNSSEC validation."
     );
 
@@ -1799,7 +1860,7 @@
   }
 
   window.AbudiDNSIntelligence = Object.freeze({
-    version: "1.1.0",
+    version: "1.2.0",
     provider: "Google Public DNS",
     supportedTypes: DEFAULT_TYPES,
     normalizeHostname,

@@ -17,6 +17,13 @@ const nsecCoverageSourcePath = path.join(
   "domain-dnssec-nsec-coverage-v1-9.js"
 );
 const nsecCoverageSource = fs.readFileSync(nsecCoverageSourcePath, "utf8");
+const nsec3HashRangeSourcePath = path.join(
+  __dirname,
+  "..",
+  "domain-dnssec-nsec3-hash-range-v1-9.js"
+);
+const nsec3HashRangeSource = fs.readFileSync(nsec3HashRangeSourcePath, "utf8");
+const { webcrypto } = require("node:crypto");
 
 function createService(timerOverrides = {}) {
   // Deterministic PSL fixture for the domains used by this isolated DNS suite.
@@ -36,6 +43,7 @@ function createService(timerOverrides = {}) {
   }
 
   const window = {
+    crypto: webcrypto,
     AbudiPublicSuffixService: {
       analyze(hostname) {
         return {
@@ -67,6 +75,9 @@ function createService(timerOverrides = {}) {
 
   vm.runInContext(nsecCoverageSource, sandbox, {
     filename: "domain-dnssec-nsec-coverage-v1-9.js"
+  });
+  vm.runInContext(nsec3HashRangeSource, sandbox, {
+    filename: "domain-dnssec-nsec3-hash-range-v1-9.js"
   });
   vm.runInContext(source, sandbox, {
     filename: "domain-dns-intelligence-v1-9.js"
@@ -1535,6 +1546,46 @@ function response(payload, options = {}) {
   assert.match(
     service.format(nsecCoveredNxdomain),
     /NSEC interval match \(structural, unverified\)/
+  );
+
+  const nsec3CoveredNxdomain = await service.lookup("example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      Question: [{ name: "example.com.", type: 1 }],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "example.com.",
+          type: 51,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD"
+        },
+        {
+          name: "00000000000000000000000000000000.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV A RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(nsec3CoveredNxdomain.results[0].outcome, "nxdomain");
+  assert.equal(nsec3CoveredNxdomain.results[0].nsec3Coverage.status, "covered");
+  assert.equal(
+    nsec3CoveredNxdomain.results[0].nsec3Coverage.targetHash,
+    "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G"
+  );
+  assert.equal(nsec3CoveredNxdomain.results[0].nsec3Coverage.cryptographicallyValidated, false);
+  assert.equal(nsec3CoveredNxdomain.results[0].nsec3Coverage.proofComplete, false);
+  assert.match(
+    service.format(nsec3CoveredNxdomain),
+    /NSEC3 interval match \(structural, unverified\)/
   );
 
   const aliasTargetNxdomain = await service.lookup("cloudflare.com", {
