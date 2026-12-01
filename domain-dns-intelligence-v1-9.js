@@ -1549,7 +1549,7 @@
 
       const payload = await readJSONResponse(response, controller.signal);
       const parsed = parseResponse(payload, type, hostname);
-      const hasNsec3Evidence = parsed.authorityRecords.some(record => record.typeCode === 50);
+      const hasNsec3Evidence = parsed.authorityRecords.some(record => record.type === "NSEC3");
       if (
         !hasNsec3Evidence ||
         !["nxdomain", "alias-target-nxdomain", "no-data-candidate"].includes(parsed.outcome)
