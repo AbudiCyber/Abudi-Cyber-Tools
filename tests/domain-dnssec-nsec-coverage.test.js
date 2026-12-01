@@ -26,6 +26,7 @@ assert.equal(engine.compareCanonicalNames("a.example.com", "z.example.com."), -1
 assert.equal(engine.compareCanonicalNames("z.example.com", "0.z.example.com"), -1);
 assert.equal(engine.compareCanonicalNames("A.Example.COM.", "a.example.com"), 0);
 assert.equal(engine.compareCanonicalNames(".", "example.com"), -1);
+assert.equal(engine.compareCanonicalNames("", "example.com"), -1);
 
 const normalRange = {
   name: "a.example.com",

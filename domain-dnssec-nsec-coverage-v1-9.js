@@ -8,9 +8,14 @@
   const BASIS = "RFC4034_CANONICAL_NSEC_INTERVAL";
 
   function normalizeDnsName(value) {
-    if (typeof value !== "string" || value.length === 0 || value !== value.trim()) {
+    if (typeof value !== "string" || value !== value.trim()) {
       throw new Error("DNSSEC_NSEC_NAME_INVALID");
     }
+
+    // The DNS root is represented internally as an empty string by the
+    // existing CNAME normalizer. Accept that canonical internal form and
+    // normalize it to the presentation form used by this engine.
+    if (value === "") return ".";
 
     const lowered = value.toLowerCase();
     const name = lowered.endsWith(".") ? lowered.slice(0, -1) : lowered;
