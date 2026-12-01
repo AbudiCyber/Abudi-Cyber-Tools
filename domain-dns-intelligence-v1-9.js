@@ -516,6 +516,123 @@
     });
   }
 
+  function normalizeDnsTypeBitmap(tokens, errorCode) {
+    if (!Array.isArray(tokens) || tokens.length === 0 || tokens.length > 256) {
+      throw new Error(errorCode);
+    }
+
+    const normalized = tokens.map(token => {
+      if (typeof token !== "string" || !token) throw new Error(errorCode);
+      const value = token.toUpperCase();
+      if (/^TYPE[0-9]{1,5}$/.test(value)) {
+        const code = Number(value.slice(4));
+        if (!Number.isInteger(code) || code < 0 || code > 65535) {
+          throw new Error(errorCode);
+        }
+        return "TYPE" + code;
+      }
+      if (!/^[A-Z][A-Z0-9-]{0,15}$/.test(value)) {
+        throw new Error(errorCode);
+      }
+      return value;
+    });
+
+    if (new Set(normalized).size !== normalized.length) {
+      throw new Error(errorCode);
+    }
+    return Object.freeze(normalized);
+  }
+
+  function parseNsecRdata(value) {
+    if (typeof value !== "string" || value !== value.trim()) {
+      throw new Error("DNS_NSEC_RDATA_INVALID");
+    }
+    const fields = value.split(/\s+/);
+    if (fields.length < 2) throw new Error("DNS_NSEC_RDATA_INVALID");
+
+    let nextDomainName;
+    try {
+      nextDomainName = normalizeCnameTarget(fields[0]) || ".";
+    } catch {
+      throw new Error("DNS_NSEC_RDATA_INVALID");
+    }
+
+    const types = normalizeDnsTypeBitmap(fields.slice(1), "DNS_NSEC_RDATA_INVALID");
+    return Object.freeze({ nextDomainName, types });
+  }
+
+  function parseNsec3Rdata(value, ownerName) {
+    if (typeof value !== "string" || value !== value.trim()) {
+      throw new Error("DNS_NSEC3_RDATA_INVALID");
+    }
+    const fields = value.split(/\s+/);
+    if (fields.length < 6) throw new Error("DNS_NSEC3_RDATA_INVALID");
+
+    const [algorithmText, flagsText, iterationsText, saltText, nextHashText] = fields;
+    if (
+      !/^[0-9]{1,3}$/.test(algorithmText) ||
+      !/^[0-9]{1,3}$/.test(flagsText) ||
+      !/^[0-9]{1,5}$/.test(iterationsText)
+    ) {
+      throw new Error("DNS_NSEC3_RDATA_INVALID");
+    }
+
+    const hashAlgorithm = Number(algorithmText);
+    const flags = Number(flagsText);
+    const iterations = Number(iterationsText);
+    if (
+      hashAlgorithm > 255 ||
+      flags > 255 ||
+      (flags & ~1) !== 0 ||
+      iterations > 65535
+    ) {
+      throw new Error("DNS_NSEC3_RDATA_INVALID");
+    }
+
+    let saltHex = null;
+    if (saltText !== "-") {
+      if (
+        saltText.length === 0 ||
+        saltText.length > 510 ||
+        saltText.length % 2 !== 0 ||
+        !/^[0-9a-f]+$/i.test(saltText)
+      ) {
+        throw new Error("DNS_NSEC3_RDATA_INVALID");
+      }
+      saltHex = saltText.toUpperCase();
+    }
+
+    const nextHashedOwner = nextHashText.toUpperCase();
+    if (
+      !/^[0-9A-V]+$/.test(nextHashedOwner) ||
+      nextHashedOwner.length > 255
+    ) {
+      throw new Error("DNS_NSEC3_RDATA_INVALID");
+    }
+
+    const ownerHashLabel = ownerName.split(".")[0].toUpperCase();
+    if (
+      !/^[0-9A-V]+$/.test(ownerHashLabel) ||
+      (hashAlgorithm === 1 &&
+        (ownerHashLabel.length !== 32 || nextHashedOwner.length !== 32))
+    ) {
+      throw new Error("DNS_NSEC3_RDATA_INVALID");
+    }
+
+    const types = normalizeDnsTypeBitmap(fields.slice(5), "DNS_NSEC3_RDATA_INVALID");
+    return Object.freeze({
+      hashAlgorithm,
+      hashAlgorithmSupported: hashAlgorithm === 1,
+      flags,
+      optOut: (flags & 1) === 1,
+      iterations,
+      saltHex,
+      nextHashedOwner,
+      types,
+      cryptographicallyValidated: false
+    });
+  }
+
   const MAX_EXTENDED_DNS_ERRORS = 16;
   const MAX_DIAGNOSTIC_TEXT_LENGTH = 512;
 
@@ -669,7 +786,11 @@
         typeCode: record.type,
         ttl: record.TTL,
         data,
-        soa: record.type === 6 ? parseSoaRdata(data) : null
+        soa: record.type === 6 ? parseSoaRdata(data) : null,
+        nsec: record.type === 47 ? parseNsecRdata(data) : null,
+        nsec3: record.type === 50
+          ? parseNsec3Rdata(data, normalizeAnswerName(record.name, "DNS_AUTHORITY_RECORD_INVALID"))
+          : null
       });
     });
 
