@@ -42,6 +42,7 @@ let lastUrlParserResult = "";
 let lastUrlCodecResult = "";
 let lastUrlCodecEnvelope = null;
 let lastIpAnalysisResult = "";
+let lastIpAnalysisEnvelope = null;
 let lastFileHash = "";
 let lastFileName = "";
 let lastFileReport = "";
@@ -1305,6 +1306,18 @@ function classifyIPv4(ip) {
     return { scope: "Benchmarking", routable: "No", icon: "⚠", note: "Reserved for network benchmarking tests." };
   }
 
+  // IANA-registered service prefixes with global reachability are identified
+  // explicitly instead of being presented as generic public host addresses.
+  if (a === 192 && b === 31 && c === 196) {
+    return { scope: "AS112-v4 service", routable: "Yes", icon: "⚠", note: "IANA-registered AS112-v4 service prefix; listed as globally reachable in the special-purpose registry." };
+  }
+  if (a === 192 && b === 52 && c === 193) {
+    return { scope: "AMT service", routable: "Yes", icon: "⚠", note: "IANA-registered Automatic Multicast Tunneling service prefix; listed as globally reachable in the special-purpose registry." };
+  }
+  if (a === 192 && b === 175 && c === 48) {
+    return { scope: "Direct Delegation AS112 service", routable: "Yes", icon: "⚠", note: "IANA-registered direct-delegation AS112 service prefix; listed as globally reachable in the special-purpose registry." };
+  }
+
   // More-specific IANA assignments take precedence over the 192.0.0.0/24 parent block.
   if (a === 192 && b === 0 && c === 0) {
     if (d === 9) {
@@ -1411,6 +1424,9 @@ function classifyIPv6(ip) {
   if (first === 0x2002) {
     return { scope: "6to4", routable: "Special", icon: "⚠", note: "Deprecated transition mechanism; do not interpret as a normal public endpoint." };
   }
+  if (first === 0x2620 && second === 0x004f && groups[2] === 0x8000) {
+    return { scope: "Direct Delegation AS112 service", routable: "Yes", icon: "⚠", note: "IANA-registered IPv6 direct-delegation AS112 service prefix; listed as globally reachable in the special-purpose registry." };
+  }
   if (first === 0x5f00) {
     return { scope: "Segment-routing SID", routable: "Limited", icon: "⚠", note: "Reserved for Segment Routing over IPv6 identifiers; not globally reachable." };
   }
@@ -1428,30 +1444,137 @@ function classifyIPv6(ip) {
   }
   return { scope: "Reserved / Special", routable: "No", icon: "⚠", note: "This address is outside the global unicast range." };
 }
-function analyzeIp() {
-  const ip = ipInput.value.trim();
-  if (!ip) {
-    ipAnalyzerResult.innerHTML = "⚠ Please enter an IPv4 or IPv6 address first.";
-    lastIpAnalysisResult = "";
-    return;
-  }
+function inspectIpAddress(ip) {
   const isIPv4 = isValidIPv4(ip);
   const isIPv6 = isValidIPv6(ip);
   if (!isIPv4 && !isIPv6) {
-    ipAnalyzerResult.innerHTML = "❌ Invalid IP address.";
-    lastIpAnalysisResult = "";
-    return;
+    throw new Error("INVALID_IP_ADDRESS");
   }
+
   const version = isIPv4 ? "IPv4" : "IPv6";
   const info = isIPv4 ? classifyIPv4(ip) : classifyIPv6(ip);
-  const mapReady = info.routable === "Yes" ? "Future v2 candidate" : "No";
-  lastIpAnalysisResult = `IP Analysis\nInput: ${ip}\nVersion: ${version}\nScope: ${info.scope}\nInternet Routable: ${info.routable}\nMap Support: ${mapReady}\nNote: ${info.note}`;
-  ipAnalyzerResult.innerHTML = `🌐 IP Analysis<br><br><b>Input:</b> ${sanitize(ip)}<br><b>Version:</b> ${version}<br><b>Scope:</b> ${info.icon} ${sanitize(info.scope)}<br><b>Internet Routable:</b> ${sanitize(info.routable)}<br><b>Map Support:</b> ${sanitize(mapReady)}<br><br><b>Checks:</b><br>✅ Valid ${version}<br>${info.routable === "Yes" ? "✅" : "⚠"} Public internet routing<br>${info.scope === "Private" || info.scope === "Unique local" ? "✅" : "⚠"} Local/private detection<br><br><b>Advice:</b> ${sanitize(info.note)}<br><br><small>🗺️ GeoIP maps are planned for a future version and should be approximate only.</small>`;
+  return {
+    input: ip,
+    version,
+    scope: info.scope,
+    routable: info.routable,
+    icon: info.icon,
+    note: info.note,
+    mapSupport: info.routable === "Yes" ? "Future v2 candidate" : "No"
+  };
 }
+
+function isIpAnalysisOutput(value) {
+  return value !== null &&
+    typeof value === "object" &&
+    typeof value.input === "string" &&
+    (value.version === "IPv4" || value.version === "IPv6") &&
+    typeof value.scope === "string" &&
+    value.scope.length > 0 &&
+    ["Yes", "No", "Limited", "Special"].includes(value.routable) &&
+    typeof value.icon === "string" &&
+    typeof value.note === "string" &&
+    typeof value.mapSupport === "string";
+}
+
+function renderIpAnalysis(analysis) {
+  const isLocal = analysis.scope === "Private" ||
+    analysis.scope === "Unique local";
+  lastIpAnalysisResult = [
+    "IP Analysis",
+    "Input: " + analysis.input,
+    "Version: " + analysis.version,
+    "Scope: " + analysis.scope,
+    "Internet Routable: " + analysis.routable,
+    "Map Support: " + analysis.mapSupport,
+    "Note: " + analysis.note
+  ].join("\n");
+
+  ipAnalyzerResult.innerHTML = [
+    "🌐 IP Analysis",
+    "<b>Input:</b> " + sanitize(analysis.input),
+    "<b>Version:</b> " + analysis.version,
+    "<b>Scope:</b> " + analysis.icon + " " + sanitize(analysis.scope),
+    "<b>Internet Routable:</b> " + sanitize(analysis.routable),
+    "<b>Map Support:</b> " + sanitize(analysis.mapSupport),
+    "<br><b>Checks:</b>",
+    "✅ Valid " + analysis.version,
+    (analysis.routable === "Yes" ? "✅" : "⚠") + " Public internet routing",
+    (isLocal ? "✅" : "⚠") + " Local/private detection",
+    "<br><b>Advice:</b> " + sanitize(analysis.note),
+    "<br><small>🗺️ GeoIP maps are planned for a future version and should be approximate only.</small>"
+  ].join("<br>");
+}
+
+function analyzeIp() {
+  const rawInput = ipInput.value;
+  const contracts = window.AbudiToolContracts;
+  let analysis;
+
+  if (contracts) {
+    const outcome = contracts.capture("ip-analyzer", () => {
+      const ip = contracts.validateString(rawInput, {
+        tool: "ip-analyzer",
+        required: true,
+        requiredCode: "INPUT_REQUIRED",
+        trim: true,
+        trimForValidation: true
+      });
+      // A textual IPv6 address with an embedded IPv4 tail is at most 45
+      // characters; reject oversized input after trimming, preserving legacy
+      // acceptance of surrounding whitespace.
+      if (Array.from(ip).length > 45) {
+        throw contracts.createError("INVALID_IP_ADDRESS", {
+          tool: "ip-analyzer"
+        });
+      }
+      const data = inspectIpAddress(ip);
+      return contracts.validateOutput(data, isIpAnalysisOutput, {
+        tool: "ip-analyzer"
+      });
+    }, "IP_ANALYSIS_FAILED");
+
+    lastIpAnalysisEnvelope = outcome;
+    if (outcome.status === "failure") {
+      lastIpAnalysisResult = "";
+      ipAnalyzerResult.textContent = outcome.error.code === "INPUT_REQUIRED"
+        ? "⚠ Please enter an IPv4 or IPv6 address first."
+        : "❌ Invalid IP address.";
+      return;
+    }
+
+    analysis = outcome.data;
+  } else {
+    // Compatibility path for isolated legacy callers without the registry.
+    lastIpAnalysisEnvelope = null;
+    const ip = rawInput.trim();
+    if (!ip) {
+      ipAnalyzerResult.textContent = "⚠ Please enter an IPv4 or IPv6 address first.";
+      lastIpAnalysisResult = "";
+      return;
+    }
+    if (Array.from(ip).length > 45) {
+      ipAnalyzerResult.textContent = "❌ Invalid IP address.";
+      lastIpAnalysisResult = "";
+      return;
+    }
+    try {
+      analysis = inspectIpAddress(ip);
+    } catch {
+      ipAnalyzerResult.textContent = "❌ Invalid IP address.";
+      lastIpAnalysisResult = "";
+      return;
+    }
+  }
+
+  renderIpAnalysis(analysis);
+}
+
 function clearIpAnalysisResult() {
   ipInput.value = "";
-  ipAnalyzerResult.innerHTML = "Waiting for IP input...";
+  ipAnalyzerResult.textContent = "Waiting for IP input...";
   lastIpAnalysisResult = "";
+  lastIpAnalysisEnvelope = null;
 }
 
 // ===== File Hash Checker Pro =====
