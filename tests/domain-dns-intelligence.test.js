@@ -1755,7 +1755,10 @@ function response(payload, options = {}) {
   });
   assert.equal(noDataWithAuthority.results[0].outcome, "no-data-candidate");
   assert.equal(noDataWithAuthority.results[0].authorityRecordCount, 3);
-  assert.equal(noDataWithAuthority.results[0].negativeEvidence.authoritySection, "present-not-interpreted");
+  assert.equal(
+    noDataWithAuthority.results[0].negativeEvidence.authoritySection,
+    "present-soa-parsed-other-records-uninterpreted"
+  );
   assert.equal(noDataWithAuthority.results[0].negativeEvidence.definitive, false);
   assert.match(service.format(noDataWithAuthority), /Authority records: 3/);
 
