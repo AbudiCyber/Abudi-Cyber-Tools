@@ -51,6 +51,8 @@ try {
   assert.equal(window.__textState(), "");
   assert.equal(window.__textEnvelope().status, "failure");
   assert.equal(window.__textEnvelope().error.code, "TEXT_INPUT_REQUIRED");
+  assert.equal(window.__textEnvelope().error.category, "validation");
+  assert.equal(window.__textEnvelope().error.retryable, false);
 
   input.value = "x".repeat(5000);
   window.analyzeText();
