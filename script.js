@@ -28,6 +28,7 @@ const fileHashInput = $("fileHashInput");
 const fileHashResult = $("fileHashResult");
 
 let lastTextAnalysisResult = "";
+let lastTextAnalysisEnvelope = null;
 let generatedPassword = "";
 let lastPasswordCheckResult = "";
 let lastLinkAnalysisResult = "";
@@ -136,30 +137,68 @@ async function copyLogicalValue(value, resultBox, successMessage) {
 
 // ===== Text Analyzer Pro =====
 function analyzeText() {
-  // Preserve the exact input: leading/trailing whitespace and line breaks are data.
+  // Preserve exact input: whitespace and line endings are part of the analyzed data.
   const rawText = textInput.value;
   textAnalyzerResult.style.whiteSpace = "pre-line";
-  if (!rawText.trim()) {
-    textAnalyzerResult.textContent = "⚠ Please enter text first.";
-    lastTextAnalysisResult = "";
-    return;
+
+  const contracts = window.AbudiToolContracts;
+  let metrics;
+
+  if (contracts) {
+    const outcome = contracts.capture("text-analyzer", () => {
+      const validatedText = contracts.validateString(rawText, {
+        tool: "text-analyzer",
+        required: true,
+        maxCodePoints: 5000,
+        requiredCode: "TEXT_INPUT_REQUIRED",
+        lengthCode: "TEXT_INPUT_TOO_LONG"
+      });
+      return {
+        characters: Array.from(validatedText).length,
+        words: validatedText.trim().split(/\s+/u).length,
+        numbers: (validatedText.match(/\p{N}/gu) || []).length,
+        symbols: (validatedText.match(/[\p{P}\p{S}]/gu) || []).length,
+        lines: validatedText.split(/\r\n|\r|\n/).length,
+        spaces: (validatedText.match(/\s/gu) || []).length
+      };
+    }, "TEXT_ANALYSIS_FAILED");
+
+    lastTextAnalysisEnvelope = outcome;
+    if (outcome.status === "failure") {
+      lastTextAnalysisResult = "";
+      textAnalyzerResult.textContent = outcome.error.code === "TEXT_INPUT_REQUIRED"
+        ? "⚠ Please enter text first."
+        : outcome.error.code === "TEXT_INPUT_TOO_LONG"
+          ? "⚠ Text is too long. Maximum supported length is 5000 Unicode code points."
+          : "❌ Text analysis failed. Please review the input and try again.";
+      return;
+    }
+    metrics = outcome.data;
+  } else {
+    // Backward-compatible fallback for isolated legacy test harnesses.
+    if (!rawText.trim()) {
+      textAnalyzerResult.textContent = "⚠ Please enter text first.";
+      lastTextAnalysisResult = "";
+      return;
+    }
+    const codePoints = Array.from(rawText);
+    if (codePoints.length > 5000) {
+      textAnalyzerResult.textContent = "⚠ Text is too long. Maximum supported length is 5000 Unicode code points.";
+      lastTextAnalysisResult = "";
+      return;
+    }
+    metrics = {
+      characters: codePoints.length,
+      words: rawText.trim().split(/\s+/u).length,
+      numbers: (rawText.match(/\p{N}/gu) || []).length,
+      symbols: (rawText.match(/[\p{P}\p{S}]/gu) || []).length,
+      lines: rawText.split(/\r\n|\r|\n/).length,
+      spaces: (rawText.match(/\s/gu) || []).length
+    };
+    lastTextAnalysisEnvelope = null;
   }
 
-  // Bound analysis by Unicode code points to avoid UTF-16 surrogate-pair surprises.
-  const codePoints = Array.from(rawText);
-  if (codePoints.length > 5000) {
-    textAnalyzerResult.textContent = "⚠ Text is too long. Maximum supported length is 5000 Unicode code points.";
-    lastTextAnalysisResult = "";
-    return;
-  }
-
-  const characters = codePoints.length;
-  const words = rawText.trim().split(/\s+/u).length;
-  const numbers = (rawText.match(/\p{N}/gu) || []).length;
-  const symbols = (rawText.match(/[\p{P}\p{S}]/gu) || []).length;
-  const lines = rawText.split(/\r\n|\r|\n/).length;
-  const spaces = (rawText.match(/\s/gu) || []).length;
-
+  const { characters, words, numbers, symbols, lines, spaces } = metrics;
   lastTextAnalysisResult = `Text Analysis
 Characters: ${characters}
 Words: ${words}
