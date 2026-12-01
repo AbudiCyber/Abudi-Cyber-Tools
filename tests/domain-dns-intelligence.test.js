@@ -1464,6 +1464,17 @@ function response(payload, options = {}) {
   assert.equal(aliasTargetNxdomain.negativeAnswers.length, 0);
   assert.equal(aliasTargetNxdomain.aliasTargetNxdomain.length, 1);
 
+  const aliasTargetNxdomainReport = service.format(aliasTargetNxdomain);
+  assert.match(
+    aliasTargetNxdomainReport,
+    /terminal target missing-target\.example\.net was reported nonexistent by the resolver \(not independently validated\)/
+  );
+  assert.doesNotMatch(
+    aliasTargetNxdomainReport,
+    /terminal target missing-target\.example\.net does not exist/,
+    "A resolver RCODE must not be presented as an independently verified existence proof."
+  );
+
   const liveNsec3AliasNxDomain = service.parseResponse({
     Status: 3,
     TC: false,
