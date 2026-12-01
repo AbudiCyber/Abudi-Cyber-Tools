@@ -566,7 +566,8 @@
       throw new Error("DNS_NSEC3_RDATA_INVALID");
     }
     const fields = value.split(/\s+/);
-    if (fields.length < 6) throw new Error("DNS_NSEC3_RDATA_INVALID");
+    // NSEC3 type bitmaps may be empty for an empty non-terminal.
+    if (fields.length < 5) throw new Error("DNS_NSEC3_RDATA_INVALID");
 
     const [algorithmText, flagsText, iterationsText, saltText, nextHashText] = fields;
     if (
@@ -619,7 +620,9 @@
       throw new Error("DNS_NSEC3_RDATA_INVALID");
     }
 
-    const types = normalizeDnsTypeBitmap(fields.slice(5), "DNS_NSEC3_RDATA_INVALID");
+    const types = fields.length === 5
+      ? Object.freeze([])
+      : normalizeDnsTypeBitmap(fields.slice(5), "DNS_NSEC3_RDATA_INVALID");
     return Object.freeze({
       hashAlgorithm,
       hashAlgorithmSupported: hashAlgorithm === 1,
