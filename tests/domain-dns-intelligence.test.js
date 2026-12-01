@@ -1776,6 +1776,78 @@ function response(payload, options = {}) {
     () => service.parseResponse({
       Status: 3,
       Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [{ name: "example.net.", type: 47, TTL: 900, data: "next.example.net. A TYPE1" }]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_NSEC_RDATA_INVALID",
+    "NSEC type bitmap aliases must not duplicate the same RR type."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [{
+        name: "0123456789ABCDEFGHIJKLMNOPQRSTUV.example.net.",
+        type: 50,
+        TTL: 900,
+        data: "2 0 0 - A"
+      }]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_NSEC3_RDATA_INVALID",
+    "An unpadded Base32hex hash shorter than one encoded octet must be rejected."
+  );
+
+  const maxLengthNsec3Hash = "A".repeat(408);
+  const maxLengthNsec3 = service.parseResponse({
+    Status: 3,
+    Question: [{ name: "missing.example.net.", type: 1 }],
+    Authority: [{
+      name: "0123456789ABCDEFGHIJKLMNOPQRSTUV.example.net.",
+      type: 50,
+      TTL: 900,
+      data: "2 0 0 - " + maxLengthNsec3Hash
+    }]
+  }, "A", "missing.example.net");
+  assert.equal(
+    maxLengthNsec3.authorityRecords[0].nsec3.nextHashedOwner.length,
+    408,
+    "A 255-octet next hash has a 408-character unpadded Base32hex representation."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [{
+        name: "0123456789ABCDEFGHIJKLMNOPQRSTUV.example.net.",
+        type: 50,
+        TTL: 900,
+        data: "2 0 0 - " + "A".repeat(409)
+      }]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_NSEC3_RDATA_INVALID",
+    "A Base32hex representation longer than the 255-octet field limit must be rejected."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [{
+        name: "0123456789ABCDEFGHIJKLMNOPQRSTUV.example.net.",
+        type: 50,
+        TTL: 900,
+        data: "2 0 0 - AB"
+      }]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_NSEC3_RDATA_INVALID",
+    "Non-zero Base32hex padding bits must be rejected as a non-canonical encoding."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
       Authority: [
         { name: "example.net.", type: 6, TTL: 900, data: "ns.example.net. hostmaster.example.net. 1 3600 600 86400 300" },
         { name: "example.net.", type: 46, TTL: 800, data: "SOA 13 2 900 20300101000000 20260101000000 12345 example.net. QUJD" }
