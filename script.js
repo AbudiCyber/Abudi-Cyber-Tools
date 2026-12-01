@@ -220,6 +220,7 @@ function clearTextAnalysisResult() {
   textInput.value = "";
   textAnalyzerResult.textContent = "Waiting for text input...";
   lastTextAnalysisResult = "";
+  lastTextAnalysisEnvelope = null;
 }
 // ===== Password Checker Pro =====
 const PASSWORD_CHECKER_MAX_CODE_POINTS = 1024;
