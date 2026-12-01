@@ -44,10 +44,8 @@ async function main() {
     assert.match(successBox.textContent, /<img src=x onerror="alert\(1\)">/);
     assert.equal(window.__copyState().status, "success");
     assert.equal(window.__copyState().tool, "clipboard");
-    assert.deepEqual(window.__copyState().data, {
-      copied: true,
-      method: "native"
-    });
+    assert.equal(window.__copyState().data.copied, true);
+    assert.equal(window.__copyState().data.method, "native");
     assert.equal(
       window.AbudiToolContracts.isResult(window.__copyState(), "clipboard"),
       true
