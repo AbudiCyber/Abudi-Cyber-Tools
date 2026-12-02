@@ -123,6 +123,10 @@ function waitFor(condition, timeout = 5000) {
       src.includes("domain-dnssec-nsec3-hash-range-v1-9.js")
     );
     assert.ok(nsec3HashRangeModuleIndex >= 0, "NSEC3 hash-range module must be loaded.");
+    const nsec3ParamConsistencyModuleIndex = loadedModuleScripts.findIndex(src =>
+      src.includes("domain-dnssec-nsec3-param-consistency-v1-9.js")
+    );
+    assert.ok(nsec3ParamConsistencyModuleIndex >= 0, "NSEC3 parameter-consistency module must be loaded.");
     assert.equal(
       typeof window.AbudiDNSSECNsec3HashRange.deriveNextCloserName,
       "function",
@@ -142,6 +146,10 @@ function waitFor(condition, timeout = 5000) {
       nsec3HashRangeModuleIndex < dnsIntelligenceModuleIndex,
       "NSEC3 hash-range dependency must load before DNS Intelligence consumes it."
     );
+    assert.ok(nsec3ParamConsistencyModuleIndex < dnsIntelligenceModuleIndex);
+    assert.equal(typeof window.AbudiDNSSECNsecCoverage.evaluateNsecNoDataProof, "function");
+    assert.equal(typeof window.AbudiDNSSECNsec3HashRange.evaluateNsec3NoDataProof, "function");
+    assert.equal(typeof window.AbudiDNSSECNsec3ParamConsistency?.evaluate, "function");
     assert.equal(Object.isFrozen(window.AbudiDomainBootstrap), true);
     assert.equal(typeof window.AbudiDomainBootstrap.start, "function");
     assert.equal(typeof window.AbudiDomainBootstrap.load, "function");
@@ -243,7 +251,8 @@ function waitFor(condition, timeout = 5000) {
       ["AbudiDomainSubdomain", "DOMAIN_SUBDOMAIN_EXTENSION_NOT_READY"],
       ["AbudiDNSIntelligence", "DOMAIN_DNS_INTELLIGENCE_NOT_READY"],
       ["AbudiDNSSECNsecCoverage", "DNSSEC_NSEC_COVERAGE_NOT_READY"],
-      ["AbudiDNSSECNsec3HashRange", "DNSSEC_NSEC3_HASH_RANGE_NOT_READY"]
+      ["AbudiDNSSECNsec3HashRange", "DNSSEC_NSEC3_HASH_RANGE_NOT_READY"],
+      ["AbudiDNSSECNsec3ParamConsistency", "DNSSEC_NSEC3_PARAM_CONSISTENCY_NOT_READY"]
     ];
 
     for (const [globalName, expectedError] of runtimeDependencyCases) {
@@ -260,6 +269,24 @@ function waitFor(condition, timeout = 5000) {
         globalName + " must pass runtime validation after restoration."
       );
     }
+
+    const originalNsecCoverage = window.AbudiDNSSECNsecCoverage;
+    window.AbudiDNSSECNsecCoverage = Object.freeze({ ...originalNsecCoverage, evaluateNsecNoDataProof: undefined });
+    assert.throws(() => window.AbudiDomainRuntime.validate(), error => error?.message === "DNSSEC_NSEC_COVERAGE_NOT_READY");
+    window.AbudiDNSSECNsecCoverage = originalNsecCoverage;
+    assert.doesNotThrow(() => window.AbudiDomainRuntime.validate());
+
+    const originalNsec3HashRange = window.AbudiDNSSECNsec3HashRange;
+    window.AbudiDNSSECNsec3HashRange = Object.freeze({ ...originalNsec3HashRange, evaluateNsec3NoDataProof: undefined });
+    assert.throws(() => window.AbudiDomainRuntime.validate(), error => error?.message === "DNSSEC_NSEC3_HASH_RANGE_NOT_READY");
+    window.AbudiDNSSECNsec3HashRange = originalNsec3HashRange;
+    assert.doesNotThrow(() => window.AbudiDomainRuntime.validate());
+
+    const originalParamConsistency = window.AbudiDNSSECNsec3ParamConsistency;
+    window.AbudiDNSSECNsec3ParamConsistency = Object.freeze({ ...originalParamConsistency, evaluate: undefined });
+    assert.throws(() => window.AbudiDomainRuntime.validate(), error => error?.message === "DNSSEC_NSEC3_PARAM_CONSISTENCY_NOT_READY");
+    window.AbudiDNSSECNsec3ParamConsistency = originalParamConsistency;
+    assert.doesNotThrow(() => window.AbudiDomainRuntime.validate());
 
     const originalPSL = window.AbudiPublicSuffixList;
     window.AbudiPublicSuffixList = Object.freeze({
