@@ -158,7 +158,7 @@ function response(payload, options = {}) {
 (async () => {
   const service = createService();
 
-  assert.equal(service.version, "1.5.0");
+  assert.equal(service.version, "1.6.0");
   assert.deepEqual(
     Array.from(service.supportedTypes),
     ["A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA"]
@@ -1664,7 +1664,6 @@ function response(payload, options = {}) {
       ]
     })
   });
-  assert.equal(nsec3ParamMismatch.results[0].nsec3Coverage.status, "covered");
   assert.equal(
     nsec3ParamMismatch.results[0].nsec3ParameterConsistency.status,
     "nsec3param-mismatch"
@@ -1673,10 +1672,58 @@ function response(payload, options = {}) {
     nsec3ParamMismatch.results[0].nsec3ParameterConsistency.chainConsistent,
     true
   );
-  assert.equal(
-    nsec3ParamMismatch.results[0].nsec3ParameterConsistency.cryptographicallyValidated,
-    false
+  assert.equal(nsec3ParamMismatch.results[0].nsec3StructuralAnalysisBlocked, true);
+  assert.equal(nsec3ParamMismatch.results[0].nsec3Coverage, null);
+  assert.equal(nsec3ParamMismatch.results[0].nsec3ClosestEncloserProof, null);
+  assert.equal(nsec3ParamMismatch.results[0].nsec3NameErrorProof, null);
+  assert.match(
+    service.format(nsec3ParamMismatch),
+    /NSEC3 structural analysis BLOCKED: parameter consistency is mismatched or not assessable/
   );
+
+  const nsec3MisplacedParam = await service.lookup("alpha.beta.example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      Question: [{ name: "alpha.beta.example.com.", type: 1 }],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "example.com.",
+          type: 51,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD"
+        },
+        {
+          name: "child.example.com.",
+          type: 51,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD"
+        },
+        {
+          name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA NSEC3 RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(
+    nsec3MisplacedParam.results[0].nsec3ParameterConsistency.status,
+    "nsec3param-owner-mismatch"
+  );
+  assert.equal(
+    nsec3MisplacedParam.results[0].nsec3ParameterConsistency.misplacedNsec3paramCount,
+    1
+  );
+  assert.equal(nsec3MisplacedParam.results[0].nsec3StructuralAnalysisBlocked, true);
+  assert.equal(nsec3MisplacedParam.results[0].nsec3Coverage, null);
 
   const aliasTargetNxdomain = await service.lookup("cloudflare.com", {
     types: ["A"],
