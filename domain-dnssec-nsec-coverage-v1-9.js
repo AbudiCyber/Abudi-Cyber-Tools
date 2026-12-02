@@ -291,10 +291,53 @@
     );
   }
 
+  function evaluateNsecNoDataProof(authorityRecords, targetName, qtypeValue) {
+    if (!Array.isArray(authorityRecords) || authorityRecords.length > MAX_NSEC_RECORDS) {
+      throw new Error("DNSSEC_NSEC_RECORDS_INVALID");
+    }
+    const qtype = typeof qtypeValue === "string" && qtypeValue.trim()
+      ? qtypeValue.trim().toUpperCase()
+      : "";
+    if (!/^[A-Z][A-Z0-9-]{0,15}$/.test(qtype) || qtype === "TYPE0") {
+      throw new Error("DNSSEC_NSEC_QTYPE_INVALID");
+    }
+    const coverage = evaluateNsecCoverage(authorityRecords, targetName);
+    const wrap = (status, matchedRecord = null, reason = null) => Object.freeze({
+      status,
+      targetName: coverage.targetName,
+      qtype,
+      zoneApex: coverage.zoneApex,
+      matchedRecord,
+      coverage,
+      reason,
+      basis: "RFC4035_SECTION_5_4",
+      cryptographicallyValidated: false,
+      proofComplete: false
+    });
+    if (coverage.status !== "exact-owner") {
+      return wrap(
+        coverage.status === "ambiguous-evidence" || coverage.status === "invalid-evidence"
+          ? "evidence-unavailable"
+          : "qname-exact-owner-required",
+        null,
+        coverage.reason || "NSEC_QNAME_EXACT_OWNER_REQUIRED"
+      );
+    }
+    const types = coverage.matchedRecord.types;
+    if (qtype !== "DS" && types.includes("CNAME")) {
+      return wrap("qname-type-present", coverage.matchedRecord, "NSEC_CNAME_PRESENT");
+    }
+    if (types.includes(qtype)) {
+      return wrap("qname-type-present", coverage.matchedRecord, "NSEC_QTYPE_PRESENT");
+    }
+    return wrap("structural-nodata-proof-candidate", coverage.matchedRecord);
+  }
+
   window.AbudiDNSSECNsecCoverage = Object.freeze({
     version: "1.0.1",
     compareCanonicalNames,
     nsecCoversName,
-    evaluateNsecCoverage
+    evaluateNsecCoverage,
+    evaluateNsecNoDataProof
   });
 })();
