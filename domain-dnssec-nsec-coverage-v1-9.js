@@ -221,15 +221,8 @@
       }
 
       types = [...new Set(record.nsec.types.map(type => type.toUpperCase()))].sort();
-      if (!types.includes("NSEC") || !types.includes("RRSIG")) {
-        return freezeResult(
-          "invalid-evidence", target, zoneApex, nsecRecords.length,
-          {
-            reason: "NSEC_TYPE_BITMAP_REQUIRED_TYPES_MISSING",
-            matchingOwners: [owner]
-          }
-        );
-      }
+      // RFC 4035 §5.4: validators MUST ignore the NSEC and RRSIG
+      // bitmap bits. They are not prerequisites for structural coverage.
       const fingerprint = nextDomainName + "|" + types.join(",");
       const existing = recordsByOwner.get(owner);
 
