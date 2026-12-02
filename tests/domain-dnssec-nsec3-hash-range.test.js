@@ -120,6 +120,28 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   const exact = await engine.evaluateNsec3Coverage([soa, nsec3(vector.hashBase32hex, high)], "example.com");
   assert.equal(exact.status, "exact-owner");
 
+  const exactOwnerWithOverlappingInterval = await engine.evaluateNsec3Coverage([
+    soa,
+    nsec3(vector.hashBase32hex, high),
+    nsec3(low, high)
+  ], "example.com");
+  assert.equal(exactOwnerWithOverlappingInterval.status, "ambiguous-evidence");
+  assert.equal(
+    exactOwnerWithOverlappingInterval.reason,
+    "NSEC3_EXACT_OWNER_OVERLAPPED_BY_INTERVAL"
+  );
+
+  const exactQueryWithOverlappingInterval = await engine.evaluateClosestEncloserProof([
+    soa,
+    nsec3(vector.hashBase32hex, high),
+    nsec3(low, high)
+  ], "example.com");
+  assert.equal(exactQueryWithOverlappingInterval.status, "ambiguous-evidence");
+  assert.equal(
+    exactQueryWithOverlappingInterval.reason,
+    "NSEC3_ANCESTOR_OWNER_HASH_OVERLAPPED"
+  );
+
   const notCovered = await engine.evaluateNsec3Coverage([
     soa,
     nsec3(low, "00000000000000000000000000000001")
