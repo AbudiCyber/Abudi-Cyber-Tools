@@ -9,7 +9,9 @@
   const DEFAULT_TYPES = Object.freeze([
     "A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA"
   ]);
-  const SUPPORTED_TYPES = Object.freeze([...DEFAULT_TYPES, "DS"]);
+  // DNSKEY and DS are first-class query RRsets for future chain-of-trust
+  // analysis. RRSIG remains supplemental material returned with signed RRsets.
+  const SUPPORTED_TYPES = Object.freeze([...DEFAULT_TYPES, "DS", "DNSKEY"]);
   const TYPE_CODES = Object.freeze({
     1: "A",
     2: "NS",
@@ -1186,9 +1188,13 @@
         throw new Error("DNS_ANSWER_OWNER_MISMATCH");
       }
 
-      if (DNSSEC_AUXILIARY_TYPES.has(record.typeCode)) {
-        // Preserve resolver-provided DNSSEC RRs as metadata only. They are
-        // not query answers and are not cryptographically validated here.
+      if (
+        DNSSEC_AUXILIARY_TYPES.has(record.typeCode) &&
+        record.typeCode !== requestedTypeCode
+      ) {
+        // DNSSEC companions remain supplemental unless the queried RR type
+        // itself is DS or DNSKEY. A requested DS/DNSKEY RRset is an ordinary
+        // answer to that query, but it is still not cryptographically trusted.
         dnssecRecords.push(publicRecord);
         continue;
       }
