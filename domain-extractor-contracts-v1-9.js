@@ -89,7 +89,8 @@
       checks: Object.freeze([
         () => window.AbudiDNSSECNsecCoverage?.compareCanonicalNames,
         () => window.AbudiDNSSECNsecCoverage?.nsecCoversName,
-        () => window.AbudiDNSSECNsecCoverage?.evaluateNsecCoverage
+        () => window.AbudiDNSSECNsecCoverage?.evaluateNsecCoverage,
+        () => window.AbudiDNSSECNsecCoverage?.evaluateNsecNoDataProof
       ])
     }),
     Object.freeze({
@@ -104,7 +105,14 @@
         () => window.AbudiDNSSECNsec3HashRange?.evaluateNsec3Coverage,
         () => window.AbudiDNSSECNsec3HashRange?.deriveNextCloserName,
         () => window.AbudiDNSSECNsec3HashRange?.evaluateClosestEncloserProof,
-        () => window.AbudiDNSSECNsec3HashRange?.evaluateNsec3NameErrorProof
+        () => window.AbudiDNSSECNsec3HashRange?.evaluateNsec3NameErrorProof,
+        () => window.AbudiDNSSECNsec3HashRange?.evaluateNsec3NoDataProof
+      ])
+    }),
+    Object.freeze({
+      errorCode: "DNSSEC_NSEC3_PARAM_CONSISTENCY_NOT_READY",
+      checks: Object.freeze([
+        () => window.AbudiDNSSECNsec3ParamConsistency?.evaluate
       ])
     }),
     Object.freeze({
