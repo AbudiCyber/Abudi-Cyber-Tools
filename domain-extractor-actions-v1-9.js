@@ -204,6 +204,13 @@
     };
 
     dnsButton.onclick = async () => {
+      const doValue = dnssecDoSelect.value;
+      const cdValue = dnssecCdSelect.value;
+      if (!["true", "false"].includes(doValue) || !["true", "false"].includes(cdValue)) {
+        window.AbudiDomainResultService.setText(result, "DNSSEC request settings are invalid.");
+        return;
+      }
+
       cancelDNSLookup();
       lastDNSHostname = null;
       const requestId = dnsRequestId;
@@ -214,12 +221,6 @@
         return;
       }
 
-      const doValue = dnssecDoSelect.value;
-      const cdValue = dnssecCdSelect.value;
-      if (!["true", "false"].includes(doValue) || !["true", "false"].includes(cdValue)) {
-        window.AbudiDomainResultService.setText(result, "DNSSEC request settings are invalid.");
-        return;
-      }
       dnsController = new AbortController();
       dnsButton.disabled = true;
       dnssecDoSelect.disabled = true;
