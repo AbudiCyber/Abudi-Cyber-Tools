@@ -548,7 +548,7 @@
       throw new Error("DNS_NSEC_RDATA_INVALID");
     }
     const fields = value.split(/\s+/);
-    if (fields.length < 2) throw new Error("DNS_NSEC_RDATA_INVALID");
+    if (fields.length < 1) throw new Error("DNS_NSEC_RDATA_INVALID");
 
     let nextDomainName;
     try {
@@ -557,7 +557,9 @@
       throw new Error("DNS_NSEC_RDATA_INVALID");
     }
 
-    const types = normalizeDnsTypeBitmap(fields.slice(1), "DNS_NSEC_RDATA_INVALID");
+    const types = fields.length === 1
+      ? Object.freeze([])
+      : normalizeDnsTypeBitmap(fields.slice(1), "DNS_NSEC_RDATA_INVALID");
     return Object.freeze({ nextDomainName, types });
   }
 
