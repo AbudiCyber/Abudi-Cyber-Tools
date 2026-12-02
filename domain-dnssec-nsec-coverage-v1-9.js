@@ -211,7 +211,6 @@
 
       if (
         !Array.isArray(record.nsec?.types) ||
-        record.nsec.types.length === 0 ||
         record.nsec.types.some(type => typeof type !== "string" || type.length === 0)
       ) {
         return freezeResult(
