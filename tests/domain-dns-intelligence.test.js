@@ -1637,6 +1637,79 @@ function response(payload, options = {}) {
     /NSEC3 parameter consistency \(configuration metadata, unverified\): consistent/
   );
 
+  const nsec3ParamNotObserved = await service.lookup("alpha.beta.example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      Question: [{ name: "alpha.beta.example.com.", type: 1 }],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA NSEC3 RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(
+    nsec3ParamNotObserved.results[0].nsec3ParameterConsistency.status,
+    "nsec3param-not-observed"
+  );
+  assert.equal(
+    nsec3ParamNotObserved.results[0].nsec3ParameterConsistency.parameterAgreement,
+    "not-observed"
+  );
+  assert.equal(nsec3ParamNotObserved.results[0].nsec3StructuralAnalysisBlocked, false);
+  assert.equal(nsec3ParamNotObserved.results[0].nsec3Coverage.status, "not-covered");
+  assert.equal(
+    nsec3ParamNotObserved.results[0].nsec3ClosestEncloserProof.status,
+    "missing-next-closer-coverage"
+  );
+  assert.equal(
+    nsec3ParamNotObserved.results[0].nsec3ClosestEncloserProof.cryptographicallyValidated,
+    false
+  );
+
+  const nsec3ParamOnlyAuthority = await service.lookup("alpha.beta.example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      Question: [{ name: "alpha.beta.example.com.", type: 1 }],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "example.com.",
+          type: 51,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD"
+        }
+      ]
+    })
+  });
+  assert.equal(
+    nsec3ParamOnlyAuthority.results[0].nsec3ParameterConsistency.status,
+    "nsec3-records-not-observed"
+  );
+  assert.equal(
+    nsec3ParamOnlyAuthority.results[0].nsec3ParameterConsistency.parameterAgreement,
+    "not-assessable"
+  );
+  assert.equal(nsec3ParamOnlyAuthority.results[0].nsec3Coverage, null);
+  assert.equal(nsec3ParamOnlyAuthority.results[0].nsec3ClosestEncloserProof, undefined);
+  assert.equal(nsec3ParamOnlyAuthority.results[0].nsec3NameErrorProof, undefined);
+
   const nsec3ParamRollover = await service.lookup("alpha.beta.example.com", {
     types: ["A"],
     fetchImpl: async () => response({
