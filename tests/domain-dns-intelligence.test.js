@@ -23,6 +23,15 @@ const nsec3HashRangeSourcePath = path.join(
   "domain-dnssec-nsec3-hash-range-v1-9.js"
 );
 const nsec3HashRangeSource = fs.readFileSync(nsec3HashRangeSourcePath, "utf8");
+const nsec3ParamConsistencySourcePath = path.join(
+  __dirname,
+  "..",
+  "domain-dnssec-nsec3-param-consistency-v1-9.js"
+);
+const nsec3ParamConsistencySource = fs.readFileSync(
+  nsec3ParamConsistencySourcePath,
+  "utf8"
+);
 const { webcrypto } = require("node:crypto");
 
 function createService(timerOverrides = {}) {
@@ -78,6 +87,9 @@ function createService(timerOverrides = {}) {
   });
   vm.runInContext(nsec3HashRangeSource, sandbox, {
     filename: "domain-dnssec-nsec3-hash-range-v1-9.js"
+  });
+  vm.runInContext(nsec3ParamConsistencySource, sandbox, {
+    filename: "domain-dnssec-nsec3-param-consistency-v1-9.js"
   });
   vm.runInContext(source, sandbox, {
     filename: "domain-dns-intelligence-v1-9.js"
@@ -1604,9 +1616,66 @@ function response(payload, options = {}) {
   assert.equal(nsec3CoveredNxdomain.results[0].nsec3NameErrorProof.proofComplete, false);
   assert.equal(nsec3CoveredNxdomain.results[0].nsec3Coverage.cryptographicallyValidated, false);
   assert.equal(nsec3CoveredNxdomain.results[0].nsec3Coverage.proofComplete, false);
+  assert.equal(
+    nsec3CoveredNxdomain.results[0].nsec3ParameterConsistency.status,
+    "consistent"
+  );
+  assert.equal(
+    nsec3CoveredNxdomain.results[0].nsec3ParameterConsistency.parameterAgreement,
+    "matched"
+  );
+  assert.equal(
+    nsec3CoveredNxdomain.results[0].nsec3ParameterConsistency.cryptographicallyValidated,
+    false
+  );
   assert.match(
     service.format(nsec3CoveredNxdomain),
     /NSEC3 closest-encloser \(structural, unverified\): example.com/
+  );
+  assert.match(
+    service.format(nsec3CoveredNxdomain),
+    /NSEC3 parameter consistency \(configuration metadata, unverified\): consistent/
+  );
+
+  const nsec3ParamMismatch = await service.lookup("alpha.beta.example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      Question: [{ name: "alpha.beta.example.com.", type: 1 }],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "example.com.",
+          type: 51,
+          TTL: 300,
+          data: "1 0 13 AABBCCDD"
+        },
+        {
+          name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA NSEC3 RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(nsec3ParamMismatch.results[0].nsec3Coverage.status, "covered");
+  assert.equal(
+    nsec3ParamMismatch.results[0].nsec3ParameterConsistency.status,
+    "nsec3param-mismatch"
+  );
+  assert.equal(
+    nsec3ParamMismatch.results[0].nsec3ParameterConsistency.chainConsistent,
+    true
+  );
+  assert.equal(
+    nsec3ParamMismatch.results[0].nsec3ParameterConsistency.cryptographicallyValidated,
+    false
   );
 
   const aliasTargetNxdomain = await service.lookup("cloudflare.com", {
@@ -1730,6 +1799,8 @@ function response(payload, options = {}) {
   assert.equal(firstNsec3.nsec3.saltHex, null);
   assert.equal(firstNsec3.nsec3.nextHashedOwner.length, 32);
   assert.equal(firstNsec3.nsec3.cryptographicallyValidated, false);
+  assert.equal(firstNsec3.nsec3.usable, true);
+  assert.equal(firstNsec3.nsec3.ignored, false);
   assert.ok(firstNsec3.nsec3.types.includes("A"));
   const emptyBitmapNsec3 = liveNsec3AliasNxDomain.authorityRecords
     .find(record => record.type === "NSEC3" && record.nsec3.types.length === 0);
@@ -1852,20 +1923,25 @@ function response(payload, options = {}) {
   assert.equal(nsec3Param.authorityRecords[0].nsec3param.iterations, 0);
   assert.equal(nsec3Param.authorityRecords[0].nsec3param.saltHex, null);
   assert.equal(nsec3Param.authorityRecords[0].nsec3, null);
+  assert.equal(nsec3Param.authorityRecords[0].nsec3param.usable, true);
+  assert.equal(nsec3Param.authorityRecords[0].nsec3param.ignored, false);
 
-  assert.throws(
-    () => service.parseResponse({
-      Status: 3,
-      Question: [{ name: "missing.example.net.", type: 1 }],
-      Authority: [{
-        name: "example.net.",
-        type: 51,
-        TTL: 900,
-        data: "1 1 0 -"
-      }]
-    }, "A", "missing.example.net"),
-    error => error.message === "DNS_NSEC3PARAM_RDATA_INVALID",
-    "NSEC3PARAM flags must be zero; Opt-Out belongs only to NSEC3."
+  const ignoredNsec3Param = service.parseResponse({
+    Status: 3,
+    Question: [{ name: "missing.example.net.", type: 1 }],
+    Authority: [{
+      name: "example.net.",
+      type: 51,
+      TTL: 900,
+      data: "1 1 0 -"
+    }]
+  }, "A", "missing.example.net");
+  assert.equal(ignoredNsec3Param.authorityRecords[0].nsec3param.flags, 1);
+  assert.equal(ignoredNsec3Param.authorityRecords[0].nsec3param.usable, false);
+  assert.equal(ignoredNsec3Param.authorityRecords[0].nsec3param.ignored, true);
+  assert.equal(
+    ignoredNsec3Param.authorityRecords[0].nsec3param.ignoreReason,
+    "NSEC3PARAM_FLAGS_NONZERO_IGNORED"
   );
 
   assert.throws(
@@ -1926,15 +2002,22 @@ function response(payload, options = {}) {
   assert.equal(nsec3UnknownAlgorithm.authorityRecords[0].nsec3.hashAlgorithmSupported, false);
   assert.equal(nsec3UnknownAlgorithm.authorityRecords[0].nsec3.cryptographicallyValidated, false);
 
-  assert.throws(
-    () => service.parseResponse({
-      Status: 3,
-      Question: [{ name: "missing.example.net.", type: 1 }],
-      Authority: [{ name: "0123456789ABCDEFGHIJKLMNOPQRSTUV.example.net.", type: 50, TTL: 900, data: "1 2 0 - 0123456789ABCDEFGHIJKLMNOPQRSTUV A NS" }]
-    }, "A", "missing.example.net"),
-    error => error.message === "DNS_NSEC3_RDATA_INVALID",
-    "Reserved NSEC3 flag bits must be rejected."
-  );
+  const ignoredNsec3Flags = service.parseResponse({
+    Status: 3,
+    Question: [{ name: "missing.example.net.", type: 1 }],
+    Authority: [{
+      name: "0123456789ABCDEFGHIJKLMNOPQRSTUV.example.net.",
+      type: 50,
+      TTL: 900,
+      data: "1 2 0 - 0123456789ABCDEFGHIJKLMNOPQRSTUV A NS"
+    }]
+  }, "A", "missing.example.net");
+  const ignoredNsec3Record = ignoredNsec3Flags.authorityRecords[0].nsec3;
+  assert.equal(ignoredNsec3Record.flags, 2);
+  assert.equal(ignoredNsec3Record.optOut, false);
+  assert.equal(ignoredNsec3Record.usable, false);
+  assert.equal(ignoredNsec3Record.ignored, true);
+  assert.equal(ignoredNsec3Record.ignoreReason, "NSEC3_UNKNOWN_FLAGS_IGNORED");
   assert.throws(
     () => service.parseResponse({
       Status: 3,

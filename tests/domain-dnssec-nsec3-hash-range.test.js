@@ -15,7 +15,7 @@ vm.runInNewContext(source, { window }, {
 
 const engine = window.AbudiDNSSECNsec3HashRange;
 assert.ok(engine);
-assert.equal(engine.version, "1.2.0");
+assert.equal(engine.version, "1.3.0");
 assert.equal(engine.maxHashIterations, 150);
 assert.deepEqual(
   Array.from(engine.canonicalWireName("Example.COM.")),
@@ -136,6 +136,16 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
     nsec3("11111111111111111111111111111111", high, { saltHex: "AABBCCDE" })
   ], "example.com");
   assert.equal(inconsistent.status, "inconsistent-parameters");
+
+  const ignoredUnknownFlags = await engine.evaluateNsec3Coverage([
+    soa, nsec3(low, high, { flags: 2 })
+  ], "example.com");
+  assert.equal(ignoredUnknownFlags.status, "no-nsec3-evidence");
+
+  const ignoredUnknownFlagsClosest = await engine.evaluateClosestEncloserProof([
+    soa, nsec3(low, high, { flags: 2 })
+  ], "alpha.example.com");
+  assert.equal(ignoredUnknownFlagsClosest.status, "no-nsec3-evidence");
 
   const conflict = await engine.evaluateNsec3Coverage([
     soa,

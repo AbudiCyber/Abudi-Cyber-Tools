@@ -264,6 +264,15 @@
     });
   }
 
+  function hasUnsupportedNsec3Flags(record) {
+    const flags = record?.nsec3?.flags;
+    return Number.isInteger(flags) &&
+      flags >= 0 &&
+      flags <= 255 &&
+      flags !== 0 &&
+      flags !== 1;
+  }
+
   async function evaluateClosestEncloserProof(authorityRecords, targetName, options = {}) {
     if (!Array.isArray(authorityRecords) || authorityRecords.length > MAX_RECORDS) {
       throw new Error("DNSSEC_NSEC3_RECORDS_INVALID");
@@ -273,7 +282,9 @@
     }
     const target = normalizeName(targetName);
     const records = authorityRecords.filter(record =>
-      record && (record.typeCode === 50 || record.type === "NSEC3")
+      record &&
+      (record.typeCode === 50 || record.type === "NSEC3") &&
+      !hasUnsupportedNsec3Flags(record)
     );
     if (!records.length) return freezeClosestEncloserResult("no-nsec3-evidence", target, null, 0);
 
@@ -584,7 +595,9 @@
     }
     const target = normalizeName(targetName);
     const records = authorityRecords.filter(record =>
-      record && (record.typeCode === 50 || record.type === "NSEC3")
+      record &&
+      (record.typeCode === 50 || record.type === "NSEC3") &&
+      !hasUnsupportedNsec3Flags(record)
     );
     if (!records.length) return freezeResult("no-nsec3-evidence", target, null, 0);
 
@@ -904,7 +917,7 @@
   }
 
   window.AbudiDNSSECNsec3HashRange = Object.freeze({
-    version: "1.2.0",
+    version: "1.3.0",
     maxHashIterations: MAX_ITERATIONS,
     canonicalWireName,
     decodeBase32hex,

@@ -582,7 +582,6 @@
     const iterations = Number(iterationsText);
     if (
       hashAlgorithm > 255 ||
-      flags !== 0 ||
       iterations > 65535
     ) {
       throw new Error("DNS_NSEC3PARAM_RDATA_INVALID");
@@ -601,11 +600,15 @@
       saltHex = saltText.toUpperCase();
     }
 
+    const ignored = flags !== 0;
     return Object.freeze({
       hashAlgorithm,
       flags,
       iterations,
-      saltHex
+      saltHex,
+      usable: !ignored,
+      ignored,
+      ignoreReason: ignored ? "NSEC3PARAM_FLAGS_NONZERO_IGNORED" : null
     });
   }
 
@@ -632,7 +635,6 @@
     if (
       hashAlgorithm > 255 ||
       flags > 255 ||
-      (flags & ~1) !== 0 ||
       iterations > 65535
     ) {
       throw new Error("DNS_NSEC3_RDATA_INVALID");
@@ -696,7 +698,12 @@
       hashAlgorithm,
       hashAlgorithmSupported: hashAlgorithm === 1,
       flags,
-      optOut: (flags & 1) === 1,
+      optOut: flags === 1,
+      usable: flags === 0 || flags === 1,
+      ignored: flags !== 0 && flags !== 1,
+      ignoreReason: flags !== 0 && flags !== 1
+        ? "NSEC3_UNKNOWN_FLAGS_IGNORED"
+        : null,
       iterations,
       saltHex,
       nextHashedOwner,
@@ -1261,6 +1268,7 @@
       negativeEvidence,
       nsecCoverage,
       nsec3Coverage: null,
+      nsec3ParameterConsistency: null,
       authorityRecordCount: authority.length,
       cnameFollowUp,
       dnameRecords: Object.freeze(dnameRecords.map(record => Object.freeze({
@@ -1549,12 +1557,36 @@
 
       const payload = await readJSONResponse(response, controller.signal);
       const parsed = parseResponse(payload, type, hostname);
-      const hasNsec3Evidence = parsed.authorityRecords.some(record => record.type === "NSEC3");
+      const isNegativeOutcome = [
+        "nxdomain",
+        "alias-target-nxdomain",
+        "no-data-candidate"
+      ].includes(parsed.outcome);
+      const hasNsec3Evidence = parsed.authorityRecords.some(record =>
+        record.type === "NSEC3"
+      );
+      const hasNsec3ParamEvidence = parsed.authorityRecords.some(record =>
+        record.type === "NSEC3PARAM"
+      );
       if (
-        !hasNsec3Evidence ||
-        !["nxdomain", "alias-target-nxdomain", "no-data-candidate"].includes(parsed.outcome)
+        !isNegativeOutcome ||
+        (!hasNsec3Evidence && !hasNsec3ParamEvidence)
       ) {
         return parsed;
+      }
+
+      const parameterConsistencyEngine = window.AbudiDNSSECNsec3ParamConsistency;
+      if (typeof parameterConsistencyEngine?.evaluate !== "function") {
+        throw new Error("DNSSEC_NSEC3_PARAM_CONSISTENCY_ENGINE_NOT_READY");
+      }
+      const nsec3ParameterConsistency = parameterConsistencyEngine.evaluate(
+        parsed.authorityRecords
+      );
+      if (!hasNsec3Evidence) {
+        return Object.freeze({
+          ...parsed,
+          nsec3ParameterConsistency
+        });
       }
 
       const nsec3Engine = window.AbudiDNSSECNsec3HashRange;
@@ -1587,6 +1619,7 @@
       }
       return Object.freeze({
         ...parsed,
+        nsec3ParameterConsistency,
         nsec3Coverage,
         nsec3ClosestEncloserProof,
         nsec3NameErrorProof
@@ -1658,6 +1691,9 @@
     const nsec3NameErrorProofResults = results.filter(
       result => result.nsec3NameErrorProof
     );
+    const nsec3ParameterConsistencyResults = results.filter(
+      result => result.nsec3ParameterConsistency
+    );
     return Object.freeze({
       hostname,
       provider: "Google Public DNS",
@@ -1676,6 +1712,7 @@
       nsec3CoverageResults: Object.freeze(nsec3CoverageResults),
       nsec3ClosestEncloserProofResults: Object.freeze(nsec3ClosestEncloserProofResults),
       nsec3NameErrorProofResults: Object.freeze(nsec3NameErrorProofResults),
+      nsec3ParameterConsistencyResults: Object.freeze(nsec3ParameterConsistencyResults),
       complete: failures.length === 0
     });
   }
@@ -1746,6 +1783,27 @@
         lines.push(
           "  DNSSEC supplemental records (unverified): " +
           item.dnssecRecords.length + " [" + dnssecTypes.join(", ") + "]"
+        );
+      }
+
+      if (item.nsec3ParameterConsistency) {
+        const assessment = item.nsec3ParameterConsistency;
+        lines.push(
+          "  NSEC3 parameter consistency (configuration metadata, unverified): " +
+          assessment.status +
+          (assessment.reason ? " (" + assessment.reason + ")" : "")
+        );
+        if (assessment.chainParameters) {
+          lines.push(
+            "  Observed NSEC3 chain tuple: algorithm " +
+            assessment.chainParameters.hashAlgorithm +
+            ", iterations " + assessment.chainParameters.iterations +
+            ", salt " + (assessment.chainParameters.saltHex || "-") + "."
+          );
+        }
+        lines.push(
+          "  NSEC3PARAM is authoritative-server metadata, not a validator input; " +
+          "this comparison does not authenticate DNSSEC."
         );
       }
 
@@ -1929,6 +1987,10 @@
       "NSEC3 structural analyses (unverified): " + (result.nsec3CoverageResults?.length || 0)
     );
     lines.push(
+      "NSEC3 parameter consistency assessments (unverified): " +
+      (result.nsec3ParameterConsistencyResults?.length || 0)
+    );
+    lines.push(
       "NSEC3 closest-encloser analyses (unverified): " +
       (result.nsec3ClosestEncloserProofResults?.length || 0)
     );
@@ -1944,7 +2006,7 @@
   }
 
   window.AbudiDNSIntelligence = Object.freeze({
-    version: "1.4.0",
+    version: "1.5.0",
     provider: "Google Public DNS",
     supportedTypes: DEFAULT_TYPES,
     normalizeHostname,
