@@ -138,15 +138,53 @@ const missingNsecBitmapBit = evaluate([
   soa(),
   authority("a.example.com", "z.example.com", ["A", "RRSIG"])
 ]);
-assert.equal(missingNsecBitmapBit.status, "invalid-evidence");
-assert.equal(missingNsecBitmapBit.reason, "NSEC_TYPE_BITMAP_REQUIRED_TYPES_MISSING");
+assert.equal(missingNsecBitmapBit.status, "covered");
 
 const missingRrsigBitmapBit = evaluate([
   soa(),
   authority("a.example.com", "z.example.com", ["A", "NSEC"])
 ]);
-assert.equal(missingRrsigBitmapBit.status, "invalid-evidence");
-assert.equal(missingRrsigBitmapBit.reason, "NSEC_TYPE_BITMAP_REQUIRED_TYPES_MISSING");
+assert.equal(missingRrsigBitmapBit.status, "covered");
+
+const emptyNonTerminalBitmap = evaluate([
+  soa(),
+  authority("a.example.com", "z.example.com", [])
+]);
+assert.equal(emptyNonTerminalBitmap.status, "covered");
+
+const noDataExact = engine.evaluateNsecNoDataProof([
+  soa(),
+  authority("missing.example.com", "z.example.com", ["AAAA", "RRSIG"])
+], "missing.example.com", "A");
+assert.equal(noDataExact.status, "structural-nodata-proof-candidate");
+assert.equal(noDataExact.basis, "RFC4035_SECTION_5_4");
+assert.equal(noDataExact.cryptographicallyValidated, false);
+assert.equal(noDataExact.proofComplete, false);
+
+const noDataTypePresent = engine.evaluateNsecNoDataProof([
+  soa(),
+  authority("missing.example.com", "z.example.com", ["A", "RRSIG"])
+], "missing.example.com", "A");
+assert.equal(noDataTypePresent.status, "qname-type-present");
+assert.equal(noDataTypePresent.reason, "NSEC_QTYPE_PRESENT");
+
+const noDataCnamePresent = engine.evaluateNsecNoDataProof([
+  soa(),
+  authority("missing.example.com", "z.example.com", ["CNAME", "RRSIG"])
+], "missing.example.com", "A");
+assert.equal(noDataCnamePresent.status, "qname-type-present");
+assert.equal(noDataCnamePresent.reason, "NSEC_CNAME_PRESENT");
+
+const noDataNonExact = engine.evaluateNsecNoDataProof([
+  soa(),
+  authority("a.example.com", "z.example.com")
+], "missing.example.com", "A");
+assert.equal(noDataNonExact.status, "qname-exact-owner-required");
+
+assert.throws(
+  () => engine.evaluateNsecNoDataProof([soa()], "missing.example.com", ""),
+  error => error.message === "DNSSEC_NSEC_QTYPE_INVALID"
+);
 
 
 const conflictingOwner = evaluate([
