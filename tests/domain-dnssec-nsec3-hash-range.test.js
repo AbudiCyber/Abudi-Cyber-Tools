@@ -15,7 +15,7 @@ vm.runInNewContext(source, { window }, {
 
 const engine = window.AbudiDNSSECNsec3HashRange;
 assert.ok(engine);
-assert.equal(engine.version, "1.3.0");
+assert.equal(engine.version, "1.3.1");
 assert.equal(engine.maxHashIterations, 150);
 assert.deepEqual(
   Array.from(engine.canonicalWireName("Example.COM.")),
@@ -94,6 +94,18 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
     };
   }
   const soa = { name: "example.com", typeCode: 6, data: "soa fixture" };
+
+  const invalidBitmapCoverage = await engine.evaluateNsec3Coverage([
+    soa, nsec3(low, high, { types: ["A", "NSEC3", "RRSIG"] })
+  ], "example.com");
+  assert.equal(invalidBitmapCoverage.status, "invalid-evidence");
+  assert.equal(invalidBitmapCoverage.reason, "DNSSEC_NSEC3_TYPE_BITMAP_CONTAINS_NSEC3");
+
+  const invalidBitmapClosest = await engine.evaluateClosestEncloserProof([
+    soa, nsec3(low, high, { types: ["A", "NSEC3", "RRSIG"] })
+  ], "alpha.beta.example.com");
+  assert.equal(invalidBitmapClosest.status, "invalid-evidence");
+  assert.equal(invalidBitmapClosest.reason, "DNSSEC_NSEC3_TYPE_BITMAP_CONTAINS_NSEC3");
 
   const covered = await engine.evaluateNsec3Coverage([soa, nsec3(low, high)], "example.com");
   assert.equal(covered.status, "covered");
@@ -175,7 +187,7 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   });
   const ceQuery = "alpha.beta.example.com";
   const ceRecord = nsec3(ceHash.hashBase32hex, ceHash.hashBase32hex, {
-    types: ["NS", "SOA", "NSEC3", "RRSIG"]
+    types: ["NS", "SOA", "RRSIG"]
   });
 
   const closestProof = await engine.evaluateClosestEncloserProof([soa, ceRecord], ceQuery);
@@ -197,7 +209,7 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   const optOutProof = await engine.evaluateClosestEncloserProof([
     soa,
     nsec3(ceHash.hashBase32hex, ceHash.hashBase32hex, {
-      flags: 1, types: ["NS", "SOA", "NSEC3", "RRSIG"]
+      flags: 1, types: ["NS", "SOA", "RRSIG"]
     })
   ], ceQuery);
   assert.equal(optOutProof.status, "structural-proof-candidate");
@@ -210,7 +222,7 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   const missingNext = await engine.evaluateClosestEncloserProof([
     soa,
     nsec3(ceHash.hashBase32hex, nextCloserHash.hashBase32hex, {
-      types: ["NS", "SOA", "NSEC3", "RRSIG"]
+      types: ["NS", "SOA", "RRSIG"]
     })
   ], ceQuery);
   assert.equal(missingNext.status, "missing-next-closer-coverage");
@@ -291,7 +303,7 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   const nextCloserOnly = [
     soa,
     nsec3(ceHash.hashBase32hex, "00000000000000000000000000000000", {
-      types: ["NS", "SOA", "NSEC3", "RRSIG"]
+      types: ["NS", "SOA", "RRSIG"]
     }),
     nsec3("00000000000000000000000000000000", "K0000000000000000000000000000000")
   ];
@@ -331,7 +343,7 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
     nsec3(
       ceHash.hashBase32hex,
       shiftBase32hexHash(ceHash.hashBase32hex, 1),
-      { types: ["NS", "SOA", "NSEC3", "RRSIG"] }
+      { types: ["NS", "SOA", "RRSIG"] }
     ),
     nsec3(
       shiftBase32hexHash(nextCloserHash.hashBase32hex, -1),
