@@ -30,13 +30,28 @@
     return labels.join(".");
   }
 
+  const KNOWN_RR_TYPES = Object.freeze({ 6: "SOA", 50: "NSEC3", 51: "NSEC3PARAM" });
+  const KNOWN_RR_CODES = Object.freeze({ SOA: 6, NSEC3: 50, NSEC3PARAM: 51 });
+
+  function hasTypeIdentifierConflict(record) {
+    if (!record || typeof record !== "object") return false;
+    const codeName = KNOWN_RR_TYPES[record.typeCode];
+    const nameCode = KNOWN_RR_CODES[record.type];
+    return Boolean(
+      (codeName && typeof record.type === "string" && codeName !== record.type) ||
+      (nameCode !== undefined && Number.isInteger(record.typeCode) && nameCode !== record.typeCode)
+    );
+  }
+
   function isRecordType(record, code, mnemonic) {
     return Boolean(record) &&
+      !hasTypeIdentifierConflict(record) &&
       (record.typeCode === code || record.type === mnemonic);
   }
 
   function normalizeSalt(value) {
-    if (value === null || value === undefined) return null;
+    if (value === undefined) throw new Error("DNSSEC_NSEC3PARAM_SALT_MISSING");
+    if (value === null) return null;
     if (
       typeof value !== "string" ||
       value.length < 2 ||
@@ -76,6 +91,20 @@
       value.iterations,
       value.saltHex || "-"
     ].join("|");
+  }
+
+  function hasNsec3MetadataConflict(record) {
+    const data = record?.nsec3;
+    const flags = data?.flags;
+    if (!data || !Number.isInteger(flags) || flags < 0 || flags > 255) return false;
+    const expectedUsable = flags === 0 || flags === 1;
+    if (Object.prototype.hasOwnProperty.call(data, "usable") &&
+        typeof data.usable !== "boolean") return true;
+    if (Object.prototype.hasOwnProperty.call(data, "ignored") &&
+        typeof data.ignored !== "boolean") return true;
+    if (typeof data.usable === "boolean" && data.usable !== expectedUsable) return true;
+    if (typeof data.ignored === "boolean" && data.ignored === expectedUsable) return true;
+    return false;
   }
 
   function hasUnknownNsec3Flags(record) {
@@ -167,8 +196,21 @@
       });
     };
 
+    if (authorityRecords.some(hasTypeIdentifierConflict)) {
+      return finish("invalid-evidence", {
+        reason: "DNSSEC_RR_TYPE_IDENTITY_CONFLICT",
+        parameterAgreement: "not-assessable"
+      });
+    }
+
     const nsec3Records = [];
     for (const record of allNsec3) {
+      if (hasNsec3MetadataConflict(record)) {
+        return finish("invalid-evidence", {
+          reason: "NSEC3_FLAGS_METADATA_CONFLICT",
+          parameterAgreement: "not-assessable"
+        });
+      }
       if (hasUnknownNsec3Flags(record)) {
         ignoredNsec3RecordCount += 1;
         continue;
@@ -285,6 +327,15 @@
         });
       }
       if (data.flags !== 0) {
+        if (data.ignored === false || data.usable === true) {
+          return finish("invalid-evidence", {
+            zoneApex,
+            chainParameters,
+            chainConsistent: true,
+            parameterAgreement: "not-assessable",
+            reason: "NSEC3PARAM_FLAGS_METADATA_CONFLICT"
+          });
+        }
         ignoredNsec3paramCount += 1;
         continue;
       }
@@ -345,9 +396,12 @@
       soaOwners = new Set(soaRecords.map(record =>
         normalizeName(record.name ?? record.ownerName ?? record.owner)
       ));
-      soaRdata = new Set(soaRecords.map(record =>
-        typeof record.data === "string" ? record.data.trim() : null
-      ));
+      soaRdata = new Set(soaRecords.map(record => {
+        if (typeof record.data !== "string" || !record.data.trim()) {
+          throw new Error("DNSSEC_NSEC3PARAM_SOA_RDATA_INVALID");
+        }
+        return record.data.trim();
+      }));
     } catch (error) {
       return finish("invalid-evidence", {
         zoneApex,
@@ -382,20 +436,25 @@
       parameter.owner === soaApex
     );
     misplacedNsec3paramCount = usableParameters.length - apexParameters.length;
-    if (apexParameters.length === 0) {
+    const advertisedSets = new Map();
+    for (const parameter of apexParameters) {
+      advertisedSets.set(tupleKey(parameter.tuple), parameter.tuple);
+    }
+
+    // A matching apex record cannot mask a misplaced NSEC3PARAM RR.
+    if (misplacedNsec3paramCount > 0 || apexParameters.length === 0) {
       return finish("nsec3param-owner-mismatch", {
         zoneApex: soaApex,
         zoneApexSource: "SOA_OWNER",
         chainParameters,
+        advertisedParameterSets: [...advertisedSets.values()],
         chainConsistent: true,
         parameterAgreement: "owner-mismatch",
         reason: "NSEC3PARAM_OWNER_IS_NOT_ZONE_APEX"
       });
     }
 
-    const advertisedSets = new Map();
     for (const parameter of apexParameters) {
-      advertisedSets.set(tupleKey(parameter.tuple), parameter.tuple);
       if (tupleKey(parameter.tuple) === tupleKey(chainParameters)) {
         matchingParameterCount += 1;
       }
@@ -425,7 +484,7 @@
   }
 
   window.AbudiDNSSECNsec3ParamConsistency = Object.freeze({
-    version: "1.0.0",
+    version: "1.1.0",
     maxRecords: MAX_RECORDS,
     evaluate
   });
