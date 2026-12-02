@@ -175,6 +175,15 @@ const noDataCnamePresent = engine.evaluateNsecNoDataProof([
 assert.equal(noDataCnamePresent.status, "qname-type-present");
 assert.equal(noDataCnamePresent.reason, "NSEC_CNAME_PRESENT");
 
+// RFC 6840 Section 4.3: DS NODATA must also reject an exact-owner
+// type bitmap that contains CNAME, even when the DS bit is absent.
+const noDataDsCnamePresent = engine.evaluateNsecNoDataProof([
+  soa(),
+  authority("missing.example.com", "z.example.com", ["CNAME", "RRSIG"])
+], "missing.example.com", "DS");
+assert.equal(noDataDsCnamePresent.status, "qname-type-present");
+assert.equal(noDataDsCnamePresent.reason, "NSEC_CNAME_PRESENT");
+
 const noDataNonExact = engine.evaluateNsecNoDataProof([
   soa(),
   authority("a.example.com", "z.example.com")

@@ -323,7 +323,9 @@
       );
     }
     const types = coverage.matchedRecord.types;
-    if (qtype !== "DS" && types.includes("CNAME")) {
+    // RFC 6840 Section 4.3 requires checking CNAME for every NODATA proof,
+    // including QTYPE=DS; otherwise a CNAME RRset can be misclassified as absent.
+    if (types.includes("CNAME")) {
       return wrap("qname-type-present", coverage.matchedRecord, "NSEC_CNAME_PRESENT");
     }
     if (types.includes(qtype)) {
