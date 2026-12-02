@@ -418,6 +418,56 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   );
   assert.equal(nsec3NoExactOwner.status, "qname-exact-owner-required");
 
+  const dsExactHash = "T5CBTFS023TSKQQSQ2TCB9NPVP6AN9QC";
+  const dsExactOwner = nsec3(
+    dsExactHash,
+    shiftBase32hexHash(dsExactHash, 1),
+    { types: ["NS", "RRSIG"] }
+  );
+  const dsExactNoData = await engine.evaluateNsec3NoDataProof(
+    [soa, dsExactOwner], "ds-child.example.com", "DS"
+  );
+  assert.equal(dsExactNoData.status, "structural-nodata-proof-candidate");
+  assert.equal(dsExactNoData.proofKind, "exact-qname-type-bitmap");
+  assert.equal(dsExactNoData.delegationStatus, "insecure-delegation-candidate");
+  assert.equal(dsExactNoData.cryptographicallyValidated, false);
+  assert.equal(dsExactNoData.proofComplete, false);
+
+  const dsExactWithoutDelegation = await engine.evaluateNsec3NoDataProof([
+    soa,
+    nsec3(dsExactHash, shiftBase32hexHash(dsExactHash, 1), { types: ["A", "RRSIG"] })
+  ], "ds-child.example.com", "DS");
+  assert.equal(dsExactWithoutDelegation.status, "structural-nodata-proof-candidate");
+  assert.equal(dsExactWithoutDelegation.delegationStatus, "not-established");
+
+  const dsExactChildZone = await engine.evaluateNsec3NoDataProof([
+    soa,
+    nsec3(dsExactHash, shiftBase32hexHash(dsExactHash, 1), {
+      types: ["NS", "SOA", "RRSIG"]
+    })
+  ], "ds-child.example.com", "DS");
+  assert.equal(dsExactChildZone.status, "ds-child-zone-response");
+  assert.equal(dsExactChildZone.reason, "NSEC3_DS_RESPONSE_FROM_CHILD_ZONE");
+  assert.equal(dsExactChildZone.delegationStatus, "child-zone-response");
+
+  const dsExactPresent = await engine.evaluateNsec3NoDataProof([
+    soa,
+    nsec3(dsExactHash, shiftBase32hexHash(dsExactHash, 1), {
+      types: ["NS", "DS", "RRSIG"]
+    })
+  ], "ds-child.example.com", "DS");
+  assert.equal(dsExactPresent.status, "qname-type-present");
+  assert.equal(dsExactPresent.reason, "NSEC3_QTYPE_OR_CNAME_PRESENT");
+
+  const dsExactCname = await engine.evaluateNsec3NoDataProof([
+    soa,
+    nsec3(dsExactHash, shiftBase32hexHash(dsExactHash, 1), {
+      types: ["CNAME", "RRSIG"]
+    })
+  ], "ds-child.example.com", "DS");
+  assert.equal(dsExactCname.status, "qname-type-present");
+  assert.equal(dsExactCname.reason, "NSEC3_QTYPE_OR_CNAME_PRESENT");
+
   const dsName = "ds-child.example.com";
   const dsNameHash = await engine.hashOwnerName(dsName, {
     hashAlgorithm: 1, flags: 0, iterations: 12, saltHex: "AABBCCDD"
