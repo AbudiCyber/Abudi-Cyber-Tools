@@ -1747,6 +1747,80 @@ function response(payload, options = {}) {
   assert.equal(nsec3MixedChainResponse.results[0].nsec3StructuralAnalysisBlocked, true);
   assert.equal(nsec3MixedChainResponse.results[0].nsec3Coverage, null);
 
+  const nsec3PerResponseChainIsolation = await service.lookup("alpha.beta.example.com", {
+    types: ["A", "AAAA"],
+    fetchImpl: async requestUrl => {
+      const requestedType = new URL(requestUrl).searchParams.get("type");
+      if (requestedType === "A") {
+        return response({
+          Status: 3,
+          Question: [{ name: "alpha.beta.example.com.", type: 1 }],
+          Authority: [
+            {
+              name: "example.com.",
+              type: 6,
+              TTL: 300,
+              data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+            },
+            { name: "example.com.", type: 51, TTL: 300, data: "1 0 12 AABBCCDD" },
+            {
+              name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
+              type: 50,
+              TTL: 300,
+              data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA NSEC3 RRSIG"
+            },
+            {
+              name: "11111111111111111111111111111111.example.com.",
+              type: 50,
+              TTL: 300,
+              data: "1 0 12 AABBCCDE 11111111111111111111111111111111 NS SOA NSEC3 RRSIG"
+            }
+          ]
+        });
+      }
+      if (requestedType === "AAAA") {
+        return response({
+          Status: 3,
+          Question: [{ name: "alpha.beta.example.com.", type: 28 }],
+          Authority: [
+            {
+              name: "example.com.",
+              type: 6,
+              TTL: 300,
+              data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+            },
+            { name: "example.com.", type: 51, TTL: 300, data: "1 0 0 -" },
+            {
+              name: "00000000000000000000000000000000.example.com.",
+              type: 50,
+              TTL: 300,
+              data: "1 0 0 - VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV NS SOA NSEC3 RRSIG"
+            }
+          ]
+        });
+      }
+      throw new Error("UNEXPECTED_DNS_QUERY_TYPE");
+    }
+  });
+  assert.equal(nsec3PerResponseChainIsolation.complete, true);
+  assert.deepEqual(
+    nsec3PerResponseChainIsolation.results.map(result => result.requestedType),
+    ["A", "AAAA"]
+  );
+  assert.equal(nsec3PerResponseChainIsolation.results[0].nsec3ParameterConsistency.status,
+    "inconsistent-nsec3-parameters");
+  assert.equal(nsec3PerResponseChainIsolation.results[0].nsec3StructuralAnalysisBlocked, true);
+  assert.equal(nsec3PerResponseChainIsolation.results[0].nsec3Coverage, null);
+  assert.equal(nsec3PerResponseChainIsolation.results[1].nsec3ParameterConsistency.status,
+    "consistent");
+  assert.equal(nsec3PerResponseChainIsolation.results[1].nsec3ParameterConsistency.parameterAgreement,
+    "matched");
+  assert.equal(nsec3PerResponseChainIsolation.results[1].nsec3ParameterConsistency.chainParameters.saltHex,
+    null);
+  assert.equal(nsec3PerResponseChainIsolation.results[1].nsec3StructuralAnalysisBlocked, false);
+  assert.equal(nsec3PerResponseChainIsolation.results[1].nsec3Coverage.status, "covered");
+  assert.equal(nsec3PerResponseChainIsolation.failures.length, 0);
+
   const nsec3MisplacedParam = await service.lookup("alpha.beta.example.com", {
     types: ["A"],
     fetchImpl: async () => response({
