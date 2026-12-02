@@ -184,6 +184,37 @@ const noDataDsCnamePresent = engine.evaluateNsecNoDataProof([
 assert.equal(noDataDsCnamePresent.status, "qname-type-present");
 assert.equal(noDataDsCnamePresent.reason, "NSEC_CNAME_PRESENT");
 
+const dsNoDataWithDelegation = engine.evaluateNsecNoDataProof([
+  soa(),
+  authority("child.example.com", "z.example.com", ["NS", "RRSIG"])
+], "child.example.com", "DS");
+assert.equal(dsNoDataWithDelegation.status, "structural-nodata-proof-candidate");
+assert.equal(dsNoDataWithDelegation.delegationStatus, "insecure-delegation-candidate");
+assert.equal(dsNoDataWithDelegation.cryptographicallyValidated, false);
+assert.equal(dsNoDataWithDelegation.proofComplete, false);
+
+const dsNoDataWithoutDelegation = engine.evaluateNsecNoDataProof([
+  soa(),
+  authority("host.example.com", "z.example.com", ["A", "RRSIG"])
+], "host.example.com", "DS");
+assert.equal(dsNoDataWithoutDelegation.status, "structural-nodata-proof-candidate");
+assert.equal(dsNoDataWithoutDelegation.delegationStatus, "not-established");
+
+const dsChildZoneResponse = engine.evaluateNsecNoDataProof([
+  soa(),
+  authority("child.example.com", "z.example.com", ["NS", "SOA", "RRSIG"])
+], "child.example.com", "DS");
+assert.equal(dsChildZoneResponse.status, "ds-child-zone-response");
+assert.equal(dsChildZoneResponse.reason, "NSEC_DS_RESPONSE_FROM_CHILD_ZONE");
+assert.equal(dsChildZoneResponse.delegationStatus, "child-zone-response");
+
+const dsAlreadyPresent = engine.evaluateNsecNoDataProof([
+  soa(),
+  authority("child.example.com", "z.example.com", ["NS", "DS", "RRSIG"])
+], "child.example.com", "DS");
+assert.equal(dsAlreadyPresent.status, "qname-type-present");
+assert.equal(dsAlreadyPresent.reason, "NSEC_QTYPE_PRESENT");
+
 const noDataNonExact = engine.evaluateNsecNoDataProof([
   soa(),
   authority("a.example.com", "z.example.com")
