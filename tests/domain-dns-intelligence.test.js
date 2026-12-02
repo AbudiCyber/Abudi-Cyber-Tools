@@ -1637,6 +1637,35 @@ function response(payload, options = {}) {
     /NSEC3 parameter consistency \(configuration metadata, unverified\): consistent/
   );
 
+  const nsec3ParamRollover = await service.lookup("alpha.beta.example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      Question: [{ name: "alpha.beta.example.com.", type: 1 }],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        { name: "example.com.", type: 51, TTL: 300, data: "1 0 10 1122" },
+        { name: "example.com.", type: 51, TTL: 300, data: "1 0 12 AABBCCDD" },
+        {
+          name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA NSEC3 RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(nsec3ParamRollover.results[0].nsec3ParameterConsistency.status, "consistent");
+  assert.equal(nsec3ParamRollover.results[0].nsec3ParameterConsistency.advertisedParameterSetCount, 2);
+  assert.equal(nsec3ParamRollover.results[0].nsec3ParameterConsistency.matchingParameterCount, 1);
+  assert.equal(nsec3ParamRollover.results[0].nsec3Coverage.status, "covered");
+  assert.equal(nsec3ParamRollover.results[0].nsec3StructuralAnalysisBlocked, false);
+
   const nsec3ParamMismatch = await service.lookup("alpha.beta.example.com", {
     types: ["A"],
     fetchImpl: async () => response({
@@ -1680,6 +1709,43 @@ function response(payload, options = {}) {
     service.format(nsec3ParamMismatch),
     /NSEC3 structural analysis BLOCKED: parameter consistency is mismatched or not assessable/
   );
+
+  const nsec3MixedChainResponse = await service.lookup("alpha.beta.example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      Question: [{ name: "alpha.beta.example.com.", type: 1 }],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        { name: "example.com.", type: 51, TTL: 300, data: "1 0 12 AABBCCDD" },
+        {
+          name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA NSEC3 RRSIG"
+        },
+        {
+          name: "11111111111111111111111111111111.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDE 11111111111111111111111111111111 NS SOA NSEC3 RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(
+    nsec3MixedChainResponse.results[0].nsec3ParameterConsistency.status,
+    "inconsistent-nsec3-parameters"
+  );
+  assert.equal(nsec3MixedChainResponse.results[0].nsec3ParameterConsistency.chainConsistent, false);
+  assert.equal(nsec3MixedChainResponse.results[0].nsec3ParameterConsistency.parameterAgreement, "blocked");
+  assert.equal(nsec3MixedChainResponse.results[0].nsec3StructuralAnalysisBlocked, true);
+  assert.equal(nsec3MixedChainResponse.results[0].nsec3Coverage, null);
 
   const nsec3MisplacedParam = await service.lookup("alpha.beta.example.com", {
     types: ["A"],
@@ -1989,6 +2055,21 @@ function response(payload, options = {}) {
   assert.equal(
     ignoredNsec3Param.authorityRecords[0].nsec3param.ignoreReason,
     "NSEC3PARAM_FLAGS_NONZERO_IGNORED"
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [{
+        name: "example.net.",
+        type: 51,
+        TTL: 900,
+        data: "1 256 0 -"
+      }]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_NSEC3PARAM_RDATA_INVALID",
+    "NSEC3PARAM Flags is an unsigned 8-bit field."
   );
 
   assert.throws(
