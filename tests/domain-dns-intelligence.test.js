@@ -1487,11 +1487,11 @@ function response(payload, options = {}) {
     ["answer", "answer"]
   );
   assert.deepEqual(
-    Array.from(trustMaterial.results, item => item.records.map(record => record.type)),
+    Array.from(trustMaterial.results, item => Array.from(item.records, record => record.type)),
     [["DS"], ["DNSKEY"]]
   );
   assert.deepEqual(
-    Array.from(trustMaterial.results, item => item.dnssecRecords.map(record => record.type)),
+    Array.from(trustMaterial.results, item => Array.from(item.dnssecRecords, record => record.type)),
     [["RRSIG"], ["RRSIG"]]
   );
   assert.deepEqual(
