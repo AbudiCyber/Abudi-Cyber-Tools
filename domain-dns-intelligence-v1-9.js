@@ -9,6 +9,7 @@
   const DEFAULT_TYPES = Object.freeze([
     "A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA"
   ]);
+  const SUPPORTED_TYPES = Object.freeze([...DEFAULT_TYPES, "DS"]);
   const TYPE_CODES = Object.freeze({
     1: "A",
     2: "NS",
@@ -42,7 +43,7 @@
   const TYPE_NUMBERS = Object.freeze(Object.fromEntries(
     Object.entries(TYPE_CODES).map(([number, name]) => [name, Number(number)])
   ));
-  const ALLOWED_TYPES = new Set(DEFAULT_TYPES);
+  const ALLOWED_TYPES = new Set(SUPPORTED_TYPES);
   const STATUS_NAMES = Object.freeze({
     0: "NOERROR",
     1: "FORMERR",
@@ -2093,7 +2094,7 @@
   window.AbudiDNSIntelligence = Object.freeze({
     version: "1.5.0",
     provider: "Google Public DNS",
-    supportedTypes: DEFAULT_TYPES,
+    supportedTypes: SUPPORTED_TYPES,
     normalizeHostname,
     parseResponse,
     lookup,
