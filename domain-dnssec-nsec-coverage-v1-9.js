@@ -301,7 +301,7 @@
       throw new Error("DNSSEC_NSEC_QTYPE_INVALID");
     }
     const coverage = evaluateNsecCoverage(authorityRecords, targetName);
-    const wrap = (status, matchedRecord = null, reason = null) => Object.freeze({
+    const wrap = (status, matchedRecord = null, reason = null, metadata = {}) => Object.freeze({
       status,
       targetName: coverage.targetName,
       qtype,
@@ -309,7 +309,11 @@
       matchedRecord,
       coverage,
       reason,
-      basis: "RFC4035_SECTION_5_4",
+      basis: qtype === "DS"
+        ? "RFC4035_SECTION_5_4+RFC6840_SECTION_4_4"
+        : "RFC4035_SECTION_5_4",
+      ...(qtype === "DS" ? { delegationStatus: "not-established" } : {}),
+      ...metadata,
       cryptographicallyValidated: false,
       proofComplete: false
     });
@@ -323,13 +327,30 @@
       );
     }
     const types = coverage.matchedRecord.types;
-    // RFC 6840 Section 4.3 requires checking CNAME for every NODATA proof,
-    // including QTYPE=DS; otherwise a CNAME RRset can be misclassified as absent.
+    // For a DS query, an SOA bit at the exact QNAME identifies the child
+    // zone's apex response. DS lives in the parent zone; this is not a valid
+    // parent-side DS denial (RFC 4035 Appendix B.8).
+    if (qtype === "DS" && types.includes("SOA")) {
+      return wrap(
+        "ds-child-zone-response",
+        coverage.matchedRecord,
+        "NSEC_DS_RESPONSE_FROM_CHILD_ZONE",
+        { delegationStatus: "child-zone-response" }
+      );
+    }
+    // RFC 6840 Section 4.3 requires checking CNAME for every NODATA proof.
     if (types.includes("CNAME")) {
       return wrap("qname-type-present", coverage.matchedRecord, "NSEC_CNAME_PRESENT");
     }
     if (types.includes(qtype)) {
       return wrap("qname-type-present", coverage.matchedRecord, "NSEC_QTYPE_PRESENT");
+    }
+    if (qtype === "DS") {
+      return wrap("structural-nodata-proof-candidate", coverage.matchedRecord, null, {
+        delegationStatus: types.includes("NS")
+          ? "insecure-delegation-candidate"
+          : "not-established"
+      });
     }
     return wrap("structural-nodata-proof-candidate", coverage.matchedRecord);
   }
