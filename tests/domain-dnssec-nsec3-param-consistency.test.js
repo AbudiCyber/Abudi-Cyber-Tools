@@ -18,7 +18,7 @@ vm.runInNewContext(source, { window }, {
 
 const engine = window.AbudiDNSSECNsec3ParamConsistency;
 assert.ok(engine);
-assert.equal(engine.version, "1.0.0");
+assert.equal(engine.version, "1.1.0");
 assert.equal(engine.maxRecords, 256);
 
 const soa = {
@@ -43,7 +43,8 @@ function nsec3(ownerHash, nextHash, options = {}) {
       saltHex: options.saltHex ?? "AABBCCDD",
       nextHashedOwner: nextHash,
       types: ["A", "RRSIG"],
-      usable: options.usable ?? true
+      usable: options.usable ?? ((options.flags ?? 0) === 0 || (options.flags ?? 0) === 1),
+      ignored: options.ignored ?? ((options.flags ?? 0) !== 0 && (options.flags ?? 0) !== 1)
     }
   };
 }
@@ -133,6 +134,52 @@ const misplacedParam = engine.evaluate([
 ]);
 assert.equal(misplacedParam.status, "nsec3param-owner-mismatch");
 assert.equal(misplacedParam.misplacedNsec3paramCount, 1);
+
+const misplacedAlongsideMatchingApex = engine.evaluate([
+  soa,
+  nsec3(low, high),
+  nsec3param("example.com."),
+  nsec3param("child.example.com.", { iterations: 13 })
+]);
+assert.equal(misplacedAlongsideMatchingApex.status, "nsec3param-owner-mismatch");
+assert.equal(misplacedAlongsideMatchingApex.parameterAgreement, "owner-mismatch");
+assert.equal(misplacedAlongsideMatchingApex.misplacedNsec3paramCount, 1);
+assert.equal(misplacedAlongsideMatchingApex.matchingParameterCount, 0);
+
+const missingSalt = nsec3param();
+delete missingSalt.nsec3param.saltHex;
+const missingSaltResult = engine.evaluate([soa, nsec3(low, high), missingSalt]);
+assert.equal(missingSaltResult.status, "invalid-evidence");
+assert.equal(missingSaltResult.reason, "DNSSEC_NSEC3PARAM_SALT_MISSING");
+
+const contradictorySoa = engine.evaluate([
+  { ...soa, data: "   " }, nsec3(low, high), nsec3param()
+]);
+assert.equal(contradictorySoa.status, "invalid-evidence");
+assert.equal(contradictorySoa.reason, "DNSSEC_NSEC3PARAM_SOA_RDATA_INVALID");
+
+const conflictingTypeIdentity = engine.evaluate([
+  soa, nsec3(low, high), { ...nsec3param(), type: "SOA" }
+]);
+assert.equal(conflictingTypeIdentity.status, "invalid-evidence");
+assert.equal(conflictingTypeIdentity.reason, "DNSSEC_RR_TYPE_IDENTITY_CONFLICT");
+
+const contradictoryNsec3Metadata = nsec3(low, high);
+contradictoryNsec3Metadata.nsec3.usable = false;
+const contradictoryNsec3Result = engine.evaluate([
+  soa, contradictoryNsec3Metadata, nsec3param()
+]);
+assert.equal(contradictoryNsec3Result.status, "invalid-evidence");
+assert.equal(contradictoryNsec3Result.reason, "NSEC3_FLAGS_METADATA_CONFLICT");
+
+const contradictoryNsec3paramMetadata = nsec3param("example.com.", {
+  flags: 1, usable: true, ignored: false
+});
+const contradictoryNsec3paramResult = engine.evaluate([
+  soa, nsec3(low, high), contradictoryNsec3paramMetadata
+]);
+assert.equal(contradictoryNsec3paramResult.status, "invalid-evidence");
+assert.equal(contradictoryNsec3paramResult.reason, "NSEC3PARAM_FLAGS_METADATA_CONFLICT");
 
 const noSoa = engine.evaluate([
   nsec3(low, high),
