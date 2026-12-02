@@ -2725,6 +2725,64 @@ function response(payload, options = {}) {
     "NSEC3_DS_RESPONSE_FROM_CHILD_ZONE"
   );
 
+  const nsecDsParentDelegation = await service.lookup("ds-child.example.com", {
+    types: ["DS"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "ds-child.example.com.", type: 43 }],
+      Answer: [],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "ds-child.example.com.",
+          type: 47,
+          TTL: 300,
+          data: "z.example.com. NS RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(nsecDsParentDelegation.results[0].nsecNoDataProof.status, "structural-nodata-proof-candidate");
+  assert.equal(nsecDsParentDelegation.results[0].nsecNoDataProof.delegationStatus, "insecure-delegation-candidate");
+  assert.match(service.format(nsecDsParentDelegation), /delegation status insecure-delegation-candidate/);
+
+  const nsec3DsParentDelegation = await service.lookup("ds-child.example.com", {
+    types: ["DS"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "ds-child.example.com.", type: 43 }],
+      Answer: [],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "example.com.",
+          type: 51,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD"
+        },
+        {
+          name: "T5CBTFS023TSKQQSQ2TCB9NPVP6AN9QC.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD 00000000000000000000000000000000 NS RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(nsec3DsParentDelegation.results[0].nsec3NoDataProof.status, "structural-nodata-proof-candidate");
+  assert.equal(nsec3DsParentDelegation.results[0].nsec3NoDataProof.delegationStatus, "insecure-delegation-candidate");
+  assert.match(service.format(nsec3DsParentDelegation), /delegation status insecure-delegation-candidate/);
+
   const noDataWithSoa = await service.lookup("www.cloudflare.com", {
     types: ["TXT"],
     fetchImpl: async () => response({
