@@ -18,6 +18,7 @@ Status: active engineering unit; closure requires repository-wide regression CI 
 - Section 4: the NSEC3PARAM owner name is the zone apex.
 - Section 4.1.2: NSEC3PARAM Flags MUST be zero; records with non-zero Flags MUST be ignored.
 - Section 3.1.2: the only defined NSEC3 flag is Opt-Out; all undefined bits MUST be zero.
+- Section 7.1: the NSEC3 RR type itself MUST NOT appear in an NSEC3 Type Bit Maps field.
 - Section 7.2: multiple NSEC3 RRs in one response MUST use the same hash algorithm, iterations, and salt; their Flags value MUST be zero or one.
 - Section 8.2: a validator MAY treat a response as bogus when NSEC3 RRs for the same zone disagree on hash algorithm, iterations, or salt.
 - Sections 4 and 7.1: multiple NSEC3PARAM RRs can advertise multiple valid NSEC3 chains. The authoritative server chooses one parameter set when selecting NSEC3 RRs to serve. The response's NSEC3 chain must match one usable apex parameter set.
