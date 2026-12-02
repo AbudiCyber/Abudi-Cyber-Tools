@@ -1674,8 +1674,8 @@ function response(payload, options = {}) {
   );
   assert.equal(nsec3ParamMismatch.results[0].nsec3StructuralAnalysisBlocked, true);
   assert.equal(nsec3ParamMismatch.results[0].nsec3Coverage, null);
-  assert.equal(nsec3ParamMismatch.results[0].nsec3ClosestEncloserProof, null);
-  assert.equal(nsec3ParamMismatch.results[0].nsec3NameErrorProof, null);
+  assert.equal(nsec3ParamMismatch.results[0].nsec3ClosestEncloserProof, undefined);
+  assert.equal(nsec3ParamMismatch.results[0].nsec3NameErrorProof, undefined);
   assert.match(
     service.format(nsec3ParamMismatch),
     /NSEC3 structural analysis BLOCKED: parameter consistency is mismatched or not assessable/
