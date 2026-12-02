@@ -1564,6 +1564,8 @@ function response(payload, options = {}) {
     types: ["A"],
     fetchImpl: async () => response({
       Status: 3,
+      AD: true,
+      CD: false,
       Question: [{ name: "alpha.beta.example.com.", type: 1 }],
       Authority: [
         {
@@ -1588,6 +1590,9 @@ function response(payload, options = {}) {
     })
   });
   assert.equal(nsec3CoveredNxdomain.results[0].outcome, "nxdomain");
+  assert.equal(nsec3CoveredNxdomain.results[0].resolverAuthenticatedData, true);
+  assert.equal(nsec3CoveredNxdomain.results[0].resolverCheckingMode, "not-disabled");
+  assert.equal(nsec3CoveredNxdomain.results[0].dnssecValidation, "not-performed");
   assert.equal(nsec3CoveredNxdomain.results[0].nsec3Coverage.status, "covered");
   assert.equal(
     nsec3CoveredNxdomain.results[0].nsec3ClosestEncloserProof.status,
@@ -1635,6 +1640,18 @@ function response(payload, options = {}) {
   assert.match(
     service.format(nsec3CoveredNxdomain),
     /NSEC3 parameter consistency \(configuration metadata, unverified\): consistent/
+  );
+  const nsec3ResolverAdReport = service.format(nsec3CoveredNxdomain);
+  assert.match(nsec3ResolverAdReport, /Resolver AD assertion: set/);
+  assert.match(nsec3ResolverAdReport, /Local DNSSEC validation: not performed/);
+  assert.match(
+    nsec3ResolverAdReport,
+    /NSEC3 name-error proof is not cryptographically validated; NXDOMAIN has not been independently authenticated\./
+  );
+  assert.doesNotMatch(
+    nsec3ResolverAdReport,
+    /DNSSEC validation: secure|cryptographically validated: true|proofComplete: true/i,
+    "A resolver AD assertion must not be promoted into local DNSSEC validation."
   );
 
   const nsec3ParamNotObserved = await service.lookup("alpha.beta.example.com", {
