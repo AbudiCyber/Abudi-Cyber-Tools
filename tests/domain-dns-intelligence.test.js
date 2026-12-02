@@ -2609,6 +2609,54 @@ function response(payload, options = {}) {
     /NSEC NODATA analysis \(structural, unverified\): structural-nodata-proof-candidate/
   );
 
+  const nsec3NoDataProof = await service.lookup("missing.example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "missing.example.com.", type: 1 }],
+      Answer: [],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "example.com.",
+          type: 51,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD"
+        },
+        {
+          name: "RJOOEFEU1H0LMIV3J2K04F36HB5FDA9K.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD RJOOEFEU1H0LMIV3J2K04F36HB5FDA9L AAAA RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(nsec3NoDataProof.results[0].outcome, "no-data-candidate");
+  assert.equal(
+    nsec3NoDataProof.results[0].nsec3NoDataProof.status,
+    "structural-nodata-proof-candidate"
+  );
+  assert.equal(
+    nsec3NoDataProof.results[0].nsec3NoDataProof.proofKind,
+    "exact-qname-type-bitmap"
+  );
+  assert.equal(
+    nsec3NoDataProof.results[0].nsec3NoDataProof.cryptographicallyValidated,
+    false
+  );
+  assert.equal(nsec3NoDataProof.results[0].nsec3NoDataProof.proofComplete, false);
+  assert.equal(nsec3NoDataProof.nsec3NoDataProofResults.length, 1);
+  assert.match(
+    service.format(nsec3NoDataProof),
+    /NSEC3 NODATA analysis \(structural, unverified\): structural-nodata-proof-candidate/
+  );
+
   const noDataWithSoa = await service.lookup("www.cloudflare.com", {
     types: ["TXT"],
     fetchImpl: async () => response({
