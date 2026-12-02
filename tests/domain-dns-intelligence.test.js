@@ -161,7 +161,7 @@ function response(payload, options = {}) {
   assert.equal(service.version, "1.5.0");
   assert.deepEqual(
     Array.from(service.supportedTypes),
-    ["A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA"]
+    ["A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA", "DS"]
   );
 
   assert.equal(
@@ -2655,6 +2655,74 @@ function response(payload, options = {}) {
   assert.match(
     service.format(nsec3NoDataProof),
     /NSEC3 NODATA analysis \(structural, unverified\): structural-nodata-proof-candidate/
+  );
+
+  const nsecDsChildZoneResponse = await service.lookup("ds-child.example.com", {
+    types: ["DS"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "ds-child.example.com.", type: 43 }],
+      Answer: [],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "ds-child.example.com.",
+          type: 47,
+          TTL: 300,
+          data: "z.example.com. NS SOA RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(nsecDsChildZoneResponse.results[0].requestedType, "DS");
+  assert.equal(nsecDsChildZoneResponse.results[0].nsecNoDataProof.status, "ds-child-zone-response");
+  assert.equal(
+    nsecDsChildZoneResponse.results[0].nsecNoDataProof.reason,
+    "NSEC_DS_RESPONSE_FROM_CHILD_ZONE"
+  );
+  assert.equal(
+    nsecDsChildZoneResponse.results[0].nsecNoDataProof.delegationStatus,
+    "child-zone-response"
+  );
+
+  const nsec3DsChildZoneResponse = await service.lookup("ds-child.example.com", {
+    types: ["DS"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "ds-child.example.com.", type: 43 }],
+      Answer: [],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "example.com.",
+          type: 51,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD"
+        },
+        {
+          name: "T5CBTFS023TSKQQSQ2TCB9NPVP6AN9QC.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD 00000000000000000000000000000000 NS SOA RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(nsec3DsChildZoneResponse.results[0].requestedType, "DS");
+  assert.equal(nsec3DsChildZoneResponse.results[0].nsec3NoDataProof.status, "ds-child-zone-response");
+  assert.equal(
+    nsec3DsChildZoneResponse.results[0].nsec3NoDataProof.reason,
+    "NSEC3_DS_RESPONSE_FROM_CHILD_ZONE"
   );
 
   const noDataWithSoa = await service.lookup("www.cloudflare.com", {
