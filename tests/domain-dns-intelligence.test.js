@@ -161,7 +161,7 @@ function response(payload, options = {}) {
   assert.equal(service.version, "1.5.0");
   assert.deepEqual(
     Array.from(service.supportedTypes),
-    ["A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA", "DS"]
+    ["A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA", "DS", "DNSKEY"]
   );
 
   assert.equal(
@@ -1456,6 +1456,53 @@ function response(payload, options = {}) {
   assert.equal(successful.resolverErrors.length, 0);
   assert.equal(successful.records.length, 2);
   assert.equal(successful.results[0].dnssecRecordsRequested, true);
+
+  // DS and DNSKEY are first-class query answers, not merely supplemental
+  // DNSSEC records. RRSIGs returned alongside them remain supplemental.
+  const trustMaterialCalls = [];
+  const trustMaterial = await service.lookup("cloudflare.com", {
+    types: ["DS", "DNSKEY"],
+    fetchImpl: async url => {
+      const parsed = new URL(url);
+      trustMaterialCalls.push(parsed);
+      const type = parsed.searchParams.get("type");
+      const typeCode = type === "DS" ? 43 : 48;
+      const data = type === "DS"
+        ? "12345 8 2 AABBCCDDEEFF00112233445566778899"
+        : "257 3 8 AQIDBA==";
+      return response({
+        Status: 0,
+        Question: [{ name: "cloudflare.com.", type: typeCode }],
+        Answer: [
+          { name: "cloudflare.com.", type: typeCode, TTL: 300, data },
+          { name: "cloudflare.com.", type: 46, TTL: 300,
+            data: type + " 8 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD" }
+        ]
+      });
+    }
+  });
+  assert.equal(trustMaterial.complete, true);
+  assert.deepEqual(
+    Array.from(trustMaterial.results, item => item.outcome),
+    ["answer", "answer"]
+  );
+  assert.deepEqual(
+    Array.from(trustMaterial.results, item => item.records.map(record => record.type)),
+    [["DS"], ["DNSKEY"]]
+  );
+  assert.deepEqual(
+    Array.from(trustMaterial.results, item => item.dnssecRecords.map(record => record.type)),
+    [["RRSIG"], ["RRSIG"]]
+  );
+  assert.deepEqual(
+    trustMaterialCalls.map(url => url.searchParams.get("type")),
+    ["DS", "DNSKEY"]
+  );
+  assert.equal(
+    trustMaterial.results.every(item => item.dnssecValidation === "not-performed"),
+    true,
+    "Parsing DS/DNSKEY as query answers must not imply cryptographic validation."
+  );
 
   assert.equal(calls.length, 2);
 
