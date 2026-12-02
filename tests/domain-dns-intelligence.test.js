@@ -421,6 +421,14 @@ function response(payload, options = {}) {
   assert.equal(parsed.resolverAuthenticatedData, true);
   assert.equal(parsed.dnssecRecordsRequested, false);
   assert.equal(parsed.dnssecValidation, "not-performed");
+  assert.throws(
+    () => service.parseResponse({
+      Status: 0,
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: []
+    }, "A", "cloudflare.com", "true"),
+    error => error.message === "DNS_DNSSEC_REQUEST_FLAG_INVALID"
+  );
 
   assert.throws(
     () => service.parseResponse({
@@ -1447,6 +1455,8 @@ function response(payload, options = {}) {
   assert.equal(successful.results[0].dnssecValidation, "not-performed");
   assert.equal(successful.resolverErrors.length, 0);
   assert.equal(successful.records.length, 2);
+  assert.equal(successful.results[0].dnssecRecordsRequested, true);
+
   assert.equal(calls.length, 2);
 
   for (const call of calls) {
@@ -1456,7 +1466,7 @@ function response(payload, options = {}) {
     assert.equal(call.options.referrerPolicy, "no-referrer");
     assert.equal(call.options.headers.Accept, "application/x-javascript, application/json");
     assert.equal(call.url.searchParams.get("ct"), "application/x-javascript");
-    assert.equal(call.url.searchParams.get("do"), "false");
+    assert.equal(call.url.searchParams.get("do"), "true");
     assert.equal(call.url.searchParams.get("cd"), "false");
     assert.equal(call.url.searchParams.get("edns_client_subnet"), "0.0.0.0/0");
     assert.equal(call.options.mode, "cors");

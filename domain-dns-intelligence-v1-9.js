@@ -796,9 +796,12 @@
     });
   }
 
-  function parseResponse(payload, requestedType, hostname) {
+  function parseResponse(payload, requestedType, hostname, dnssecRecordsRequested = false) {
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
       throw new Error("DNS_RESPONSE_INVALID");
+    }
+    if (typeof dnssecRecordsRequested !== "boolean") {
+      throw new Error("DNS_DNSSEC_REQUEST_FLAG_INVALID");
     }
 
     // Google Public DNS JSON serializes DNS header flags as booleans.
@@ -1295,7 +1298,7 @@
         : payload.CD === false
           ? "not-disabled"
           : "not-reported",
-      dnssecRecordsRequested: false,
+      dnssecRecordsRequested,
       dnssecValidation: "not-performed",
       recursionAvailable: payload.RA === true,
       truncated: payload.TC === true,
@@ -1514,9 +1517,9 @@
       const url = new URL(ENDPOINT);
       url.searchParams.set("name", hostname);
       url.searchParams.set("type", type);
-      url.searchParams.set("do", "false");
-      // CD=false keeps resolver-side DNSSEC checking enabled. DO=false is
-      // independent and only controls whether DNSSEC RR material is requested.
+      url.searchParams.set("do", "true");
+      // Request DNSSEC RR material for structural denial analysis. CD=false
+      // independently keeps resolver-side DNSSEC validation enabled.
       url.searchParams.set("cd", "false");
       url.searchParams.set("ct", "application/x-javascript");
       url.searchParams.set("edns_client_subnet", "0.0.0.0/0");
@@ -1564,7 +1567,7 @@
       }
 
       const payload = await readJSONResponse(response, controller.signal);
-      const parsed = parseResponse(payload, type, hostname);
+      const parsed = parseResponse(payload, type, hostname, true);
       const isNegativeOutcome = [
         "nxdomain",
         "alias-target-nxdomain",
