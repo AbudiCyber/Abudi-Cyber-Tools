@@ -340,11 +340,7 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   assert.equal(wildcardPresent.wildcardCoverage.status, "exact-owner");
 
   const nextCloserOnly = [
-    soa,
-    nsec3(ceHash.hashBase32hex, "00000000000000000000000000000000", {
-      types: ["NS", "SOA", "RRSIG"]
-    }),
-    nsec3("00000000000000000000000000000000", "K0000000000000000000000000000000")
+    soa, ceRecord, nextCloserCoverageRecord
   ];
   const missingWildcard = await engine.evaluateNsec3NameErrorProof(nextCloserOnly, ceQuery);
   assert.equal(missingWildcard.status, "missing-wildcard-denial-coverage");
@@ -352,7 +348,11 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
 
   const wildcardOptOut = await engine.evaluateNsec3NameErrorProof([
     ...nextCloserOnly,
-    nsec3("K0000000000000000000000000000000", "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", { flags: 1 })
+    nsec3(
+      shiftBase32hexHash(wildcardHash, -1),
+      shiftBase32hexHash(wildcardHash, 1),
+      { flags: 1 }
+    )
   ], ceQuery);
   assert.equal(wildcardOptOut.status, "wildcard-denial-inconclusive-opt-out");
   assert.equal(wildcardOptOut.wildcardCoverage.matchedRecord.optOut, true);
