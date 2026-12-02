@@ -15,14 +15,7 @@ This document records the agreed milestone from the project planning note:
 - Validate Flags.
 - Prevent conflicting or unassessable parameter evidence from being accepted as a valid structural proof candidate.
 
-## Protocol constraints
-
-- NSEC3PARAM belongs at the zone apex.
-- NSEC3PARAM Flags must be zero; non-zero Flags records are ignored.
-- NSEC3PARAM is authoritative-server configuration metadata, not DNSSEC validator input and not proof of authentication.
-- Multiple apex NSEC3PARAM RRs may advertise multiple NSEC3 chains; additional advertised parameter sets alone are not a mismatch.
-- NSEC3 Flags 0 and 1 are usable; values outside this set are ignored for NSEC3 proof analysis.
-- NSEC3 records with differing parameter tuples in one response are not combined into one chain. Mixed evidence is treated conservatively as inconsistent.
+NaN
 
 ## Evidence and decision boundary
 
