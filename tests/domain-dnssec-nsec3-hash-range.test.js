@@ -208,11 +208,19 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
     hashAlgorithm: 1, flags: 0, iterations: 12, saltHex: "AABBCCDD"
   });
   const ceQuery = "alpha.beta.example.com";
-  const ceRecord = nsec3(ceHash.hashBase32hex, ceHash.hashBase32hex, {
-    types: ["NS", "SOA", "RRSIG"]
-  });
+  const ceRecord = nsec3(
+    ceHash.hashBase32hex,
+    shiftBase32hexHash(ceHash.hashBase32hex, 1),
+    { types: ["NS", "SOA", "RRSIG"] }
+  );
+  const nextCloserCoverageRecord = nsec3(
+    shiftBase32hexHash(nextCloserHash.hashBase32hex, -1),
+    shiftBase32hexHash(nextCloserHash.hashBase32hex, 1)
+  );
 
-  const closestProof = await engine.evaluateClosestEncloserProof([soa, ceRecord], ceQuery);
+  const closestProof = await engine.evaluateClosestEncloserProof(
+    [soa, ceRecord, nextCloserCoverageRecord], ceQuery
+  );
   assert.equal(closestProof.status, "structural-proof-candidate");
   assert.equal(closestProof.closestEncloser, "example.com");
   assert.equal(closestProof.closestProvableEncloser, null);
@@ -228,11 +236,13 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   assert.equal(Object.isFrozen(closestProof.matchedRecord), true);
   assert.equal(Object.isFrozen(closestProof.coveringRecord), true);
 
+  const optOutNextCloserRecord = nsec3(
+    shiftBase32hexHash(nextCloserHash.hashBase32hex, -1),
+    shiftBase32hexHash(nextCloserHash.hashBase32hex, 1),
+    { flags: 1 }
+  );
   const optOutProof = await engine.evaluateClosestEncloserProof([
-    soa,
-    nsec3(ceHash.hashBase32hex, ceHash.hashBase32hex, {
-      flags: 1, types: ["NS", "SOA", "RRSIG"]
-    })
+    soa, ceRecord, optOutNextCloserRecord
   ], ceQuery);
   assert.equal(optOutProof.status, "structural-proof-candidate");
   assert.equal(optOutProof.closestEncloser, null);
@@ -300,13 +310,20 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   const abortedProof = new AbortController();
   abortedProof.abort();
   await assert.rejects(
-    engine.evaluateClosestEncloserProof([soa, ceRecord], ceQuery, {
+    engine.evaluateClosestEncloserProof([soa, ceRecord, nextCloserCoverageRecord], ceQuery, {
       signal: abortedProof.signal
     }),
     error => error.name === "AbortError"
   );
 
-  const nameErrorProof = await engine.evaluateNsec3NameErrorProof([soa, ceRecord], ceQuery);
+  const wildcardHash = "OJRC4PR5PQSJIFQVAM390A7A6MPS5LCC";
+  const wildcardDenialRecord = nsec3(
+    shiftBase32hexHash(wildcardHash, -1),
+    shiftBase32hexHash(wildcardHash, 1)
+  );
+  const nameErrorProof = await engine.evaluateNsec3NameErrorProof(
+    [soa, ceRecord, nextCloserCoverageRecord, wildcardDenialRecord], ceQuery
+  );
   assert.equal(nameErrorProof.status, "structural-name-error-proof-candidate");
   assert.equal(nameErrorProof.wildcardName, "*.example.com");
   assert.equal(nameErrorProof.wildcardHash, "OJRC4PR5PQSJIFQVAM390A7A6MPS5LCC");
@@ -315,9 +332,9 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   assert.equal(nameErrorProof.cryptographicallyValidated, false);
   assert.equal(nameErrorProof.proofComplete, false);
 
-  const wildcardHash = "OJRC4PR5PQSJIFQVAM390A7A6MPS5LCC";
   const wildcardPresent = await engine.evaluateNsec3NameErrorProof([
-    soa, ceRecord, nsec3(wildcardHash, "P0000000000000000000000000000000", { types: ["A", "RRSIG"] })
+    soa, ceRecord, nextCloserCoverageRecord,
+    nsec3(wildcardHash, shiftBase32hexHash(wildcardHash, 1), { types: ["A", "RRSIG"] })
   ], ceQuery);
   assert.equal(wildcardPresent.status, "wildcard-name-present");
   assert.equal(wildcardPresent.wildcardCoverage.status, "exact-owner");
