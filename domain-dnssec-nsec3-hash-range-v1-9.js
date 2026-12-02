@@ -888,6 +888,7 @@
       zoneApex: coverage.zoneApex || closestEncloserProof?.zoneApex || null,
       proofKind: extra.proofKind || null,
       matchedRecord: extra.matchedRecord || null,
+      delegationStatus: extra.delegationStatus || (qtype === "DS" ? "not-established" : null),
       closestEncloserProof,
       coverage,
       reason: extra.reason || null,
@@ -900,6 +901,16 @@
 
     if (coverage.status === "exact-owner") {
       const types = coverage.matchedRecord?.types || [];
+      // DS is stored in the parent zone. An exact-owner NSEC3 bitmap with
+      // SOA is from the child zone and cannot deny the parent's DS RRset
+      // (RFC 5155 Appendix B.6).
+      if (qtype === "DS" && types.includes("SOA")) {
+        return wrap("ds-child-zone-response", {
+          matchedRecord: coverage.matchedRecord,
+          reason: "NSEC3_DS_RESPONSE_FROM_CHILD_ZONE",
+          delegationStatus: "child-zone-response"
+        });
+      }
       const forbidden = qtype === "DS" ? ["DS", "CNAME"] : [qtype, "CNAME"];
       const present = forbidden.filter(type => types.includes(type));
       if (present.length) return wrap("qname-type-present", {
@@ -908,7 +919,12 @@
       });
       return wrap("structural-nodata-proof-candidate", {
         proofKind: "exact-qname-type-bitmap",
-        matchedRecord: coverage.matchedRecord
+        matchedRecord: coverage.matchedRecord,
+        ...(qtype === "DS" ? {
+          delegationStatus: types.includes("NS")
+            ? "insecure-delegation-candidate"
+            : "not-established"
+        } : {})
       });
     }
 
@@ -938,7 +954,8 @@
         });
       }
       return wrap("structural-nodata-proof-candidate", {
-        proofKind: "ds-opt-out-next-closer"
+        proofKind: "ds-opt-out-next-closer",
+        delegationStatus: "existence-not-established"
       });
     }
 
