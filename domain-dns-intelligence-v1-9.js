@@ -1269,6 +1269,7 @@
       nsecCoverage,
       nsec3Coverage: null,
       nsec3ParameterConsistency: null,
+      nsec3StructuralAnalysisBlocked: false,
       authorityRecordCount: authority.length,
       cnameFollowUp,
       dnameRecords: Object.freeze(dnameRecords.map(record => Object.freeze({
@@ -1589,6 +1590,21 @@
         });
       }
 
+      // Do not derive structural proof candidates from mismatched, malformed,
+      // misplaced, or otherwise unassessable NSEC3 parameter evidence.
+      const structuralAnalysisAllowed = [
+        "matched",
+        "not-observed",
+        "ignored"
+      ].includes(nsec3ParameterConsistency.parameterAgreement);
+      if (!structuralAnalysisAllowed) {
+        return Object.freeze({
+          ...parsed,
+          nsec3ParameterConsistency,
+          nsec3StructuralAnalysisBlocked: true
+        });
+      }
+
       const nsec3Engine = window.AbudiDNSSECNsec3HashRange;
       if (typeof nsec3Engine?.evaluateNsec3Coverage !== "function") {
         throw new Error("DNSSEC_NSEC3_HASH_ENGINE_NOT_READY");
@@ -1620,6 +1636,7 @@
       return Object.freeze({
         ...parsed,
         nsec3ParameterConsistency,
+        nsec3StructuralAnalysisBlocked: false,
         nsec3Coverage,
         nsec3ClosestEncloserProof,
         nsec3NameErrorProof
@@ -1786,6 +1803,12 @@
         );
       }
 
+      if (item.nsec3StructuralAnalysisBlocked) {
+        lines.push(
+          "  NSEC3 structural analysis BLOCKED: parameter consistency is " +
+          "mismatched or not assessable; no NSEC3 proof-analysis result was emitted."
+        );
+      }
       if (item.nsec3ParameterConsistency) {
         const assessment = item.nsec3ParameterConsistency;
         lines.push(
