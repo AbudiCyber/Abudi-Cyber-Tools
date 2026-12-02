@@ -91,16 +91,16 @@ function waitFor(condition, timeout = 5000) {
     );
 
     assert.ok(window.AbudiDomainBootstrap);
-    assert.equal(window.AbudiDomainBootstrap.version, "1.10.2");
+    assert.equal(window.AbudiDomainBootstrap.version, "1.10.3");
     assert.equal(
       window.document.querySelector('script[src^="domain-extractor-bootstrap-v1-9.js"]').getAttribute("src"),
-      "domain-extractor-bootstrap-v1-9.js?v=1-9-42",
+      "domain-extractor-bootstrap-v1-9.js?v=1-9-43",
       "The bootstrap entry point must carry the current cache version."
     );
     assert.equal(
       Array.from(window.document.querySelectorAll("script[src]"))
         .filter(script => script.src.includes("domain-extractor-") && script.src.includes("?v="))
-        .every(script => new URL(script.src).searchParams.get("v") === "1-9-42"),
+        .every(script => new URL(script.src).searchParams.get("v") === "1-9-43"),
       true,
       "Every dynamically loaded module must use the same cache version."
     );
@@ -1022,8 +1022,12 @@ function waitFor(condition, timeout = 5000) {
       "Temporary feedback must not overwrite text changed by another action."
     );
 
-    const { dnsButton } = window.AbudiDomainDOM.getElements();
+    const { dnsButton, dnssecDoSelect, dnssecCdSelect } = window.AbudiDomainDOM.getElements();
     assert.ok(dnsButton, "DNS lookup control must be present.");
+    assert.ok(dnssecDoSelect, "DNSSEC DO control must be present.");
+    assert.ok(dnssecCdSelect, "DNSSEC CD control must be present.");
+    assert.equal(dnssecDoSelect.value, "true");
+    assert.equal(dnssecCdSelect.value, "false");
 
     // Exercise the real DNS and Public Suffix modules together before replacing
     // DNS with a UI mock below.
@@ -1069,6 +1073,8 @@ function waitFor(condition, timeout = 5000) {
           assert.equal(request.hostname, "dns.google");
           assert.equal(request.searchParams.get("name"), "shop.example.co.uk");
           assert.equal(request.searchParams.get("type"), "A");
+          assert.equal(request.searchParams.get("do"), "true");
+          assert.equal(request.searchParams.get("cd"), "false");
           assert.equal(options.credentials, "omit");
           assert.equal(options.referrerPolicy, "no-referrer");
 
@@ -1122,9 +1128,13 @@ function waitFor(condition, timeout = 5000) {
     assert.equal(integratedDNSReport.records[0].data, "192.0.2.44");
 
     let dnsLookupHostname = "";
+    let dnsLookupOptions = null;
+    let dnsLookupCalls = 0;
     window.AbudiDNSIntelligence = Object.freeze({
-      lookup: async hostname => {
+      lookup: async (hostname, options = {}) => {
         dnsLookupHostname = hostname;
+        dnsLookupOptions = options;
+        dnsLookupCalls += 1;
         return Object.freeze({ hostname });
       },
       format: report => "DNS Mock Report: " + report.hostname
@@ -1134,9 +1144,27 @@ function waitFor(condition, timeout = 5000) {
     dnsButton.click();
     await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(dnsLookupHostname, "example.com");
+    assert.equal(dnsLookupOptions.dnssec.do, true);
+    assert.equal(dnsLookupOptions.dnssec.cd, false);
     assert.match(result.textContent, /DNS Mock Report: example\.com/);
     assert.equal(dnsButton.disabled, false);
     assert.equal(dnsButton.textContent, "Resolve DNS Records");
+
+    dnssecDoSelect.value = "false";
+    dnssecCdSelect.value = "true";
+    dnsButton.click();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(dnsLookupOptions.dnssec.do, false);
+    assert.equal(dnsLookupOptions.dnssec.cd, true);
+    assert.equal(dnssecDoSelect.disabled, false);
+    assert.equal(dnssecCdSelect.disabled, false);
+    const callsBeforeInvalidSetting = dnsLookupCalls;
+    dnssecDoSelect.value = "invalid";
+    dnsButton.click();
+    assert.equal(dnsLookupCalls, callsBeforeInvalidSetting);
+    assert.equal(result.textContent, "DNSSEC request settings are invalid.");
+    dnssecDoSelect.value = "true";
+    dnssecCdSelect.value = "false";
 
     input.value = "different.example.net";
     input.dispatchEvent(new window.Event("input", { bubbles: true }));
@@ -1162,6 +1190,8 @@ function waitFor(condition, timeout = 5000) {
     dnsButton.click();
     await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(dnsButton.disabled, true);
+    assert.equal(dnssecDoSelect.disabled, true);
+    assert.equal(dnssecCdSelect.disabled, true);
     assert.equal(staleSignal.aborted, false);
 
     input.value = "new.example.com";
@@ -1171,6 +1201,8 @@ function waitFor(condition, timeout = 5000) {
       "DNS lookup cancelled because the hostname changed.";
     assert.equal(staleSignal.aborted, true);
     assert.equal(dnsButton.disabled, false);
+    assert.equal(dnssecDoSelect.disabled, false);
+    assert.equal(dnssecCdSelect.disabled, false);
     assert.equal(result.textContent, inputChangedMessage);
 
     // Deliberately resolve despite abort: the UI request token must reject stale data.
