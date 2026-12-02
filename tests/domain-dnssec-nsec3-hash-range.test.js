@@ -377,6 +377,86 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
     return output;
   }
 
+  const nodataName = "nodata.example.com";
+  const nodataHash = await engine.hashOwnerName(nodataName, {
+    hashAlgorithm: 1, flags: 0, iterations: 12, saltHex: "AABBCCDD"
+  });
+  const nodataExactRecord = nsec3(
+    nodataHash.hashBase32hex,
+    shiftBase32hexHash(nodataHash.hashBase32hex, 1),
+    { types: ["AAAA", "RRSIG"] }
+  );
+  const nsec3NoData = await engine.evaluateNsec3NoDataProof(
+    [soa, nodataExactRecord], nodataName, "A"
+  );
+  assert.equal(nsec3NoData.status, "structural-nodata-proof-candidate");
+  assert.equal(nsec3NoData.proofKind, "exact-qname-type-bitmap");
+  assert.equal(nsec3NoData.matchedRecord.ownerHash, nodataHash.hashBase32hex);
+  assert.equal(nsec3NoData.cryptographicallyValidated, false);
+  assert.equal(nsec3NoData.proofComplete, false);
+
+  const nsec3ARecordPresent = await engine.evaluateNsec3NoDataProof([
+    soa,
+    nsec3(nodataHash.hashBase32hex, shiftBase32hexHash(nodataHash.hashBase32hex, 1), {
+      types: ["A", "RRSIG"]
+    })
+  ], nodataName, "A");
+  assert.equal(nsec3ARecordPresent.status, "qname-type-present");
+  assert.equal(nsec3ARecordPresent.reason, "NSEC3_QTYPE_OR_CNAME_PRESENT");
+
+  const nsec3CnamePresent = await engine.evaluateNsec3NoDataProof([
+    soa,
+    nsec3(nodataHash.hashBase32hex, shiftBase32hexHash(nodataHash.hashBase32hex, 1), {
+      types: ["CNAME", "RRSIG"]
+    })
+  ], nodataName, "A");
+  assert.equal(nsec3CnamePresent.status, "qname-type-present");
+  assert.equal(nsec3CnamePresent.reason, "NSEC3_QTYPE_OR_CNAME_PRESENT");
+
+  const nsec3NoExactOwner = await engine.evaluateNsec3NoDataProof(
+    [soa, nsec3(low, high)], "other.example.com", "A"
+  );
+  assert.equal(nsec3NoExactOwner.status, "qname-exact-owner-required");
+
+  const dsName = "ds-child.example.com";
+  const dsNameHash = await engine.hashOwnerName(dsName, {
+    hashAlgorithm: 1, flags: 0, iterations: 12, saltHex: "AABBCCDD"
+  });
+  const dsClosestEncloserRecord = nsec3(
+    ceHash.hashBase32hex,
+    shiftBase32hexHash(ceHash.hashBase32hex, 1),
+    { types: ["NS", "SOA", "RRSIG"] }
+  );
+  const dsOptOutCover = nsec3(
+    shiftBase32hexHash(dsNameHash.hashBase32hex, -1),
+    shiftBase32hexHash(dsNameHash.hashBase32hex, 1),
+    { flags: 1, types: ["A", "RRSIG"] }
+  );
+  const dsNoData = await engine.evaluateNsec3NoDataProof(
+    [soa, dsClosestEncloserRecord, dsOptOutCover], dsName, "DS"
+  );
+  assert.equal(dsNoData.status, "structural-nodata-proof-candidate");
+  assert.equal(dsNoData.proofKind, "ds-opt-out-next-closer");
+  assert.equal(dsNoData.closestEncloserProof.optOut, true);
+  assert.equal(dsNoData.proofComplete, false);
+
+  const dsNoOptOut = await engine.evaluateNsec3NoDataProof([
+    soa,
+    dsClosestEncloserRecord,
+    nsec3(
+      shiftBase32hexHash(dsNameHash.hashBase32hex, -1),
+      shiftBase32hexHash(dsNameHash.hashBase32hex, 1),
+      { flags: 0, types: ["A", "RRSIG"] }
+    )
+  ], dsName, "DS");
+  assert.equal(dsNoOptOut.status, "ds-optout-required");
+  assert.equal(dsNoOptOut.reason, "NSEC3_DS_NEXT_CLOSER_NOT_OPTOUT");
+
+  await assert.rejects(
+    engine.evaluateNsec3NoDataProof([soa, nodataExactRecord], nodataName, ""),
+    error => error.message === "DNSSEC_NSEC3_QTYPE_INVALID"
+  );
+
   const closestProvableOptOutEvidence = [
     soa,
     nsec3(
