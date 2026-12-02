@@ -1584,7 +1584,7 @@ function response(payload, options = {}) {
           name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
           type: 50,
           TTL: 300,
-          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA NSEC3 RRSIG"
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA RRSIG"
         }
       ]
     })
@@ -1670,7 +1670,7 @@ function response(payload, options = {}) {
           name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
           type: 50,
           TTL: 300,
-          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA NSEC3 RRSIG"
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA RRSIG"
         }
       ]
     })
@@ -1745,7 +1745,7 @@ function response(payload, options = {}) {
           name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
           type: 50,
           TTL: 300,
-          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA NSEC3 RRSIG"
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA RRSIG"
         }
       ]
     })
@@ -1778,7 +1778,7 @@ function response(payload, options = {}) {
           name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
           type: 50,
           TTL: 300,
-          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA NSEC3 RRSIG"
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA RRSIG"
         }
       ]
     })
@@ -1817,13 +1817,13 @@ function response(payload, options = {}) {
           name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
           type: 50,
           TTL: 300,
-          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA NSEC3 RRSIG"
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA RRSIG"
         },
         {
           name: "11111111111111111111111111111111.example.com.",
           type: 50,
           TTL: 300,
-          data: "1 0 12 AABBCCDE 11111111111111111111111111111111 NS SOA NSEC3 RRSIG"
+          data: "1 0 12 AABBCCDE 11111111111111111111111111111111 NS SOA RRSIG"
         }
       ]
     })
@@ -1857,13 +1857,13 @@ function response(payload, options = {}) {
               name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
               type: 50,
               TTL: 300,
-              data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA NSEC3 RRSIG"
+              data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA RRSIG"
             },
             {
               name: "11111111111111111111111111111111.example.com.",
               type: 50,
               TTL: 300,
-              data: "1 0 12 AABBCCDE 11111111111111111111111111111111 NS SOA NSEC3 RRSIG"
+              data: "1 0 12 AABBCCDE 11111111111111111111111111111111 NS SOA RRSIG"
             }
           ]
         });
@@ -1884,7 +1884,7 @@ function response(payload, options = {}) {
               name: "00000000000000000000000000000000.example.com.",
               type: 50,
               TTL: 300,
-              data: "1 0 0 - VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV NS SOA NSEC3 RRSIG"
+              data: "1 0 0 - VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV NS SOA RRSIG"
             }
           ]
         });
@@ -1939,7 +1939,7 @@ function response(payload, options = {}) {
           name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
           type: 50,
           TTL: 300,
-          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA NSEC3 RRSIG"
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA RRSIG"
         }
       ]
     })
@@ -2264,6 +2264,20 @@ function response(payload, options = {}) {
     }, "A", "missing.example.net"),
     error => error.message === "DNS_NSEC3PARAM_RDATA_INVALID",
     "NSEC3PARAM presentation must contain exactly four fields."
+  );
+
+  assert.throws(
+    () => service.parseResponse({
+      Status: 3,
+      Question: [{ name: "missing.example.net.", type: 1 }],
+      Authority: [{
+        name: "0123456789ABCDEFGHIJKLMNOPQRSTUV.example.net.",
+        type: 50, TTL: 900,
+        data: "1 0 0 - 0123456789ABCDEFGHIJKLMNOPQRSTUV A NSEC3 RRSIG"
+      }]
+    }, "A", "missing.example.net"),
+    error => error.message === "DNS_NSEC3_RDATA_INVALID",
+    "RFC 5155 §7.1 forbids NSEC3 in its own Type Bit Maps."
   );
 
   const nsec3OptOut = service.parseResponse({
