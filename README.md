@@ -29,4 +29,3 @@ https://abudicyber.github.io/Abudi-Cyber-Tools/
 🛡️ **Abudi**  
 Built with 💖 in Iraq 🇮🇶
 
-عبدالرحمن
