@@ -227,7 +227,7 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   assert.equal(closestProof.nextCloserName, "beta.example.com");
   assert.equal(closestProof.closestEncloserHash, ceHash.hashBase32hex);
   assert.equal(closestProof.nextCloserHash, nextCloserHash.hashBase32hex);
-  assert.equal(closestProof.coveringRecord.ownerHash, ceHash.hashBase32hex);
+  assert.equal(closestProof.coveringRecord.ownerHash, shiftBase32hexHash(nextCloserHash.hashBase32hex, -1));
   assert.equal(closestProof.optOut, false);
   assert.equal(closestProof.structuralEvidenceComplete, true);
   assert.equal(closestProof.cryptographicallyValidated, false);
