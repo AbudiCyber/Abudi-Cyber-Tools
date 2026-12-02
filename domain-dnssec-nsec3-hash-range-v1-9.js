@@ -862,6 +862,98 @@
     );
   }
 
+  async function evaluateNsec3NoDataProof(authorityRecords, targetName, qtypeValue, options = {}) {
+    if (!Array.isArray(authorityRecords) || authorityRecords.length > MAX_RECORDS) {
+      throw new Error("DNSSEC_NSEC3_RECORDS_INVALID");
+    }
+    if (options === null || typeof options !== "object" || Array.isArray(options)) {
+      throw new Error("DNSSEC_NSEC3_OPTIONS_INVALID");
+    }
+    const target = normalizeName(targetName);
+    const qtype = typeof qtypeValue === "string" && qtypeValue.trim()
+      ? qtypeValue.trim().toUpperCase()
+      : "";
+    if (!/^[A-Z][A-Z0-9-]{0,15}$/.test(qtype) || qtype === "TYPE0") {
+      throw new Error("DNSSEC_NSEC3_QTYPE_INVALID");
+    }
+
+    const coverage = await evaluateNsec3Coverage(authorityRecords, target, options);
+    const closestEncloserProof = qtype === "DS"
+      ? await evaluateClosestEncloserProof(authorityRecords, target, options)
+      : null;
+    const wrap = (status, extra = {}) => Object.freeze({
+      status,
+      targetName: target,
+      qtype,
+      zoneApex: coverage.zoneApex || closestEncloserProof?.zoneApex || null,
+      proofKind: extra.proofKind || null,
+      matchedRecord: extra.matchedRecord || null,
+      closestEncloserProof,
+      coverage,
+      reason: extra.reason || null,
+      basis: qtype === "DS"
+        ? "RFC5155_SECTION_8_6"
+        : "RFC5155_SECTION_8_5",
+      cryptographicallyValidated: false,
+      proofComplete: false
+    });
+
+    if (coverage.status === "exact-owner") {
+      const types = coverage.matchedRecord?.types || [];
+      const forbidden = qtype === "DS" ? ["DS", "CNAME"] : [qtype, "CNAME"];
+      const present = forbidden.filter(type => types.includes(type));
+      if (present.length) return wrap("qname-type-present", {
+        matchedRecord: coverage.matchedRecord,
+        reason: "NSEC3_QTYPE_OR_CNAME_PRESENT"
+      });
+      return wrap("structural-nodata-proof-candidate", {
+        proofKind: "exact-qname-type-bitmap",
+        matchedRecord: coverage.matchedRecord
+      });
+    }
+
+    if (coverage.status === "ambiguous-evidence" ||
+        coverage.status === "invalid-evidence" ||
+        coverage.status === "ambiguous-zone-context" ||
+        coverage.status === "inconsistent-parameters" ||
+        coverage.status === "unsupported-algorithm" ||
+        coverage.status === "resource-limit" ||
+        coverage.status === "crypto-unavailable" ||
+        coverage.status === "hash-failed") {
+      return wrap("evidence-unavailable", {
+        reason: coverage.reason || coverage.status
+      });
+    }
+
+    if (qtype !== "DS") {
+      return wrap("qname-exact-owner-required", {
+        reason: "NSEC3_QNAME_EXACT_OWNER_REQUIRED"
+      });
+    }
+
+    if (closestEncloserProof?.status === "structural-proof-candidate") {
+      if (!closestEncloserProof.optOut) {
+        return wrap("ds-optout-required", {
+          reason: "NSEC3_DS_NEXT_CLOSER_NOT_OPTOUT"
+        });
+      }
+      return wrap("structural-nodata-proof-candidate", {
+        proofKind: "ds-opt-out-next-closer"
+      });
+    }
+
+    return wrap(
+      closestEncloserProof?.status === "no-nsec3-evidence"
+        ? "no-nsec3-evidence"
+        : "ds-optout-proof-unavailable",
+      {
+        reason: closestEncloserProof?.reason ||
+          closestEncloserProof?.status ||
+          "NSEC3_DS_OPTOUT_PROOF_UNAVAILABLE"
+      }
+    );
+  }
+
   async function evaluateNsec3NameErrorProof(authorityRecords, targetName, options = {}) {
     if (!Array.isArray(authorityRecords) || authorityRecords.length > MAX_RECORDS) {
       throw new Error("DNSSEC_NSEC3_RECORDS_INVALID");
@@ -966,6 +1058,7 @@
     deriveNextCloserName,
     evaluateNsec3Coverage,
     evaluateClosestEncloserProof,
-    evaluateNsec3NameErrorProof
+    evaluateNsec3NameErrorProof,
+    evaluateNsec3NoDataProof
   });
 })();
