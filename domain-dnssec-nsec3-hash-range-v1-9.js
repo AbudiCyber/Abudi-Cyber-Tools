@@ -156,6 +156,16 @@
     };
   }
 
+  function normalizeNsec3TypeBitmap(value) {
+    if (!Array.isArray(value)) throw new Error("DNSSEC_NSEC3_TYPE_BITMAP_INVALID");
+    const types = [...new Set(value.map(type => {
+      if (typeof type !== "string" || !type.length) throw new Error("DNSSEC_NSEC3_TYPE_BITMAP_INVALID");
+      return type.toUpperCase();
+    }))].sort();
+    if (types.includes("NSEC3")) throw new Error("DNSSEC_NSEC3_TYPE_BITMAP_CONTAINS_NSEC3");
+    return types;
+  }
+
   function throwIfAborted(signal) {
     if (signal?.aborted) {
       const error = new Error("DNSSEC_NSEC3_HASH_ABORTED");
@@ -351,10 +361,7 @@
           flags: record.nsec3.flags,
           saltHex: record.nsec3.saltHex
         });
-        types = [...new Set(record.nsec3.types.map(type => {
-          if (typeof type !== "string" || !type.length) throw new Error("NSEC3_TYPE_BITMAP_INVALID");
-          return type.toUpperCase();
-        }))].sort();
+        types = normalizeNsec3TypeBitmap(record.nsec3.types);
       } catch (error) {
         return freezeClosestEncloserResult(
           "invalid-evidence", target, zone, records.length,
@@ -627,12 +634,7 @@
           flags: record.nsec3.flags,
           saltHex: record.nsec3.saltHex
         });
-        types = [...new Set(record.nsec3.types.map(type => {
-          if (typeof type !== "string" || !type.length) {
-            throw new Error("NSEC3_TYPE_BITMAP_INVALID");
-          }
-          return type.toUpperCase();
-        }))].sort();
+        types = normalizeNsec3TypeBitmap(record.nsec3.types);
       } catch (error) {
         return freezeResult(
           "invalid-evidence", target, null, records.length,
@@ -917,7 +919,7 @@
   }
 
   window.AbudiDNSSECNsec3HashRange = Object.freeze({
-    version: "1.3.0",
+    version: "1.3.1",
     maxHashIterations: MAX_ITERATIONS,
     canonicalWireName,
     decodeBase32hex,
