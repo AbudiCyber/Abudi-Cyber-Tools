@@ -1474,11 +1474,115 @@ function response(payload, options = {}) {
     assert.equal(call.options.method, "GET");
   }
 
+  assert.equal(successful.results[0].dnssecOkRequested, true);
+  assert.equal(successful.results[0].checkingDisabledRequested, false);
+  assert.equal(successful.results[0].resolverCheckingRequestEcho, "matched");
+
+  let customDnssecRequest = null;
+  const customDnssecModes = await service.lookup("cloudflare.com", {
+    types: ["A"],
+    dnssec: { do: false, cd: true },
+    fetchImpl: async (url, options) => {
+      const parsedUrl = new URL(url);
+      customDnssecRequest = parsedUrl;
+      return response({
+        Status: 0,
+        CD: true,
+        AD: true,
+        Question: [{ name: "cloudflare.com.", type: 1 }],
+        Answer: [{ name: "cloudflare.com.", type: 1, TTL: 60, data: "192.0.2.28" }]
+      });
+    }
+  });
+  assert.equal(customDnssecRequest.searchParams.get("do"), "false");
+  assert.equal(customDnssecRequest.searchParams.get("cd"), "true");
+  assert.equal(customDnssecModes.results[0].dnssecRecordsRequested, false);
+  assert.equal(customDnssecModes.results[0].dnssecOkRequested, false);
+  assert.equal(customDnssecModes.results[0].checkingDisabledRequested, true);
+  assert.equal(customDnssecModes.results[0].resolverCheckingDisabled, true);
+  assert.equal(customDnssecModes.results[0].resolverCheckingRequestEcho, "matched");
+  assert.equal(customDnssecModes.results[0].resolverAuthenticatedData, true);
+  assert.equal(customDnssecModes.results[0].dnssecValidation, "not-performed");
+
+  let mismatchRequest = null;
+  const dnssecEchoMismatch = await service.lookup("cloudflare.com", {
+    types: ["A"],
+    dnssec: { do: true, cd: true },
+    fetchImpl: async url => {
+      mismatchRequest = new URL(url);
+      return response({
+        Status: 0,
+        CD: false,
+        Question: [{ name: "cloudflare.com.", type: 1 }],
+        Answer: [{ name: "cloudflare.com.", type: 1, TTL: 60, data: "192.0.2.29" }]
+      });
+    }
+  });
+  assert.equal(mismatchRequest.searchParams.get("do"), "true");
+  assert.equal(mismatchRequest.searchParams.get("cd"), "true");
+  assert.equal(dnssecEchoMismatch.results[0].checkingDisabledRequested, true);
+  assert.equal(dnssecEchoMismatch.results[0].resolverCheckingMode, "not-disabled");
+  assert.equal(dnssecEchoMismatch.results[0].resolverCheckingRequestEcho, "mismatch");
+  assert.equal(dnssecEchoMismatch.complete, true);
+
+  let missingEchoRequest = null;
+  const dnssecEchoMissing = await service.lookup("cloudflare.com", {
+    types: ["A"],
+    dnssec: { do: false, cd: false },
+    fetchImpl: async url => {
+      missingEchoRequest = new URL(url);
+      return response({
+        Status: 0,
+        Question: [{ name: "cloudflare.com.", type: 1 }],
+        Answer: [{ name: "cloudflare.com.", type: 1, TTL: 60, data: "192.0.2.30" }]
+      });
+    }
+  });
+  assert.equal(missingEchoRequest.searchParams.get("do"), "false");
+  assert.equal(missingEchoRequest.searchParams.get("cd"), "false");
+  assert.equal(dnssecEchoMissing.results[0].resolverCheckingRequestEcho, "not-reported");
+  assert.equal(dnssecEchoMissing.results[0].resolverCheckingMode, "not-reported");
+
+  let invalidDnssecOptionCalls = 0;
+  for (const invalidDnssec of [
+    null,
+    true,
+    [],
+    { do: "true" },
+    { cd: 0 },
+    { do: false, unexpected: true }
+  ]) {
+    await assert.rejects(
+      service.lookup("cloudflare.com", {
+        types: ["A"],
+        dnssec: invalidDnssec,
+        fetchImpl: async () => {
+          invalidDnssecOptionCalls += 1;
+          return response({
+            Status: 0,
+            Question: [{ name: "cloudflare.com.", type: 1 }],
+            Answer: []
+          });
+        }
+      }),
+      error => error.message === (
+        invalidDnssec === null || typeof invalidDnssec !== "object" ||
+        Array.isArray(invalidDnssec) || Object.keys(invalidDnssec).some(key => !["do", "cd"].includes(key))
+          ? "DNS_DNSSEC_OPTIONS_INVALID"
+          : "DNS_DNSSEC_OPTION_INVALID"
+      )
+    );
+  }
+  assert.equal(invalidDnssecOptionCalls, 0);
+
   const report = service.format(successful);
   assert.match(report, /DNS Intelligence — Google Public DNS/);
   assert.match(report, /192\.0\.2\.10/);
   assert.match(report, /Resolver AD assertion:/);
-  assert.match(report, /Resolver CD flag: not-disabled/);
+  assert.match(report, /DO requested: yes/);
+  assert.match(report, /CD requested: no/);
+  assert.match(report, /Resolver CD response: not-disabled/);
+  assert.match(report, /CD request echo: matched/);
   assert.match(report, /AD is resolver-provided, not independent DNSSEC validation/);
 
   const xJavascriptContentType = await service.lookup("cloudflare.com", {
