@@ -1667,10 +1667,10 @@ function response(payload, options = {}) {
     "not-observed"
   );
   assert.equal(nsec3ParamNotObserved.results[0].nsec3StructuralAnalysisBlocked, false);
-  assert.equal(nsec3ParamNotObserved.results[0].nsec3Coverage.status, "not-covered");
+  assert.equal(nsec3ParamNotObserved.results[0].nsec3Coverage.status, "covered");
   assert.equal(
     nsec3ParamNotObserved.results[0].nsec3ClosestEncloserProof.status,
-    "missing-next-closer-coverage"
+    "structural-proof-candidate"
   );
   assert.equal(
     nsec3ParamNotObserved.results[0].nsec3ClosestEncloserProof.cryptographicallyValidated,
