@@ -306,6 +306,67 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   assert.equal(wildcardOptOut.status, "wildcard-denial-inconclusive-opt-out");
   assert.equal(wildcardOptOut.wildcardCoverage.matchedRecord.optOut, true);
 
+  function shiftBase32hexHash(hash, offset) {
+    const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUV";
+    let value = 0n;
+    for (const character of hash.toUpperCase()) {
+      const digit = alphabet.indexOf(character);
+      if (digit < 0) throw new Error("TEST_BASE32HEX_HASH_INVALID");
+      value = (value << 5n) | BigInt(digit);
+    }
+    value += BigInt(offset);
+    if (value < 0n || value >= (1n << 160n)) {
+      throw new Error("TEST_BASE32HEX_HASH_SHIFT_OUT_OF_RANGE");
+    }
+    let output = "";
+    for (let index = 0; index < 32; index += 1) {
+      output = alphabet[Number(value & 31n)] + output;
+      value >>= 5n;
+    }
+    return output;
+  }
+
+  const closestProvableOptOutEvidence = [
+    soa,
+    nsec3(
+      ceHash.hashBase32hex,
+      shiftBase32hexHash(ceHash.hashBase32hex, 1),
+      { types: ["NS", "SOA", "NSEC3", "RRSIG"] }
+    ),
+    nsec3(
+      shiftBase32hexHash(nextCloserHash.hashBase32hex, -1),
+      shiftBase32hexHash(nextCloserHash.hashBase32hex, 1),
+      { flags: 1, types: ["A", "RRSIG"] }
+    ),
+    nsec3(
+      shiftBase32hexHash(wildcardHash, -1),
+      shiftBase32hexHash(wildcardHash, 1),
+      { flags: 0, types: ["A", "RRSIG"] }
+    )
+  ];
+  const closestProvableOptOutProof = await engine.evaluateNsec3NameErrorProof(
+    closestProvableOptOutEvidence,
+    ceQuery
+  );
+  assert.equal(
+    closestProvableOptOutProof.closestEncloserProof.status,
+    "structural-proof-candidate"
+  );
+  assert.equal(
+    closestProvableOptOutProof.closestEncloserProof.closestEncloser,
+    null
+  );
+  assert.equal(
+    closestProvableOptOutProof.closestEncloserProof.closestProvableEncloser,
+    "example.com"
+  );
+  assert.equal(closestProvableOptOutProof.closestEncloserProof.optOut, true);
+  assert.equal(closestProvableOptOutProof.wildcardCoverage.status, "covered");
+  assert.equal(closestProvableOptOutProof.wildcardCoverage.matchedRecord.optOut, false);
+  assert.equal(closestProvableOptOutProof.status, "structural-name-error-proof-candidate");
+  assert.equal(closestProvableOptOutProof.cryptographicallyValidated, false);
+  assert.equal(closestProvableOptOutProof.proofComplete, false);
+
   const noClosestNameError = await engine.evaluateNsec3NameErrorProof([soa, nsec3(low, high)], ceQuery);
   assert.equal(noClosestNameError.status, "closest-encloser-proof-unavailable");
   const qnamePresentNameError = await engine.evaluateNsec3NameErrorProof([
