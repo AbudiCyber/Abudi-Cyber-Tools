@@ -469,6 +469,22 @@
       if (!exact.length) continue;
 
       const matched = exact[0];
+      const overlappingIntervals = unique.filter(record =>
+        record !== matched && nsec3CoversHash({
+          ownerHash: record.ownerHashLabel,
+          nextHashedOwner: record.nextHashedOwner
+        }, candidateBytes)
+      );
+      if (overlappingIntervals.length) return freezeClosestEncloserResult(
+        "ambiguous-evidence", target, zone, records.length,
+        {
+          candidate,
+          closestEncloserHash: candidateHash.hashBase32hex,
+          reason: "NSEC3_ANCESTOR_OWNER_HASH_OVERLAPPED",
+          matchingOwners: [matched.owner, ...overlappingIntervals.map(record => record.owner)]
+        }
+      );
+
       if (candidate === target) return freezeClosestEncloserResult(
         "query-name-exact-match", target, zone, records.length,
         {
@@ -761,6 +777,26 @@
         reason: "NSEC3_TARGET_HASH_COLLISION"
       }
     );
+    if (exact.length === 1) {
+      const overlappingIntervals = unique.filter(record =>
+        record !== exact[0] && nsec3CoversHash({
+          ownerHash: record.ownerHashLabel,
+          nextHashedOwner: record.nextHashedOwner
+        }, targetBytes)
+      );
+      if (overlappingIntervals.length) return freezeResult(
+        "ambiguous-evidence", target, zoneApex, records.length,
+        {
+          hashAlgorithm: params.hashAlgorithm,
+          iterations: params.iterations,
+          saltHex: params.saltHex,
+          targetHash: targetHash.hashBase32hex,
+          matchCount: overlappingIntervals.length + 1,
+          matchingOwners: [exact[0].owner, ...overlappingIntervals.map(record => record.owner)],
+          reason: "NSEC3_EXACT_OWNER_OVERLAPPED_BY_INTERVAL"
+        }
+      );
+    }
     if (exact.length === 1) return freezeResult(
       "exact-owner", target, zoneApex, records.length,
       {
