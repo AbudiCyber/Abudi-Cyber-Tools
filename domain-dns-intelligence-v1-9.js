@@ -582,6 +582,7 @@
     const iterations = Number(iterationsText);
     if (
       hashAlgorithm > 255 ||
+      flags > 255 ||
       iterations > 65535
     ) {
       throw new Error("DNS_NSEC3PARAM_RDATA_INVALID");
