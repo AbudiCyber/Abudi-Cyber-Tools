@@ -44,6 +44,24 @@
     Object.entries(TYPE_CODES).map(([number, name]) => [name, Number(number)])
   ));
   const ALLOWED_TYPES = new Set(SUPPORTED_TYPES);
+
+  function normalizeDnssecOptions(value) {
+    if (value === undefined) {
+      return Object.freeze({ do: true, cd: false });
+    }
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new Error("DNS_DNSSEC_OPTIONS_INVALID");
+    }
+    if (Object.keys(value).some(key => key !== "do" && key !== "cd")) {
+      throw new Error("DNS_DNSSEC_OPTIONS_INVALID");
+    }
+    const doFlag = value.do === undefined ? true : value.do;
+    const cdFlag = value.cd === undefined ? false : value.cd;
+    if (typeof doFlag !== "boolean" || typeof cdFlag !== "boolean") {
+      throw new Error("DNS_DNSSEC_OPTION_INVALID");
+    }
+    return Object.freeze({ do: doFlag, cd: cdFlag });
+  }
   const STATUS_NAMES = Object.freeze({
     0: "NOERROR",
     1: "FORMERR",
@@ -797,11 +815,20 @@
     });
   }
 
-  function parseResponse(payload, requestedType, hostname, dnssecRecordsRequested = false) {
+  function parseResponse(
+    payload,
+    requestedType,
+    hostname,
+    dnssecRecordsRequested = false,
+    checkingDisabledRequested = false
+  ) {
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
       throw new Error("DNS_RESPONSE_INVALID");
     }
     if (typeof dnssecRecordsRequested !== "boolean") {
+      throw new Error("DNS_DNSSEC_REQUEST_FLAG_INVALID");
+    }
+    if (typeof checkingDisabledRequested !== "boolean") {
       throw new Error("DNS_DNSSEC_REQUEST_FLAG_INVALID");
     }
 
@@ -1300,6 +1327,19 @@
           ? "not-disabled"
           : "not-reported",
       dnssecRecordsRequested,
+      dnssecOkRequested: dnssecRecordsRequested,
+      checkingDisabledRequested,
+      resolverCheckingRequestEcho: payload.CD === undefined
+        ? "not-reported"
+        : payload.CD === checkingDisabledRequested
+          ? "matched"
+          : "mismatch",
+      resolverCheckingMode: payload.CD === true
+        ? "disabled"
+        : payload.CD === false
+          ? "not-disabled"
+          : "not-reported",
+      dnssecRecordsRequested,
       dnssecValidation: "not-performed",
       recursionAvailable: payload.RA === true,
       truncated: payload.TC === true,
@@ -1484,7 +1524,7 @@
     }
   }
 
-  async function queryType(hostname, type, options) {
+  async function queryType(hostname, type, options, dnssecOptions) {
     const controller = new AbortController();
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     if (!Number.isInteger(timeoutMs) || timeoutMs < 500 || timeoutMs > 20000) {
@@ -1518,10 +1558,10 @@
       const url = new URL(ENDPOINT);
       url.searchParams.set("name", hostname);
       url.searchParams.set("type", type);
-      url.searchParams.set("do", "true");
-      // Request DNSSEC RR material for structural denial analysis. CD=false
-      // independently keeps resolver-side DNSSEC validation enabled.
-      url.searchParams.set("cd", "false");
+      url.searchParams.set("do", String(dnssecOptions.do));
+      // DO requests DNSSEC RR material; CD independently controls whether
+      // the recursive resolver performs DNSSEC validation for this query.
+      url.searchParams.set("cd", String(dnssecOptions.cd));
       url.searchParams.set("ct", "application/x-javascript");
       url.searchParams.set("edns_client_subnet", "0.0.0.0/0");
 
@@ -1568,7 +1608,9 @@
       }
 
       const payload = await readJSONResponse(response, controller.signal);
-      const parsed = parseResponse(payload, type, hostname, true);
+      const parsed = parseResponse(
+        payload, type, hostname, dnssecOptions.do, dnssecOptions.cd
+      );
       let nsecNoDataProof = null;
       if (parsed.outcome === "no-data-candidate" &&
           parsed.authorityRecords.some(record => record.type === "NSEC")) {
@@ -1709,6 +1751,7 @@
     const types = normalizeTypes(
       options.types === undefined ? DEFAULT_TYPES : options.types
     );
+    const dnssecOptions = normalizeDnssecOptions(options.dnssec);
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     if (!Number.isInteger(timeoutMs) || timeoutMs < 500 || timeoutMs > 20000) {
       throw new Error("DNS_TIMEOUT_INVALID");
@@ -1718,7 +1761,7 @@
 
     const results = await Promise.all(types.map(async type => {
       try {
-        return await queryType(hostname, type, options);
+        return await queryType(hostname, type, options, dnssecOptions);
       } catch (error) {
         return Object.freeze({
           hostname,
@@ -1803,8 +1846,11 @@
       lines.push(
         item.requestedType + ": " + item.statusName +
         " | Outcome: " + item.outcome +
+        " | DO requested: " + (item.dnssecOkRequested ? "yes" : "no") +
+        " | CD requested: " + (item.checkingDisabledRequested ? "yes" : "no") +
         " | Resolver AD assertion: " + (item.resolverAuthenticatedData ? "set" : "not set") +
-        " | Resolver CD flag: " + item.resolverCheckingMode +
+        " | Resolver CD response: " + item.resolverCheckingMode +
+        " | CD request echo: " + item.resolverCheckingRequestEcho +
         " | Local DNSSEC validation: not performed"
       );
 
