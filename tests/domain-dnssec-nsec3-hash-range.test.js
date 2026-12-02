@@ -391,7 +391,7 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   );
   assert.equal(nsec3NoData.status, "structural-nodata-proof-candidate");
   assert.equal(nsec3NoData.proofKind, "exact-qname-type-bitmap");
-  assert.equal(nsec3NoData.matchedRecord.ownerHash, nodataHash.hashBase32hex);
+  assert.equal(nsec3NoData.matchedRecord.ownerHash, nodataHash.hashBase32hex.toLowerCase());
   assert.equal(nsec3NoData.cryptographicallyValidated, false);
   assert.equal(nsec3NoData.proofComplete, false);
 
