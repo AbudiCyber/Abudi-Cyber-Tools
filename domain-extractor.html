@@ -47,6 +47,20 @@
         Resolve DNS Records
       </button>
 
+      <section class="dnssec-options" aria-label="DNSSEC query options" style="display:grid;gap:8px;margin:12px 0">
+        <label for="dnssec-do">DNSSEC records (DO)</label>
+        <select id="dnssec-do">
+          <option value="true" selected>Request DNSSEC records (DO=true)</option>
+          <option value="false">Do not request extra DNSSEC records (DO=false)</option>
+        </select>
+        <label for="dnssec-cd">Resolver DNSSEC validation (CD)</label>
+        <select id="dnssec-cd">
+          <option value="false" selected>Keep resolver validation enabled (CD=false)</option>
+          <option value="true">Disable resolver validation for diagnostics (CD=true)</option>
+        </select>
+        <p>CD=true may return data the resolver would otherwise reject. Abudi does not perform local RRSIG or DNSKEY cryptographic validation.</p>
+      </section>
+
       <div
         id="r"
         class="tool-result"
@@ -73,6 +87,6 @@
     </div>
   </div>
 
-  <script src="domain-extractor-bootstrap-v1-9.js?v=1-9-42"></script>
+  <script src="domain-extractor-bootstrap-v1-9.js?v=1-9-43"></script>
 </body>
 </html>
