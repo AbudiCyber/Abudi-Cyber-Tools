@@ -1568,6 +1568,19 @@
 
       const payload = await readJSONResponse(response, controller.signal);
       const parsed = parseResponse(payload, type, hostname, true);
+      let nsecNoDataProof = null;
+      if (parsed.outcome === "no-data-candidate" &&
+          parsed.authorityRecords.some(record => record.type === "NSEC")) {
+        const nsecEngine = window.AbudiDNSSECNsecCoverage;
+        if (typeof nsecEngine?.evaluateNsecNoDataProof !== "function") {
+          throw new Error("DNSSEC_NSEC_NODATA_PROOF_ENGINE_NOT_READY");
+        }
+        nsecNoDataProof = nsecEngine.evaluateNsecNoDataProof(
+          parsed.authorityRecords,
+          parsed.hostname,
+          type
+        );
+      }
       const isNegativeOutcome = [
         "nxdomain",
         "alias-target-nxdomain",
@@ -1583,7 +1596,9 @@
         !isNegativeOutcome ||
         (!hasNsec3Evidence && !hasNsec3ParamEvidence)
       ) {
-        return parsed;
+        return nsecNoDataProof
+          ? Object.freeze({ ...parsed, nsecNoDataProof })
+          : parsed;
       }
 
       const parameterConsistencyEngine = window.AbudiDNSSECNsec3ParamConsistency;
@@ -1596,6 +1611,7 @@
       if (!hasNsec3Evidence) {
         return Object.freeze({
           ...parsed,
+          nsecNoDataProof,
           nsec3ParameterConsistency
         });
       }
@@ -1610,6 +1626,7 @@
       if (!structuralAnalysisAllowed) {
         return Object.freeze({
           ...parsed,
+          nsecNoDataProof,
           nsec3ParameterConsistency,
           nsec3StructuralAnalysisBlocked: true
         });
@@ -1629,6 +1646,18 @@
       );
       let nsec3ClosestEncloserProof = null;
       let nsec3NameErrorProof = null;
+      let nsec3NoDataProof = null;
+      if (parsed.outcome === "no-data-candidate") {
+        if (typeof nsec3Engine.evaluateNsec3NoDataProof !== "function") {
+          throw new Error("DNSSEC_NSEC3_NODATA_PROOF_ENGINE_NOT_READY");
+        }
+        nsec3NoDataProof = await nsec3Engine.evaluateNsec3NoDataProof(
+          parsed.authorityRecords,
+          denialTarget,
+          type,
+          { signal: controller.signal }
+        );
+      }
       if (["nxdomain", "alias-target-nxdomain"].includes(parsed.outcome)) {
         if (typeof nsec3Engine.evaluateNsec3NameErrorProof !== "function") {
           throw new Error("DNSSEC_NSEC3_NAME_ERROR_PROOF_ENGINE_NOT_READY");
@@ -1645,9 +1674,11 @@
       }
       return Object.freeze({
         ...parsed,
+        nsecNoDataProof,
         nsec3ParameterConsistency,
         nsec3StructuralAnalysisBlocked: false,
         nsec3Coverage,
+        nsec3NoDataProof,
         nsec3ClosestEncloserProof,
         nsec3NameErrorProof
       });
@@ -1721,6 +1752,8 @@
     const nsec3ParameterConsistencyResults = results.filter(
       result => result.nsec3ParameterConsistency
     );
+    const nsecNoDataProofResults = results.filter(result => result.nsecNoDataProof);
+    const nsec3NoDataProofResults = results.filter(result => result.nsec3NoDataProof);
     return Object.freeze({
       hostname,
       provider: "Google Public DNS",
@@ -1740,6 +1773,8 @@
       nsec3ClosestEncloserProofResults: Object.freeze(nsec3ClosestEncloserProofResults),
       nsec3NameErrorProofResults: Object.freeze(nsec3NameErrorProofResults),
       nsec3ParameterConsistencyResults: Object.freeze(nsec3ParameterConsistencyResults),
+      nsecNoDataProofResults: Object.freeze(nsecNoDataProofResults),
+      nsec3NoDataProofResults: Object.freeze(nsec3NoDataProofResults),
       complete: failures.length === 0
     });
   }
@@ -1892,6 +1927,23 @@
         }
       }
 
+      if (item.nsecNoDataProof) {
+        const proof = item.nsecNoDataProof;
+        lines.push(
+          "  NSEC NODATA analysis (structural, unverified): " +
+          proof.status + (proof.reason ? " (" + proof.reason + ")" : "") +
+          "; basis " + proof.basis + "."
+        );
+      }
+      if (item.nsec3NoDataProof) {
+        const proof = item.nsec3NoDataProof;
+        lines.push(
+          "  NSEC3 NODATA analysis (structural, unverified): " +
+          proof.status + (proof.reason ? " (" + proof.reason + ")" : "") +
+          "; proof kind " + (proof.proofKind || "not-established") +
+          "; basis " + proof.basis + "."
+        );
+      }
       if (item.nsec3Coverage) {
         const coverage = item.nsec3Coverage;
         if (coverage.status === "covered") {

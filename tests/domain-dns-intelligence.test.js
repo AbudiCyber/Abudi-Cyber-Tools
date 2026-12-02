@@ -2574,6 +2574,41 @@ function response(payload, options = {}) {
   assert.equal(noDataWithAuthority.results[0].negativeEvidence.definitive, false);
   assert.match(service.format(noDataWithAuthority), /Authority records: 3/);
 
+  const nsecNoDataProof = await service.lookup("missing.example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "missing.example.com.", type: 1 }],
+      Answer: [],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "missing.example.com.",
+          type: 47,
+          TTL: 300,
+          data: "z.example.com. AAAA RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(nsecNoDataProof.results[0].outcome, "no-data-candidate");
+  assert.equal(
+    nsecNoDataProof.results[0].nsecNoDataProof.status,
+    "structural-nodata-proof-candidate"
+  );
+  assert.equal(nsecNoDataProof.results[0].nsecNoDataProof.cryptographicallyValidated, false);
+  assert.equal(nsecNoDataProof.results[0].nsecNoDataProof.proofComplete, false);
+  assert.equal(nsecNoDataProof.nsecNoDataProofResults.length, 1);
+  assert.match(
+    service.format(nsecNoDataProof),
+    /NSEC NODATA analysis \(structural, unverified\): structural-nodata-proof-candidate/
+  );
+
   const noDataWithSoa = await service.lookup("www.cloudflare.com", {
     types: ["TXT"],
     fetchImpl: async () => response({
