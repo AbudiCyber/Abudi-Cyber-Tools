@@ -695,6 +695,10 @@
     const types = fields.length === 5
       ? Object.freeze([])
       : normalizeDnsTypeBitmap(fields.slice(5), "DNS_NSEC3_RDATA_INVALID");
+    // RFC 5155 §7.1: NSEC3 MUST NOT appear in its own Type Bit Maps.
+    if (types.includes("NSEC3")) {
+      throw new Error("DNS_NSEC3_RDATA_INVALID");
+    }
     return Object.freeze({
       hashAlgorithm,
       hashAlgorithmSupported: hashAlgorithm === 1,
