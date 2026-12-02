@@ -1933,6 +1933,7 @@
         lines.push(
           "  NSEC NODATA analysis (structural, unverified): " +
           proof.status + (proof.reason ? " (" + proof.reason + ")" : "") +
+          (proof.qtype === "DS" ? "; delegation status " + (proof.delegationStatus || "not-established") : "") +
           "; basis " + proof.basis + "."
         );
       }
@@ -1942,6 +1943,7 @@
           "  NSEC3 NODATA analysis (structural, unverified): " +
           proof.status + (proof.reason ? " (" + proof.reason + ")" : "") +
           "; proof kind " + (proof.proofKind || "not-established") +
+          (proof.qtype === "DS" ? "; delegation status " + (proof.delegationStatus || "not-established") : "") +
           "; basis " + proof.basis + "."
         );
       }
