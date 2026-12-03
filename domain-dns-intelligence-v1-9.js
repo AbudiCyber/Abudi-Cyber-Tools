@@ -1780,6 +1780,20 @@
 
     if (options.signal?.aborted) throw new Error("DNS_LOOKUP_CANCELLED");
 
+    let dsDnskeyMatching = null;
+    if (types.includes("DS") && types.includes("DNSKEY")) {
+      const matchingEngine = window.AbudiDNSSECDsDnskeyMatching;
+      if (typeof matchingEngine?.evaluate !== "function") {
+        throw new Error("DNSSEC_DS_DNSKEY_MATCHING_NOT_READY");
+      }
+      const dsResult = results.find(item => item.requestedType === "DS");
+      const dnskeyResult = results.find(item => item.requestedType === "DNSKEY");
+      dsDnskeyMatching = await matchingEngine.evaluate(
+        dsResult?.records?.filter(record => record.type === "DS") || [],
+        dnskeyResult?.records?.filter(record => record.type === "DNSKEY") || []
+      );
+    }
+
     const records = results.flatMap(result => result.records);
     // Transport/protocol failures mean no trustworthy DNS response was
     // obtained. Resolver RCODE failures are tracked separately: a SERVFAIL
@@ -1819,6 +1833,7 @@
       cnameFollowUps: Object.freeze(cnameFollowUps),
       dnameRecords: Object.freeze(dnameRecords),
       dnssecRecords: Object.freeze(dnssecRecords),
+      dsDnskeyMatching,
       nsec3CoverageResults: Object.freeze(nsec3CoverageResults),
       nsec3ClosestEncloserProofResults: Object.freeze(nsec3ClosestEncloserProofResults),
       nsec3NameErrorProofResults: Object.freeze(nsec3NameErrorProofResults),
@@ -2123,6 +2138,23 @@
     lines.push(
       "DNSSEC supplemental records (unverified): " + (result.dnssecRecords?.length || 0)
     );
+    if (result.dsDnskeyMatching) {
+      const matching = result.dsDnskeyMatching;
+      lines.push(
+        "DS/DNSKEY digest matching (does not authenticate the DS RRset or establish a trust chain): " +
+        matching.status + "; matched pairs " + matching.matchedPairs.length +
+        "; digest checks " + matching.digestChecks +
+        "; trust established: no; RRSIG validated: no."
+      );
+      for (const pair of matching.matchedPairs) {
+        lines.push(
+          "  DS/DNSKEY digest match | " + pair.owner +
+          " | key tag " + pair.keyTag +
+          " | DNSKEY algorithm " + pair.dnskeyAlgorithm +
+          " | digest " + pair.digestAlgorithm
+        );
+      }
+    }
     lines.push(
       "NSEC3 structural analyses (unverified): " + (result.nsec3CoverageResults?.length || 0)
     );
@@ -2146,7 +2178,7 @@
   }
 
   window.AbudiDNSIntelligence = Object.freeze({
-    version: "1.5.0",
+    version: "1.6.0",
     provider: "Google Public DNS",
     supportedTypes: SUPPORTED_TYPES,
     normalizeHostname,
