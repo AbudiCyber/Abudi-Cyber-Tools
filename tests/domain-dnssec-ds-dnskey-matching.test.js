@@ -53,14 +53,12 @@ const key = { name: owner, type: "DNSKEY", data: "256 3 5 " + publicKey };
   assert.equal(collision.matchedPairs.length,1);
   assert.equal((await engine.evaluate([], [key])).status,"insufficient-evidence");
   assert.equal(engine.maxRdataTextLength, 2048);
-  await assert.rejects(
-    engine.evaluate([{...ds,data:"A".repeat(2049)}],[key]),
-    e=>e.message==="DNSSEC_DS_RDATA_TOO_LARGE"
-  );
-  await assert.rejects(
-    engine.evaluate([ds],[{...key,data:"A".repeat(2049)}]),
-    e=>e.message==="DNSSEC_DNSKEY_RDATA_TOO_LARGE"
-  );
+  const oversizedDs = await engine.evaluate([{...ds,data:"A".repeat(2049)}],[key]);
+  assert.equal(oversizedDs.status,"invalid-evidence");
+  assert.equal(oversizedDs.reason,"DNSSEC_DS_RDATA_TOO_LARGE");
+  const oversizedDnskey = await engine.evaluate([ds],[{...key,data:"A".repeat(2049)}]);
+  assert.equal(oversizedDnskey.status,"invalid-evidence");
+  assert.equal(oversizedDnskey.reason,"DNSSEC_DNSKEY_RDATA_TOO_LARGE");
   await assert.rejects(engine.evaluate({},[key]),e=>e.message==="DNSSEC_DS_DNSKEY_RECORDS_INVALID");
   await assert.rejects(engine.evaluate(Array(129).fill(ds),[key]),e=>e.message==="DNSSEC_DS_DNSKEY_RECORDS_INVALID");
   await assert.rejects(Promise.resolve().then(()=>engine.calculateKeyTag({...key,data:"256 3 1 "+publicKey})),e=>e.message==="DNSSEC_DNSKEY_ALGORITHM_1_PROHIBITED");
