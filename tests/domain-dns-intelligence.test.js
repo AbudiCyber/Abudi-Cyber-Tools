@@ -180,16 +180,40 @@ function response(payload, options = {}) {
     service.normalizeHostname("https://bücher.com/path"),
     "xn--bcher-kva.com"
   );
+  const idnaLookupVectors = [
+    ["bücher.com", "xn--bcher-kva.com"],
+    ["faß.de", "xn--fa-hia.de"],
+    ["مثال.com", "xn--mgbh0fb.com"],
+    ["café.com", "xn--caf-dma.com"],
+    ["cafe\\u0301.com", "xn--caf-dma.com"]
+  ];
+  for (const [unicodeName, expectedALabel] of idnaLookupVectors) {
+    const actualALabel = service.normalizeHostname("https://" + unicodeName + "/path");
+    assert.equal(actualALabel, expectedALabel);
+    assert.equal(
+      service.normalizeHostname("https://" + actualALabel.toUpperCase() + "/private"),
+      expectedALabel,
+      "A-label input must round-trip to the same lowercase ASCII form."
+    );
+  }
   assert.equal(
     service.normalizeHostname("https://XN--BCHER-KVA.COM/private"),
     "xn--bcher-kva.com",
     "A-label DNS input must be canonical lowercase ASCII."
   );
-  assert.throws(
-    () => service.normalizeHostname("https://xn--.com"),
-    undefined,
-    "Malformed ACE/A-label input must not be normalized into a public DNS query."
-  );
+  for (const invalidIdnaInput of [
+    "https://xn--.com",
+    "https://xn--abc.com",
+    "https://xn--u-ccb.com",
+    "https://xn--test-.com",
+    "https://ab\\u200D.com"
+  ]) {
+    assert.throws(
+      () => service.normalizeHostname(invalidIdnaInput),
+      undefined,
+      "Malformed A-label or disallowed IDNA lookup input must be rejected: " + invalidIdnaInput
+    );
+  }
 
   for (const invalid of [
     "",
