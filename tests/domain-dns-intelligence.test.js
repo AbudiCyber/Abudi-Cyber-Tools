@@ -41,7 +41,7 @@ const { webcrypto } = require("node:crypto");
 function createService(timerOverrides = {}) {
   // Deterministic PSL fixture for the domains used by this isolated DNS suite.
   // Include .net because the suffix-boundary regression case intentionally ends in attacker.net.
-  const testPublicSuffixes = ["co.uk", "com", "net", "arpa", "invalid", "test"];
+  const testPublicSuffixes = ["co.uk", "com", "net", "de", "arpa", "invalid", "test"];
 
   function getRegistrableDomain(hostname) {
     const labels = hostname.split(".");
