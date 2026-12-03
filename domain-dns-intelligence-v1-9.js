@@ -1340,12 +1340,6 @@
         : payload.CD === checkingDisabledRequested
           ? "matched"
           : "mismatch",
-      resolverCheckingMode: payload.CD === true
-        ? "disabled"
-        : payload.CD === false
-          ? "not-disabled"
-          : "not-reported",
-      dnssecRecordsRequested,
       dnssecValidation: "not-performed",
       recursionAvailable: payload.RA === true,
       truncated: payload.TC === true,
