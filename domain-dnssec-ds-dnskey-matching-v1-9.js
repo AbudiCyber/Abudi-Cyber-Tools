@@ -29,6 +29,9 @@
     if (!name || name.length > 253 || labels.some(label =>
       !label || label.length > 63 || (!/^[A-Za-z0-9_](?:[A-Za-z0-9_-]*[A-Za-z0-9_])?$/.test(label) && label !== "*")
     )) throw new Error("DNSSEC_OWNER_NAME_INVALID");
+    // RFC 1035 §2.3.4 includes label-length octets and the root terminator.
+    const wireLength = labels.reduce((total, label) => total + 1 + label.length, 1);
+    if (wireLength > 255) throw new Error("DNSSEC_OWNER_NAME_INVALID");
     return labels.map(x => x.toLowerCase()).join(".") + ".";
   }
 
