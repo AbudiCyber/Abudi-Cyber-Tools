@@ -16,6 +16,13 @@ const key = { name: owner, type: "DNSKEY", data: "256 3 5 " + publicKey };
 (async () => {
   assert.equal(engine.version, "1.0.0");
   assert.deepEqual(Array.from(engine.canonicalWireName("DSKEY.Example.COM.")), [5,100,115,107,101,121,7,101,120,97,109,112,108,101,3,99,111,109,0]);
+  const idnaWireName = [13,120,110,45,45,98,99,104,101,114,45,107,118,97,3,99,111,109,0];
+  assert.deepEqual(Array.from(engine.canonicalWireName("XN--BCHER-KVA.COM.")), idnaWireName);
+  assert.deepEqual(Array.from(engine.canonicalWireName("xn--bcher-kva.com")), idnaWireName);
+  assert.throws(
+    () => engine.canonicalWireName("bücher.com."),
+    error => error.message === "DNSSEC_OWNER_NAME_INVALID"
+  );
   assert.equal(engine.calculateKeyTag(key), 60485);
   const spacedDs = await engine.evaluate([{...ds,data:"60485 5 1 2BB183AF5F225881 79A53B0A98631FAD 1A292118"}],[key]);
   assert.equal(spacedDs.status,"matched");
