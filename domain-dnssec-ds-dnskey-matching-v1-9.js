@@ -198,6 +198,7 @@
     return Object.freeze({
       status, dsDigestVerified: false, matchedPairs: Object.freeze([]),
       candidateCount: 0, digestChecks: 0, unsupportedDigestCount: 0,
+      ignoredSha1CandidateCount: 0,
       rejectedNonZoneKeyCount: 0, trustEstablished: false,
       rrsigValidated: false, proofComplete: false, ...extra
     });
@@ -234,6 +235,12 @@
       keySeen.add(id);
     }
 
+    // RFC 4509 Section 6.1: when SHA-256 exists for the same DS identity,
+    // do not fall back to SHA-1 for that owner/key-tag/algorithm tuple.
+    // Keep identities scoped so unrelated keys and owner RRsets are unaffected.
+    const sha256Identities = new Set(ds
+      .filter(item => item.digestType === 2)
+      .map(item => [item.name, item.tag, item.algorithm].join("|")));
     const candidates = [];
     let prohibited = 0;
     for (const d of ds) for (const k of keys) {
@@ -254,8 +261,13 @@
     });
 
     const matches = [];
-    let checks = 0, unsupported = 0, nonZone = 0;
+    let checks = 0, unsupported = 0, nonZone = 0, ignoredSha1 = 0;
     for (const candidate of candidates) {
+      const identity = [candidate.ds.name, candidate.ds.tag, candidate.ds.algorithm].join("|");
+      if (candidate.ds.digestType === 1 && sha256Identities.has(identity)) {
+        ignoredSha1++;
+        continue;
+      }
       const digest = DIGESTS[candidate.ds.digestType];
       if (!digest) { unsupported++; continue; }
       let computed;
@@ -282,19 +294,24 @@
     if (matches.length) return result("matched", {
       dsDigestVerified: true, matchedPairs: Object.freeze(matches),
       candidateCount: candidates.length, digestChecks: checks,
-      unsupportedDigestCount: unsupported, rejectedNonZoneKeyCount: nonZone, reason: null
+      unsupportedDigestCount: unsupported, ignoredSha1CandidateCount: ignoredSha1,
+      rejectedNonZoneKeyCount: nonZone, reason: null
     });
     if (nonZone) return result("dnskey-not-zone-key", {
       candidateCount: candidates.length, digestChecks: checks, unsupportedDigestCount: unsupported,
+      ignoredSha1CandidateCount: ignoredSha1,
       rejectedNonZoneKeyCount: nonZone, reason: "DS_TARGET_DNSKEY_ZONE_KEY_FLAG_NOT_SET"
     });
-    if (unsupported && !checks) return result("unsupported-digest", {
+    if (unsupported && !checks && !ignoredSha1) return result("unsupported-digest", {
       candidateCount: candidates.length, digestChecks: checks, unsupportedDigestCount: unsupported,
-      reason: "DS_DIGEST_TYPE_NOT_IMPLEMENTED"
+      ignoredSha1CandidateCount: ignoredSha1, reason: "DS_DIGEST_TYPE_NOT_IMPLEMENTED"
     });
     return result("digest-mismatch", {
       candidateCount: candidates.length, digestChecks: checks, unsupportedDigestCount: unsupported,
-      reason: "NO_DNSKEY_DIGEST_MATCHED_DS"
+      ignoredSha1CandidateCount: ignoredSha1,
+      reason: ignoredSha1
+        ? "SHA1_DS_IGNORED_WHEN_SHA256_PRESENT"
+        : "NO_DNSKEY_DIGEST_MATCHED_DS"
     });
   }
 
