@@ -16,6 +16,10 @@ function load(file, globalName, extra = {}) {
 const ds = load("domain-dnssec-ds-dnskey-matching-v1-9.js", "AbudiDNSSECDsDnskeyMatching");
 const nsec = load("domain-dnssec-nsec-coverage-v1-9.js", "AbudiDNSSECNsecCoverage");
 const nsec3 = load("domain-dnssec-nsec3-hash-range-v1-9.js", "AbudiDNSSECNsec3HashRange");
+const nsec3param = load(
+  "domain-dnssec-nsec3-param-consistency-v1-9.js",
+  "AbudiDNSSECNsec3ParamConsistency"
+);
 
 const accepted = [
   "example.com",
@@ -31,9 +35,58 @@ for (const name of accepted) {
     Array.from(nsec3.canonicalWireName(name)),
     `DS and NSEC3 canonical wire names must agree for ${name}`
   );
+  assert.equal(
+    nsec.compareCanonicalNames(name, name.toLowerCase().replace(/\\.$/, "")),
+    0,
+    `NSEC canonical comparison must be case/root-dot invariant for ${name}`
+  );
 }
 assert.equal(nsec.compareCanonicalNames("Example.COM.", "example.com"), 0);
 assert.equal(nsec.compareCanonicalNames("_acme.example.com", "_ACME.EXAMPLE.COM."), 0);
+assert.equal(nsec.compareCanonicalNames(".", ""), 0);
+
+// NSEC3PARAM must normalize the same A-label zone apex as the DS, NSEC,
+// and NSEC3 engines. This fixture exercises the engine's actual evaluate path.
+const zone = "XN--BCHER-KVA.EXAMPLE.";
+const parameterConsistency = nsec3param.evaluate([
+  {
+    name: zone,
+    type: "SOA",
+    typeCode: 6,
+    data: "ns.example. hostmaster.example. 1 3600 600 86400 300"
+  },
+  {
+    name: "00000000000000000000000000000000." + zone,
+    type: "NSEC3",
+    typeCode: 50,
+    nsec3: {
+      hashAlgorithm: 1,
+      flags: 0,
+      iterations: 0,
+      saltHex: null,
+      nextHashedOwner: "11111111111111111111111111111111",
+      types: ["A", "RRSIG"],
+      usable: true,
+      ignored: false
+    }
+  },
+  {
+    name: zone,
+    type: "NSEC3PARAM",
+    typeCode: 51,
+    nsec3param: {
+      hashAlgorithm: 1,
+      flags: 0,
+      iterations: 0,
+      saltHex: null,
+      usable: true,
+      ignored: false
+    }
+  }
+]);
+assert.equal(parameterConsistency.status, "consistent");
+assert.equal(parameterConsistency.zoneApex, "xn--bcher-kva.example");
+assert.equal(parameterConsistency.parameterAgreement, "matched");
 
 const rejected = [
   "-bad.example.com",
@@ -41,6 +94,8 @@ const rejected = [
   "bad..example.com",
   "bad_label-.example.com",
   "bad.example.com..",
+  "xn--.example.com",
+  "xn--abc-.example.com",
   "a".repeat(64) + ".example.com"
 ];
 
@@ -54,6 +109,11 @@ for (const name of rejected) {
     () => nsec3.canonicalWireName(name),
     undefined,
     `NSEC3 must reject invalid DNS owner name: ${name}`
+  );
+  assert.throws(
+    () => nsec.compareCanonicalNames(name, name),
+    undefined,
+    `NSEC must reject invalid DNS owner name: ${name}`
   );
 }
 
