@@ -125,6 +125,19 @@ const key = { name: owner, type: "DNSKEY", data: "256 3 5 " + publicKey };
   assert.equal(oversizedDnskey.reason,"DNSSEC_DNSKEY_RDATA_TOO_LARGE");
   await assert.rejects(engine.evaluate({},[key]),e=>e.message==="DNSSEC_DS_DNSKEY_RECORDS_INVALID");
   await assert.rejects(engine.evaluate(Array(129).fill(ds),[key]),e=>e.message==="DNSSEC_DS_DNSKEY_RECORDS_INVALID");
-  await assert.rejects(Promise.resolve().then(()=>engine.calculateKeyTag({...key,data:"256 3 1 "+publicKey})),e=>e.message==="DNSSEC_DNSKEY_ALGORITHM_1_PROHIBITED");
+  // Algorithm 1 has a legacy RFC-defined Key Tag calculation even though
+  // IANA prohibits using RSAMD5 for DNSSEC validation.
+  const rsaPublicKey = Buffer.from([3,1,0,1,0x11,0x22,0x33,0x44,0x55]).toString("base64");
+  const rsaMd5Key = {...key,data:"256 3 1 "+rsaPublicKey};
+  assert.equal(engine.calculateKeyTag(rsaMd5Key),0x3344);
+  const rsaMd5Ds = {...ds,data:"13124 1 1 "+"A".repeat(40)};
+  const rsaMd5Evaluation = await engine.evaluate([rsaMd5Ds],[rsaMd5Key]);
+  assert.equal(rsaMd5Evaluation.status,"unsupported-dnskey-algorithm");
+  assert.equal(rsaMd5Evaluation.trustEstablished,false);
+  const malformedRsaKey = {...key,data:"256 3 1 "+Buffer.from([0,0,0,1,2]).toString("base64")};
+  await assert.rejects(
+    Promise.resolve().then(()=>engine.calculateKeyTag(malformedRsaKey)),
+    e=>e.message==="DNSSEC_DNSKEY_RSA_PUBLIC_KEY_INVALID"
+  );
   console.log("DNSSEC DS/DNSKEY matching tests: PASS");
 })().catch(error=>{console.error(error);process.exitCode=1;});
