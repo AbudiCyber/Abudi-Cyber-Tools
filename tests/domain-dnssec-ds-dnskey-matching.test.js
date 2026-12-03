@@ -35,6 +35,35 @@ const key = { name: owner, type: "DNSKEY", data: "256 3 5 " + publicKey };
   assert.equal(match.matchedPairs[0].keyTag, 60485);
   assert.equal(match.matchedPairs[0].revokeFlagSet, false);
   assert.equal(match.matchedPairs[0].sepFlagSet, false);
+
+  // Independent RFC 4509 SHA-256 DS vector for dskey.example.com.
+  const sha256Ds = {
+    ...ds,
+    data:"60485 5 2 D4B7D520E7BB5F0F67674A0CCEB1E3E0614B93C4F9E99B8383F6A1E4469DA50A"
+  };
+  const sha256Match = await engine.evaluate([sha256Ds],[key]);
+  assert.equal(sha256Match.status,"matched");
+  assert.equal(sha256Match.dsDigestVerified,true);
+  assert.equal(sha256Match.matchedPairs[0].digestType,2);
+  assert.equal(sha256Match.matchedPairs[0].digestAlgorithm,"SHA-256");
+
+  // SHA-384 DS vector independently calculated over the same canonical owner
+  // wire name and DNSKEY RDATA; RFC 6605 defines type 4 and a 48-octet digest.
+  const sha384Ds = {
+    ...ds,
+    data:"60485 5 4 AB64DBEBE13C0B6BAE558B78CCAB93B836F8ADA4CBED2D4484A8715A819DE7B9E846315E70EA5D884B377394BDAF16A3"
+  };
+  const sha384Match = await engine.evaluate([sha384Ds],[key]);
+  assert.equal(sha384Match.status,"matched");
+  assert.equal(sha384Match.dsDigestVerified,true);
+  assert.equal(sha384Match.matchedPairs[0].digestType,4);
+  assert.equal(sha384Match.matchedPairs[0].digestAlgorithm,"SHA-384");
+
+  const sha256Mismatch = await engine.evaluate(
+    [{...sha256Ds,data:sha256Ds.data.replace("D4B7","D4B6")}],[key]
+  );
+  assert.equal(sha256Mismatch.status,"digest-mismatch");
+  assert.equal(sha256Mismatch.dsDigestVerified,false);
   const sepKey = {...key,data:"257 3 5 "+publicKey};
   const sepTag = engine.calculateKeyTag(sepKey);
   const sepBytes = Buffer.concat([Buffer.from([1,1,3,5]),Buffer.from(publicKey,"base64")]);
