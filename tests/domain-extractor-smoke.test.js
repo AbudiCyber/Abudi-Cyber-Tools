@@ -94,7 +94,7 @@ function waitFor(condition, timeout = 5000) {
     assert.equal(window.AbudiDomainBootstrap.version, "1.10.4");
     assert.equal(
       window.document.querySelector('script[src^="domain-extractor-bootstrap-v1-9.js"]').getAttribute("src"),
-      "domain-extractor-bootstrap-v1-9.js?v=1-9-44",
+      "domain-extractor-bootstrap-v1-9.js?v=1-9-45",
       "The bootstrap entry point must carry the current cache version."
     );
     assert.equal(
