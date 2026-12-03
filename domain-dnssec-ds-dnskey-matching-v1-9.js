@@ -7,6 +7,8 @@
   // Keep this trust-boundary guard aligned with the DNS response parser.
   const MAX_RDATA_TEXT_LENGTH = 2048;
   const ZONE_KEY_FLAG = 0x0100;
+  const REVOKE_FLAG = 0x0080;
+  const SEP_FLAG = 0x0001;
   const DIGESTS = Object.freeze({
     1: Object.freeze({ name: "SHA-1", length: 40 }),
     2: Object.freeze({ name: "SHA-256", length: 64 }),
@@ -81,13 +83,17 @@
     if (typeof record.data !== "string" || record.data !== record.data.trim()) throw new Error("DNSSEC_DS_RDATA_INVALID");
     if (record.data.length > MAX_RDATA_TEXT_LENGTH) throw new Error("DNSSEC_DS_RDATA_TOO_LARGE");
     const fields = record.data.split(/\s+/);
-    if (fields.length !== 4) throw new Error("DNSSEC_DS_RDATA_INVALID");
-    const tag = Number(fields[0]), algorithm = Number(fields[1]), digestType = Number(fields[2]);
-    const digest = fields[3].toUpperCase();
-    if (!/^\d{1,5}$/.test(fields[0]) || !Number.isInteger(tag) || tag > 65535 ||
-        !/^\d{1,3}$/.test(fields[1]) || !Number.isInteger(algorithm) || algorithm > 255 ||
-        !/^\d{1,3}$/.test(fields[2]) || !Number.isInteger(digestType) || digestType > 255 ||
+    if (fields.length < 4) throw new Error("DNSSEC_DS_RDATA_INVALID");
+    const tagText = fields[0], algorithmText = fields[1], digestTypeText = fields[2];
+    const tag = Number(tagText), algorithm = Number(algorithmText), digestType = Number(digestTypeText);
+    // RFC 4034 permits presentation whitespace inside the hexadecimal Digest.
+    const digest = fields.slice(3).join("").toUpperCase();
+    if (!/^\d{1,5}$/.test(tagText) || !Number.isInteger(tag) || tag > 65535 ||
+        !/^\d{1,3}$/.test(algorithmText) || !Number.isInteger(algorithm) || algorithm > 255 ||
+        !/^\d{1,3}$/.test(digestTypeText) || !Number.isInteger(digestType) || digestType > 255 ||
         !/^(?:[0-9A-F]{2})+$/.test(digest)) throw new Error("DNSSEC_DS_RDATA_INVALID");
+    // Digest type 0 is a NULL signal for CDS, not a usable DS digest algorithm.
+    if (digestType === 0) throw new Error("DNSSEC_DS_NULL_DIGEST_NOT_PERMITTED");
     if (KNOWN_DIGEST_LENGTHS[digestType] !== undefined &&
         digest.length !== KNOWN_DIGEST_LENGTHS[digestType]) throw new Error("DNSSEC_DS_DIGEST_LENGTH_INVALID");
     return Object.freeze({ name, tag, algorithm, digestType, digest });
@@ -127,7 +133,13 @@
     let tag = null, tagError = null;
     try { tag = keyTagFromRdata(rdata, algorithm); }
     catch (error) { tagError = error.message; }
-    return Object.freeze({ name, flags, protocol, algorithm, zoneKey: (flags & ZONE_KEY_FLAG) !== 0, rdata, tag, tagError });
+    return Object.freeze({
+      name, flags, protocol, algorithm,
+      zoneKey: (flags & ZONE_KEY_FLAG) !== 0,
+      revokeFlagSet: (flags & REVOKE_FLAG) !== 0,
+      sepFlagSet: (flags & SEP_FLAG) !== 0,
+      rdata, tag, tagError
+    });
   }
 
   function hex(bytes) {
@@ -220,7 +232,9 @@
       matches.push(Object.freeze({
         owner: candidate.ds.name, keyTag: candidate.ds.tag,
         dnskeyAlgorithm: candidate.ds.algorithm, digestType: candidate.ds.digestType,
-        digestAlgorithm: digest.name, zoneKey: true
+        digestAlgorithm: digest.name, zoneKey: true,
+        revokeFlagSet: candidate.key.revokeFlagSet,
+        sepFlagSet: candidate.key.sepFlagSet
       }));
     }
     if (matches.length) return result("matched", {
