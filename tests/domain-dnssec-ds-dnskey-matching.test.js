@@ -138,6 +138,37 @@ const key = { name: owner, type: "DNSKEY", data: "256 3 5 " + publicKey };
   assert.equal(reservedFlagResult.status,"matched");
   assert.equal(reservedFlagResult.matchedPairs[0].zoneKey,true);
   assert.equal(reservedFlagResult.matchedPairs[0].sepFlagSet,false);
+
+  // All reserved DNSKEY flag bits may be set in received data: RFC 4034
+  // requires validators to ignore them for flag interpretation, while the
+  // original 16-bit flags remain part of DNSKEY RDATA and therefore its DS.
+  const allReservedFlagsKey = {...key,data:"65407 3 5 "+publicKey}; // 0xFF7F
+  const allReservedFlagsTag = engine.calculateKeyTag(allReservedFlagsKey);
+  const allReservedFlagsRdata = Buffer.concat([Buffer.from([0xFF,0x7F,3,5]),keyBytes]);
+  const allReservedFlagsDigest = Buffer.from(await webcrypto.subtle.digest(
+    "SHA-1",Buffer.concat([Buffer.from(engine.canonicalWireName(owner)),allReservedFlagsRdata])
+  )).toString("hex").toUpperCase();
+  const allReservedFlagsResult = await engine.evaluate(
+    [{...ds,data:allReservedFlagsTag+" 5 1 "+allReservedFlagsDigest}],
+    [allReservedFlagsKey]
+  );
+  assert.equal(allReservedFlagsResult.status,"matched");
+  assert.equal(allReservedFlagsResult.matchedPairs[0].zoneKey,true);
+  assert.equal(allReservedFlagsResult.matchedPairs[0].sepFlagSet,true);
+  assert.equal(allReservedFlagsResult.matchedPairs[0].revokeFlagSet,false);
+
+  // RFC 4034 Appendix B.1 extended RSA exponent-length encoding (>255 octets).
+  const longExponent = Buffer.concat([Buffer.from([0,1,0]),Buffer.alloc(256,1)]);
+  const longModulus = Buffer.from([0x11,0x22,0x33,0x44,0x55]);
+  const extendedRsaPublicKey = Buffer.concat([longExponent,longModulus]).toString("base64");
+  const extendedRsaKey = {...key,data:"256 3 1 "+extendedRsaPublicKey};
+  assert.equal(engine.calculateKeyTag(extendedRsaKey),0x3344);
+  const shortExtendedExponent = Buffer.concat([Buffer.from([0,0,3]),Buffer.from([1,0,1]),longModulus]);
+  const invalidExtendedExponentKey = {...key,data:"256 3 1 "+shortExtendedExponent.toString("base64")};
+  assert.throws(
+    () => engine.calculateKeyTag(invalidExtendedExponentKey),
+    error => error.message === "DNSSEC_DNSKEY_RSA_PUBLIC_KEY_INVALID"
+  );
   assert.equal(match.trustEstablished, false);
   assert.equal(match.rrsigValidated, false);
   assert.equal(match.proofComplete, false);
