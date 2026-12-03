@@ -180,6 +180,16 @@ function response(payload, options = {}) {
     service.normalizeHostname("https://bücher.com/path"),
     "xn--bcher-kva.com"
   );
+  assert.equal(
+    service.normalizeHostname("https://XN--BCHER-KVA.COM/private"),
+    "xn--bcher-kva.com",
+    "A-label DNS input must be canonical lowercase ASCII."
+  );
+  assert.throws(
+    () => service.normalizeHostname("https://xn--.com"),
+    undefined,
+    "Malformed ACE/A-label input must not be normalized into a public DNS query."
+  );
 
   for (const invalid of [
     "",
