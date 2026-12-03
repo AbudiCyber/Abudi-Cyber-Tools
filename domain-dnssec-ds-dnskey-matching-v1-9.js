@@ -14,7 +14,11 @@
     2: Object.freeze({ name: "SHA-256", length: 64 }),
     4: Object.freeze({ name: "SHA-384", length: 96 })
   });
-  const KNOWN_DIGEST_LENGTHS = Object.freeze({ 1: 40, 2: 64, 3: 64, 4: 96 });
+  // Values are hexadecimal character counts: SHA-1=160 bits, SHA-256/GOST-2012/SM3=256 bits,
+  // GOST R 34.11-94=256 bits, and SHA-384=384 bits.
+  const KNOWN_DIGEST_LENGTHS = Object.freeze({
+    1: 40, 2: 64, 3: 64, 4: 96, 5: 64, 6: 64
+  });
 
   function ownerName(value) {
     if (typeof value !== "string" || !value || value !== value.trim() ||
@@ -101,7 +105,7 @@
 
   function keyTagFromRdata(rdata, algorithm) {
     if (!(rdata instanceof Uint8Array) || rdata.length < 4) throw new Error("DNSSEC_DNSKEY_RDATA_INVALID");
-    // RFC 8624: RSAMD5 (algorithm 1) MUST NOT be used for DNSSEC validation.
+    // IANA's DNSSEC Algorithm Numbers registry marks RSAMD5 (1) MUST NOT for validation.
     if (algorithm === 1) throw new Error("DNSSEC_DNSKEY_ALGORITHM_1_PROHIBITED");
     let sum = 0;
     for (let i = 0; i < rdata.length; i++) sum += (i & 1) ? rdata[i] : (rdata[i] << 8);
@@ -203,7 +207,7 @@
       reason: "DNSSEC_DS_DNSKEY_CANDIDATE_LIMIT_EXCEEDED", candidateCount: candidates.length
     });
     if (!candidates.length) return result(prohibited ? "unsupported-dnskey-algorithm" : "no-candidate", {
-      reason: prohibited ? "DNSKEY_ALGORITHM_1_PROHIBITED_BY_RFC8624" : "NO_OWNER_KEYTAG_ALGORITHM_CANDIDATE"
+      reason: prohibited ? "DNSKEY_ALGORITHM_1_PROHIBITED_BY_IANA_POLICY" : "NO_OWNER_KEYTAG_ALGORITHM_CANDIDATE"
     });
 
     const subtle = window.crypto?.subtle;
