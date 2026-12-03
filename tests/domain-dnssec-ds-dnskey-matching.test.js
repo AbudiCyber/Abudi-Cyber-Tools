@@ -10,6 +10,7 @@ vm.runInNewContext(source, { window, Object, Array, Number, String, Set, Uint8Ar
 const engine = window.AbudiDNSSECDsDnskeyMatching;
 const owner = "dskey.example.com.";
 const publicKey = "AQOeiiR0GOMYkDshWoSKz9XzfwJr1AYtsmx3TGkJaNXVbfi/2pHm822aJ5iI9BMzNXxeYCmZDRD99WYwYqUSdjMmmAphXdvxegXd/M5+X7OrzKBaMbCVdFLUUh6DhweJBjEVv5f2wwjM9XzcnOf+EPbtG9DMBmADjFDc2w/rljwvFw==";
+const keyBytes = Buffer.from(publicKey,"base64");
 const ds = { name: owner, type: "DS", data: "60485 5 1 2BB183AF5F22588179A53B0A98631FAD1A292118" };
 const key = { name: owner, type: "DNSKEY", data: "256 3 5 " + publicKey };
 (async () => {
@@ -100,7 +101,6 @@ const key = { name: owner, type: "DNSKEY", data: "256 3 5 " + publicKey };
   assert.equal(badLength.reason,"DNSSEC_DS_DIGEST_LENGTH_INVALID");
   const nonZone = {...key,data:"0 3 5 "+publicKey};
   const tag = engine.calculateKeyTag(nonZone);
-  const keyBytes = Buffer.from(publicKey,"base64");
   const rdata = Buffer.concat([Buffer.from([0,0,3,5]),keyBytes]);
   const input = Buffer.concat([Buffer.from(engine.canonicalWireName(owner)),rdata]);
   const digest = Buffer.from(await webcrypto.subtle.digest("SHA-1",input)).toString("hex").toUpperCase();
