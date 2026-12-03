@@ -88,6 +88,76 @@ assert.equal(parameterConsistency.status, "consistent");
 assert.equal(parameterConsistency.zoneApex, "xn--bcher-kva.example");
 assert.equal(parameterConsistency.parameterAgreement, "matched");
 
+// RFC 1035 §2.3.4: a DNS wire name may contain at most 255 octets,
+// including one length octet per label and the terminating root octet.
+const maxWireName = [
+  "a".repeat(63),
+  "b".repeat(63),
+  "c".repeat(63),
+  "d".repeat(61)
+].join(".");
+const overlongWireName = [
+  "a".repeat(63),
+  "b".repeat(63),
+  "c".repeat(63),
+  "d".repeat(62)
+].join(".");
+assert.equal(maxWireName.length, 253);
+assert.equal(ds.canonicalWireName(maxWireName).length, 255);
+assert.equal(nsec3.canonicalWireName(maxWireName).length, 255);
+assert.equal(nsec.compareCanonicalNames(maxWireName, maxWireName), 0);
+for (const [engineName, normalize] of [
+  ["DS", name => ds.canonicalWireName(name)],
+  ["NSEC", name => nsec.compareCanonicalNames(name, name)],
+  ["NSEC3", name => nsec3.canonicalWireName(name)]
+]) {
+  assert.throws(
+    () => normalize(overlongWireName),
+    undefined,
+    engineName + " must reject a name whose DNS wire form exceeds 255 octets"
+  );
+}
+
+// NSEC3PARAM must reject an overlong owner through its actual evaluate path.
+const overlongParameter = nsec3param.evaluate([
+  {
+    name: "example.com.",
+    type: "SOA",
+    typeCode: 6,
+    data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+  },
+  {
+    name: "00000000000000000000000000000000.example.com.",
+    type: "NSEC3",
+    typeCode: 50,
+    nsec3: {
+      hashAlgorithm: 1,
+      flags: 0,
+      iterations: 0,
+      saltHex: null,
+      nextHashedOwner: "11111111111111111111111111111111",
+      types: ["A", "RRSIG"],
+      usable: true,
+      ignored: false
+    }
+  },
+  {
+    name: overlongWireName,
+    type: "NSEC3PARAM",
+    typeCode: 51,
+    nsec3param: {
+      hashAlgorithm: 1,
+      flags: 0,
+      iterations: 0,
+      saltHex: null,
+      usable: true,
+      ignored: false
+    }
+  }
+]);
+assert.equal(overlongParameter.status, "invalid-evidence");
+assert.equal(overlongParameter.reason, "DNSSEC_NSEC3PARAM_NAME_INVALID");
+
 const rejected = [
   "-bad.example.com",
   "bad-.example.com",
