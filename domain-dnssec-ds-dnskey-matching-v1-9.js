@@ -4,6 +4,8 @@
   "use strict";
   const MAX_RECORDS = 128;
   const MAX_COMPARISONS = 256;
+  // Keep this trust-boundary guard aligned with the DNS response parser.
+  const MAX_RDATA_TEXT_LENGTH = 2048;
   const ZONE_KEY_FLAG = 0x0100;
   const DIGESTS = Object.freeze({
     1: Object.freeze({ name: "SHA-1", length: 40 }),
@@ -77,6 +79,7 @@
     assertType(record, "DS", 43, "DNSSEC_DS_RECORD_INVALID");
     const name = ownerName(record.name);
     if (typeof record.data !== "string" || record.data !== record.data.trim()) throw new Error("DNSSEC_DS_RDATA_INVALID");
+    if (record.data.length > MAX_RDATA_TEXT_LENGTH) throw new Error("DNSSEC_DS_RDATA_TOO_LARGE");
     const fields = record.data.split(/\s+/);
     if (fields.length !== 4) throw new Error("DNSSEC_DS_RDATA_INVALID");
     const tag = Number(fields[0]), algorithm = Number(fields[1]), digestType = Number(fields[2]);
@@ -104,6 +107,7 @@
     assertType(record, "DNSKEY", 48, "DNSSEC_DNSKEY_RECORD_INVALID");
     const name = ownerName(record.name);
     if (typeof record.data !== "string" || record.data !== record.data.trim()) throw new Error("DNSSEC_DNSKEY_RDATA_INVALID");
+    if (record.data.length > MAX_RDATA_TEXT_LENGTH) throw new Error("DNSSEC_DNSKEY_RDATA_TOO_LARGE");
     const fields = record.data.split(/\s+/);
     if (fields.length < 4) throw new Error("DNSSEC_DNSKEY_RDATA_INVALID");
     const flags = Number(fields[0]), protocol = Number(fields[1]), algorithm = Number(fields[2]);
@@ -246,6 +250,7 @@
 
   window.AbudiDNSSECDsDnskeyMatching = Object.freeze({
     version: "1.0.0", maxRecords: MAX_RECORDS,
+    maxRdataTextLength: MAX_RDATA_TEXT_LENGTH,
     canonicalWireName, calculateKeyTag, evaluate
   });
 })();
