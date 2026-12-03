@@ -185,7 +185,7 @@ function response(payload, options = {}) {
     ["faß.de", "xn--fa-hia.de"],
     ["مثال.com", "xn--mgbh0fb.com"],
     ["café.com", "xn--caf-dma.com"],
-    ["cafe\\u0301.com", "xn--caf-dma.com"]
+    ["cafe\u0301.com", "xn--caf-dma.com"]
   ];
   for (const [unicodeName, expectedALabel] of idnaLookupVectors) {
     const actualALabel = service.normalizeHostname("https://" + unicodeName + "/path");
@@ -206,7 +206,7 @@ function response(payload, options = {}) {
     "https://xn--abc.com",
     "https://xn--u-ccb.com",
     "https://xn--test-.com",
-    "https://ab\\u200D.com"
+    "https://ab\u200D.com"
   ]) {
     assert.throws(
       () => service.normalizeHostname(invalidIdnaInput),
