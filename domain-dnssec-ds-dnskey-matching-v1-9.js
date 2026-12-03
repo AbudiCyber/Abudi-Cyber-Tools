@@ -104,9 +104,41 @@
   }
 
   function keyTagFromRdata(rdata, algorithm) {
-    if (!(rdata instanceof Uint8Array) || rdata.length < 4) throw new Error("DNSSEC_DNSKEY_RDATA_INVALID");
-    // IANA's DNSSEC Algorithm Numbers registry marks RSAMD5 (1) MUST NOT for validation.
-    if (algorithm === 1) throw new Error("DNSSEC_DNSKEY_ALGORITHM_1_PROHIBITED");
+    if (!(rdata instanceof Uint8Array) || rdata.length < 4) {
+      throw new Error("DNSSEC_DNSKEY_RDATA_INVALID");
+    }
+
+    // RFC 4034 Appendix B.1, corrected by RFC 6840 Section 5.5:
+    // Algorithm 1 uses the most-significant 16 bits of the least-significant
+    // 24 bits of the RSA modulus (the third- and second-to-last modulus octets).
+    // Calculating this identifier is separate from IANA's MUST NOT validation
+    // policy for RSAMD5; evaluate() still excludes algorithm 1 from candidates.
+    if (algorithm === 1) {
+      let exponentLength = rdata[4];
+      let exponentOffset = 5;
+      if (exponentLength === 0) {
+        if (rdata.length < 7) throw new Error("DNSSEC_DNSKEY_RSA_PUBLIC_KEY_INVALID");
+        exponentLength = (rdata[5] << 8) | rdata[6];
+        exponentOffset = 7;
+        if (exponentLength <= 255) throw new Error("DNSSEC_DNSKEY_RSA_PUBLIC_KEY_INVALID");
+      }
+      const modulusOffset = exponentOffset + exponentLength;
+      if (
+        exponentLength === 0 ||
+        modulusOffset > rdata.length ||
+        rdata.length - modulusOffset < 3
+      ) {
+        throw new Error("DNSSEC_DNSKEY_RSA_PUBLIC_KEY_INVALID");
+      }
+      const exponent = rdata.subarray(exponentOffset, modulusOffset);
+      const modulus = rdata.subarray(modulusOffset);
+      if (exponent[0] === 0 || modulus[0] === 0) {
+        throw new Error("DNSSEC_DNSKEY_RSA_PUBLIC_KEY_INVALID");
+      }
+      return (modulus[modulus.length - 3] << 8) |
+        modulus[modulus.length - 2];
+    }
+
     let sum = 0;
     for (let i = 0; i < rdata.length; i++) sum += (i & 1) ? rdata[i] : (rdata[i] << 8);
     sum += (sum >>> 16) & 0xffff;
@@ -200,7 +232,7 @@
     let prohibited = 0;
     for (const d of ds) for (const k of keys) {
       if (d.name !== k.name || d.algorithm !== k.algorithm) continue;
-      if (k.tagError) { prohibited++; continue; }
+      if (k.tagError || k.algorithm === 1) { prohibited++; continue; }
       if (d.tag === k.tag) candidates.push({ ds: d, key: k });
     }
     if (candidates.length > MAX_COMPARISONS) return result("resource-limit", {
