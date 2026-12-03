@@ -36,7 +36,7 @@ for (const name of accepted) {
     `DS and NSEC3 canonical wire names must agree for ${name}`
   );
   assert.equal(
-    nsec.compareCanonicalNames(name, name.toLowerCase().replace(/\\.$/, "")),
+    nsec.compareCanonicalNames(name, (name.endsWith(".") ? name.slice(0, -1) : name).toLowerCase()),
     0,
     `NSEC canonical comparison must be case/root-dot invariant for ${name}`
   );
