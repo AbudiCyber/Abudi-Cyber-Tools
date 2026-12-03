@@ -1550,7 +1550,7 @@ function response(payload, options = {}) {
   assert.equal(rfc4034TrustMaterial.dsDnskeyMatching.trustEstablished, false);
   assert.equal(rfc4034TrustMaterial.dsDnskeyMatching.rrsigValidated, false);
   assert.match(service.format(rfc4034TrustMaterial), /does not authenticate the DS RRset or establish a trust chain/);
-  assert.match(service.format(rfc4034TrustMaterial), /DNSKEY flags \\| Zone Key: set \\| SEP: set \\| REVOKE: not set/);
+  assert.match(service.format(rfc4034TrustMaterial), /DNSKEY flags \| Zone Key: set \| SEP: set \| REVOKE: not set/);
 
   const revokedTrustMaterial = await service.lookup("dskey.example.com", {
     types: ["DS", "DNSKEY"],
@@ -1576,7 +1576,7 @@ function response(payload, options = {}) {
   assert.equal(revokedTrustMaterial.dsDnskeyMatching.matchedPairs[0].revokeFlagSet, true);
   assert.equal(revokedTrustMaterial.dsDnskeyMatching.trustEstablished, false);
   const revokedReport = service.format(revokedTrustMaterial);
-  assert.match(revokedReport, /DNSKEY flags \\| Zone Key: set \\| SEP: not set \\| REVOKE: set/);
+  assert.match(revokedReport, /DNSKEY flags \| Zone Key: set \| SEP: not set \| REVOKE: set/);
   assert.match(revokedReport, /RFC 5011 trust-anchor revocation state has not been validated/);
 
   assert.equal(calls.length, 2);
