@@ -1475,7 +1475,7 @@ function response(payload, options = {}) {
       const type = parsed.searchParams.get("type");
       const typeCode = type === "DS" ? 43 : 48;
       const data = type === "DS"
-        ? "12345 8 2 AABBCCDDEEFF00112233445566778899"
+        ? "12345 8 2 AABBCCDDEEFF00112233445566778899AABBCCDDEEFF00112233445566778899"
         : "257 3 8 AQIDBA==";
       return response({
         Status: 0,
