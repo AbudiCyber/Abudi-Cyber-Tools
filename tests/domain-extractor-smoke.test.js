@@ -91,16 +91,16 @@ function waitFor(condition, timeout = 5000) {
     );
 
     assert.ok(window.AbudiDomainBootstrap);
-    assert.equal(window.AbudiDomainBootstrap.version, "1.10.3");
+    assert.equal(window.AbudiDomainBootstrap.version, "1.10.4");
     assert.equal(
       window.document.querySelector('script[src^="domain-extractor-bootstrap-v1-9.js"]').getAttribute("src"),
-      "domain-extractor-bootstrap-v1-9.js?v=1-9-43",
+      "domain-extractor-bootstrap-v1-9.js?v=1-9-44",
       "The bootstrap entry point must carry the current cache version."
     );
     assert.equal(
       Array.from(window.document.querySelectorAll("script[src]"))
         .filter(script => script.src.includes("domain-extractor-") && script.src.includes("?v="))
-        .every(script => new URL(script.src).searchParams.get("v") === "1-9-43"),
+        .every(script => new URL(script.src).searchParams.get("v") === "1-9-44"),
       true,
       "Every dynamically loaded module must use the same cache version."
     );
@@ -109,6 +109,9 @@ function waitFor(condition, timeout = 5000) {
     ).map(script => script.src);
     const nsecCoverageModuleIndex = loadedModuleScripts.findIndex(src =>
       src.includes("domain-dnssec-nsec-coverage-v1-9.js")
+    );
+    const dsDnskeyMatchingModuleIndex = loadedModuleScripts.findIndex(src =>
+      src.includes("domain-dnssec-ds-dnskey-matching-v1-9.js")
     );
     const dnsIntelligenceModuleIndex = loadedModuleScripts.findIndex(src =>
       src.includes("domain-dns-intelligence-v1-9.js")
@@ -127,6 +130,9 @@ function waitFor(condition, timeout = 5000) {
       src.includes("domain-dnssec-nsec3-param-consistency-v1-9.js")
     );
     assert.ok(nsec3ParamConsistencyModuleIndex >= 0, "NSEC3 parameter-consistency module must be loaded.");
+    assert.ok(dsDnskeyMatchingModuleIndex >= 0, "DS/DNSKEY matching module must be loaded.");
+    assert.ok(dsDnskeyMatchingModuleIndex < dnsIntelligenceModuleIndex);
+    assert.equal(typeof window.AbudiDNSSECDsDnskeyMatching?.evaluate, "function");
     assert.equal(
       typeof window.AbudiDNSSECNsec3HashRange.deriveNextCloserName,
       "function",
@@ -252,7 +258,8 @@ function waitFor(condition, timeout = 5000) {
       ["AbudiDNSIntelligence", "DOMAIN_DNS_INTELLIGENCE_NOT_READY"],
       ["AbudiDNSSECNsecCoverage", "DNSSEC_NSEC_COVERAGE_NOT_READY"],
       ["AbudiDNSSECNsec3HashRange", "DNSSEC_NSEC3_HASH_RANGE_NOT_READY"],
-      ["AbudiDNSSECNsec3ParamConsistency", "DNSSEC_NSEC3_PARAM_CONSISTENCY_NOT_READY"]
+      ["AbudiDNSSECNsec3ParamConsistency", "DNSSEC_NSEC3_PARAM_CONSISTENCY_NOT_READY"],
+      ["AbudiDNSSECDsDnskeyMatching", "DNSSEC_DS_DNSKEY_MATCHING_NOT_READY"]
     ];
 
     for (const [globalName, expectedError] of runtimeDependencyCases) {
