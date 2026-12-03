@@ -30,6 +30,9 @@
     )) {
       throw new Error("DNSSEC_NSEC_NAME_INVALID");
     }
+    // RFC 1035 §2.3.4 includes each label-length octet and the root terminator.
+    const wireLength = labels.reduce((total, label) => total + 1 + label.length, 1);
+    if (wireLength > 255) throw new Error("DNSSEC_NSEC_NAME_INVALID");
 
     return name;
   }
