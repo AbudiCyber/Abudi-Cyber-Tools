@@ -64,6 +64,33 @@ const key = { name: owner, type: "DNSKEY", data: "256 3 5 " + publicKey };
   );
   assert.equal(sha256Mismatch.status,"digest-mismatch");
   assert.equal(sha256Mismatch.dsDigestVerified,false);
+
+  // RFC 4509 Section 6.1: SHA-1 must not be used as a fallback when a
+  // SHA-256 DS exists for the same owner/key-tag/DNSKEY-algorithm identity.
+  const mixedDigestMatch = await engine.evaluate([ds,sha256Ds],[key]);
+  assert.equal(mixedDigestMatch.status,"matched");
+  assert.equal(mixedDigestMatch.matchedPairs.length,1);
+  assert.equal(mixedDigestMatch.matchedPairs[0].digestType,2);
+  assert.equal(mixedDigestMatch.digestChecks,1);
+  assert.equal(mixedDigestMatch.ignoredSha1CandidateCount,1);
+
+  // A valid SHA-1 must not conceal a broken stronger SHA-256 DS.
+  const mixedDigestDowngrade = await engine.evaluate([
+    ds,{...sha256Ds,data:sha256Ds.data.replace("D4B7","D4B6")}
+  ],[key]);
+  assert.equal(mixedDigestDowngrade.status,"digest-mismatch");
+  assert.equal(mixedDigestDowngrade.dsDigestVerified,false);
+  assert.equal(mixedDigestDowngrade.digestChecks,1);
+  assert.equal(mixedDigestDowngrade.ignoredSha1CandidateCount,1);
+  assert.equal(mixedDigestDowngrade.reason,"SHA1_DS_IGNORED_WHEN_SHA256_PRESENT");
+
+  // A SHA-256 DS for a different key tag is a different identity and must
+  // not suppress this key's valid SHA-1 DS.
+  const unrelatedSha256 = {...sha256Ds,data:"60486 5 2 "+sha256Ds.data.split(" ").slice(3).join(" ")};
+  const unrelatedDigestResult = await engine.evaluate([ds,unrelatedSha256],[key]);
+  assert.equal(unrelatedDigestResult.status,"matched");
+  assert.equal(unrelatedDigestResult.matchedPairs[0].digestType,1);
+  assert.equal(unrelatedDigestResult.ignoredSha1CandidateCount,0);
   const sepKey = {...key,data:"257 3 5 "+publicKey};
   const sepTag = engine.calculateKeyTag(sepKey);
   const sepBytes = Buffer.concat([Buffer.from([1,1,3,5]),Buffer.from(publicKey,"base64")]);
