@@ -2146,6 +2146,10 @@
         "; digest checks " + matching.digestChecks +
         "; trust established: no; RRSIG validated: no."
       );
+      lines.push(
+        "Trust-anchor management: " + matching.trustAnchorManagement +
+        "; RFC 5011 revocation assessment: " + matching.revocationAssessment + "."
+      );
       for (const pair of matching.matchedPairs) {
         lines.push(
           "  DS/DNSKEY digest match | " + pair.owner +
