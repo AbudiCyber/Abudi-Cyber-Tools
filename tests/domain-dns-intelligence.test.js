@@ -1932,6 +1932,61 @@ function response(payload, options = {}) {
     false
   );
 
+  // RFC 5155 §4.1.2: non-zero NSEC3PARAM Flags MUST be ignored. The
+  // ignored configuration record must not block otherwise consistent
+  // response-local NSEC3 structural analysis.
+  const nsec3ParamIgnoredAtIntegration = await service.lookup("alpha.beta.example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      Question: [{ name: "alpha.beta.example.com.", type: 1 }],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "example.com.",
+          type: 51,
+          TTL: 300,
+          data: "1 1 12 AABBCCDD"
+        },
+        {
+          name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(
+    nsec3ParamIgnoredAtIntegration.results[0].nsec3ParameterConsistency.status,
+    "nsec3param-ignored"
+  );
+  assert.equal(
+    nsec3ParamIgnoredAtIntegration.results[0].nsec3ParameterConsistency.parameterAgreement,
+    "ignored"
+  );
+  assert.equal(
+    nsec3ParamIgnoredAtIntegration.results[0].nsec3ParameterConsistency.ignoredNsec3paramCount,
+    1
+  );
+  assert.equal(
+    nsec3ParamIgnoredAtIntegration.results[0].nsec3StructuralAnalysisBlocked,
+    false
+  );
+  assert.equal(
+    nsec3ParamIgnoredAtIntegration.results[0].nsec3Coverage.status,
+    "covered"
+  );
+  assert.equal(
+    nsec3ParamIgnoredAtIntegration.results[0].nsec3Coverage.cryptographicallyValidated,
+    false
+  );
+
   const nsec3ParamOnlyAuthority = await service.lookup("alpha.beta.example.com", {
     types: ["A"],
     fetchImpl: async () => response({
