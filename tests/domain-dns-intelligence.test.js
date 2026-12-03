@@ -32,6 +32,10 @@ const nsec3ParamConsistencySource = fs.readFileSync(
   nsec3ParamConsistencySourcePath,
   "utf8"
 );
+const dsDnskeyMatchingSource = fs.readFileSync(
+  path.join(__dirname, "..", "domain-dnssec-ds-dnskey-matching-v1-9.js"),
+  "utf8"
+);
 const { webcrypto } = require("node:crypto");
 
 function createService(timerOverrides = {}) {
@@ -90,6 +94,9 @@ function createService(timerOverrides = {}) {
   });
   vm.runInContext(nsec3ParamConsistencySource, sandbox, {
     filename: "domain-dnssec-nsec3-param-consistency-v1-9.js"
+  });
+  vm.runInContext(dsDnskeyMatchingSource, sandbox, {
+    filename: "domain-dnssec-ds-dnskey-matching-v1-9.js"
   });
   vm.runInContext(source, sandbox, {
     filename: "domain-dns-intelligence-v1-9.js"
@@ -158,7 +165,7 @@ function response(payload, options = {}) {
 (async () => {
   const service = createService();
 
-  assert.equal(service.version, "1.5.0");
+  assert.equal(service.version, "1.6.0");
   assert.deepEqual(
     Array.from(service.supportedTypes),
     ["A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA", "DS", "DNSKEY"]
@@ -1503,6 +1510,36 @@ function response(payload, options = {}) {
     true,
     "Parsing DS/DNSKEY as query answers must not imply cryptographic validation."
   );
+
+  assert.equal(trustMaterial.dsDnskeyMatching.status, "no-candidate");
+  assert.equal(trustMaterial.dsDnskeyMatching.trustEstablished, false);
+
+  const rfc4034TrustMaterial = await service.lookup("dskey.example.com", {
+    types: ["DS", "DNSKEY"],
+    fetchImpl: async url => {
+      const isDs = new URL(url).searchParams.get("type") === "DS";
+      return response({
+        Status: 0,
+        AD: true,
+        CD: false,
+        Question: [{ name: "dskey.example.com.", type: isDs ? 43 : 48 }],
+        Answer: [{
+          name: "dskey.example.com.",
+          type: isDs ? 43 : 48,
+          TTL: 86400,
+          data: isDs
+            ? "60485 5 1 2BB183AF5F22588179A53B0A98631FAD1A292118"
+            : "256 3 5 AQOeiiR0GOMYkDshWoSKz9XzfwJr1AYtsmx3TGkJaNXVbfi/2pHm822aJ5iI9BMzNXxeYCmZDRD99WYwYqUSdjMmmAphXdvxegXd/M5+X7OrzKBaMbCVdFLUUh6DhweJBjEVv5f2wwjM9XzcnOf+EPbtG9DMBmADjFDc2w/rljwvFw=="
+        }]
+      });
+    }
+  });
+  assert.equal(rfc4034TrustMaterial.dsDnskeyMatching.status, "matched");
+  assert.equal(rfc4034TrustMaterial.dsDnskeyMatching.dsDigestVerified, true);
+  assert.equal(rfc4034TrustMaterial.dsDnskeyMatching.matchedPairs[0].keyTag, 60485);
+  assert.equal(rfc4034TrustMaterial.dsDnskeyMatching.trustEstablished, false);
+  assert.equal(rfc4034TrustMaterial.dsDnskeyMatching.rrsigValidated, false);
+  assert.match(service.format(rfc4034TrustMaterial), /does not authenticate the DS RRset or establish a trust chain/);
 
   assert.equal(calls.length, 2);
 
