@@ -2153,6 +2153,17 @@
           " | DNSKEY algorithm " + pair.dnskeyAlgorithm +
           " | digest " + pair.digestAlgorithm
         );
+        lines.push(
+          "  DNSKEY flags | Zone Key: " + (pair.zoneKey ? "set" : "not set") +
+          " | SEP: " + (pair.sepFlagSet ? "set" : "not set") +
+          " | REVOKE: " + (pair.revokeFlagSet ? "set" : "not set")
+        );
+        if (pair.revokeFlagSet) {
+          lines.push(
+            "  Note: REVOKE bit is present; RFC 5011 trust-anchor revocation state " +
+            "has not been validated by this DS/DNSKEY comparison."
+          );
+        }
       }
     }
     lines.push(
