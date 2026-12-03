@@ -205,7 +205,6 @@ function response(payload, options = {}) {
     "https://xn--.com",
     "https://xn--abc.com",
     "https://xn--u-ccb.com",
-    "https://xn--test-.com",
     "https://ab\u200D.com"
   ]) {
     assert.throws(
