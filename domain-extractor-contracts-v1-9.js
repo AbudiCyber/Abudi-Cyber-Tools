@@ -116,6 +116,14 @@
       ])
     }),
     Object.freeze({
+      errorCode: "DNSSEC_DS_DNSKEY_MATCHING_NOT_READY",
+      checks: Object.freeze([
+        () => window.AbudiDNSSECDsDnskeyMatching?.canonicalWireName,
+        () => window.AbudiDNSSECDsDnskeyMatching?.calculateKeyTag,
+        () => window.AbudiDNSSECDsDnskeyMatching?.evaluate
+      ])
+    }),
+    Object.freeze({
       errorCode: "DOMAIN_DNS_INTELLIGENCE_NOT_READY",
       checks: Object.freeze([
         () => window.AbudiDNSIntelligence?.lookup,
@@ -154,7 +162,7 @@
   }
 
   window.AbudiDomainContracts = Object.freeze({
-    version: "1.9.9",
+    version: "1.10.0",
     validateModules
   });
 })();
