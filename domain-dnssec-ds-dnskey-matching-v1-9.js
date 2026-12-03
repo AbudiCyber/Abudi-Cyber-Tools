@@ -200,7 +200,10 @@
       candidateCount: 0, digestChecks: 0, unsupportedDigestCount: 0,
       ignoredSha1CandidateCount: 0,
       rejectedNonZoneKeyCount: 0, trustEstablished: false,
-      rrsigValidated: false, proofComplete: false, ...extra
+      rrsigValidated: false, proofComplete: false,
+      trustAnchorManagement: "not-performed",
+      revocationAssessment: "not-performed",
+      ...extra
     });
   }
 
