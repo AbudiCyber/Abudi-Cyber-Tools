@@ -43,6 +43,37 @@ const key = { name: owner, type: "DNSKEY", data: "256 3 5 " + publicKey };
   assert.equal(revokedResult.status,"matched");
   assert.equal(revokedResult.matchedPairs[0].revokeFlagSet,true);
   assert.equal(revokedResult.matchedPairs[0].sepFlagSet,false);
+  // RFC 5011: REVOKE changes the DNSKEY fingerprint; the pre-revocation DS
+  // must not be treated as matching the same key after the flag is set.
+  assert.equal((await engine.evaluate([ds],[revokedKey])).status,"no-candidate");
+
+  // RFC 4034: SEP alone cannot make a non-Zone-Key eligible for DS use.
+  const sepOnlyKey = {...key,data:"1 3 5 "+publicKey};
+  const sepOnlyTag = engine.calculateKeyTag(sepOnlyKey);
+  const sepOnlyRdata = Buffer.concat([Buffer.from([0,1,3,5]),keyBytes]);
+  const sepOnlyDigest = Buffer.from(await webcrypto.subtle.digest(
+    "SHA-1",Buffer.concat([Buffer.from(engine.canonicalWireName(owner)),sepOnlyRdata])
+  )).toString("hex").toUpperCase();
+  const sepOnlyResult = await engine.evaluate(
+    [{...ds,data:sepOnlyTag+" 5 1 "+sepOnlyDigest}],[sepOnlyKey]
+  );
+  assert.equal(sepOnlyResult.status,"dnskey-not-zone-key");
+  assert.equal(sepOnlyResult.rejectedNonZoneKeyCount,1);
+
+  // RFC 4034 says reserved flag bits are ignored on receipt. The actual
+  // flags remain in DNSKEY RDATA and therefore in the DS digest input.
+  const reservedFlagKey = {...key,data:"258 3 5 "+publicKey};
+  const reservedFlagTag = engine.calculateKeyTag(reservedFlagKey);
+  const reservedFlagRdata = Buffer.concat([Buffer.from([1,2,3,5]),keyBytes]);
+  const reservedFlagDigest = Buffer.from(await webcrypto.subtle.digest(
+    "SHA-1",Buffer.concat([Buffer.from(engine.canonicalWireName(owner)),reservedFlagRdata])
+  )).toString("hex").toUpperCase();
+  const reservedFlagResult = await engine.evaluate(
+    [{...ds,data:reservedFlagTag+" 5 1 "+reservedFlagDigest}],[reservedFlagKey]
+  );
+  assert.equal(reservedFlagResult.status,"matched");
+  assert.equal(reservedFlagResult.matchedPairs[0].zoneKey,true);
+  assert.equal(reservedFlagResult.matchedPairs[0].sepFlagSet,false);
   assert.equal(match.trustEstablished, false);
   assert.equal(match.rrsigValidated, false);
   assert.equal(match.proofComplete, false);
