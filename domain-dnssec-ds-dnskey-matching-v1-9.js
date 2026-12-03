@@ -216,6 +216,12 @@
     try { ds = dsRecords.map(parseDs); keys = dnskeyRecords.map(parseDnskey); }
     catch (error) { return result("invalid-evidence", { reason: error.message }); }
 
+    // Malformed algorithm-specific key material is invalid evidence, not
+    // merely an unsupported algorithm. Keep syntax/structure errors distinct
+    // from the IANA policy decision to exclude otherwise well-formed alg 1.
+    const malformedKey = keys.find(item => item.tagError);
+    if (malformedKey) return result("invalid-evidence", { reason: malformedKey.tagError });
+
     const dsSeen = new Set(), keySeen = new Set();
     for (const item of ds) {
       const id = [item.name, item.tag, item.algorithm, item.digestType, item.digest].join("|");
@@ -232,7 +238,7 @@
     let prohibited = 0;
     for (const d of ds) for (const k of keys) {
       if (d.name !== k.name || d.algorithm !== k.algorithm) continue;
-      if (k.tagError || k.algorithm === 1) { prohibited++; continue; }
+      if (k.algorithm === 1) { prohibited++; continue; }
       if (d.tag === k.tag) candidates.push({ ds: d, key: k });
     }
     if (candidates.length > MAX_COMPARISONS) return result("resource-limit", {
