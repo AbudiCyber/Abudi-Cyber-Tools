@@ -1550,6 +1550,34 @@ function response(payload, options = {}) {
   assert.equal(rfc4034TrustMaterial.dsDnskeyMatching.trustEstablished, false);
   assert.equal(rfc4034TrustMaterial.dsDnskeyMatching.rrsigValidated, false);
   assert.match(service.format(rfc4034TrustMaterial), /does not authenticate the DS RRset or establish a trust chain/);
+  assert.match(service.format(rfc4034TrustMaterial), /DNSKEY flags \\| Zone Key: set \\| SEP: set \\| REVOKE: not set/);
+
+  const revokedTrustMaterial = await service.lookup("dskey.example.com", {
+    types: ["DS", "DNSKEY"],
+    fetchImpl: async url => {
+      const isDs = new URL(url).searchParams.get("type") === "DS";
+      return response({
+        Status: 0,
+        AD: true,
+        CD: false,
+        Question: [{ name: "dskey.example.com.", type: isDs ? 43 : 48 }],
+        Answer: [{
+          name: "dskey.example.com.",
+          type: isDs ? 43 : 48,
+          TTL: 86400,
+          data: isDs
+            ? "60485 5 1 2BB183AF5F22588179A53B0A98631FAD1A292118"
+            : "384 3 5 AQOeiiR0GOMYkDshWoSKz9XzfwJr1AYtsmx3TGkJaNXVbfi/2pHm822aJ5iI9BMzNXxeYCmZDRD99WYwYqUSdjMmmAphXdvxegXd/M5+X7OrzKBaMbCVdFLUUh6DhweJBjEVv5f2wwjM9XzcnOf+EPbtG9DMBmADjFDc2w/rljwvFw=="
+        }]
+      });
+    }
+  });
+  assert.equal(revokedTrustMaterial.dsDnskeyMatching.status, "matched");
+  assert.equal(revokedTrustMaterial.dsDnskeyMatching.matchedPairs[0].revokeFlagSet, true);
+  assert.equal(revokedTrustMaterial.dsDnskeyMatching.trustEstablished, false);
+  const revokedReport = service.format(revokedTrustMaterial);
+  assert.match(revokedReport, /DNSKEY flags \\| Zone Key: set \\| SEP: not set \\| REVOKE: set/);
+  assert.match(revokedReport, /RFC 5011 trust-anchor revocation state has not been validated/);
 
   assert.equal(calls.length, 2);
 
