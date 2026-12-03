@@ -18,7 +18,7 @@ const key = { name: owner, type: "DNSKEY", data: "256 3 5 " + publicKey };
   assert.equal(engine.calculateKeyTag(key), 60485);
   const spacedDs = await engine.evaluate([{...ds,data:"60485 5 1 2BB183AF5F225881 79A53B0A98631FAD 1A292118"}],[key]);
   assert.equal(spacedDs.status,"matched");
-  const spacedKey = {...key,data:"256 3 5 "+publicKey.slice(0,40)+" \\n "+publicKey.slice(40)};
+  const spacedKey = {...key,data:"256 3 5 "+publicKey.slice(0,40)+" \n "+publicKey.slice(40)};
   const spacedKeyMatch = await engine.evaluate([ds],[spacedKey]);
   assert.equal(spacedKeyMatch.status,"matched");
   const match = await engine.evaluate([ds], [key]);
