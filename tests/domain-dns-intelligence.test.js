@@ -1550,7 +1550,7 @@ function response(payload, options = {}) {
   assert.equal(rfc4034TrustMaterial.dsDnskeyMatching.trustEstablished, false);
   assert.equal(rfc4034TrustMaterial.dsDnskeyMatching.rrsigValidated, false);
   assert.match(service.format(rfc4034TrustMaterial), /does not authenticate the DS RRset or establish a trust chain/);
-  assert.match(service.format(rfc4034TrustMaterial), /DNSKEY flags \| Zone Key: set \| SEP: set \| REVOKE: not set/);
+  assert.match(service.format(rfc4034TrustMaterial), /DNSKEY flags \| Zone Key: set \| SEP: not set \| REVOKE: not set/);
 
   const revokedTrustMaterial = await service.lookup("dskey.example.com", {
     types: ["DS", "DNSKEY"],
