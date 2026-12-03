@@ -92,7 +92,7 @@
         !/^\d{1,3}$/.test(algorithmText) || !Number.isInteger(algorithm) || algorithm > 255 ||
         !/^\d{1,3}$/.test(digestTypeText) || !Number.isInteger(digestType) || digestType > 255 ||
         !/^(?:[0-9A-F]{2})+$/.test(digest)) throw new Error("DNSSEC_DS_RDATA_INVALID");
-    // Digest type 0 is a NULL signal for CDS, not a usable DS digest algorithm.
+    // Digest type 0 is reserved for DS; CDS deletion signaling is handled at the CDS RRset layer (RFC 8078).
     if (digestType === 0) throw new Error("DNSSEC_DS_NULL_DIGEST_NOT_PERMITTED");
     if (KNOWN_DIGEST_LENGTHS[digestType] !== undefined &&
         digest.length !== KNOWN_DIGEST_LENGTHS[digestType]) throw new Error("DNSSEC_DS_DIGEST_LENGTH_INVALID");
