@@ -27,7 +27,7 @@
     const name = value.endsWith(".") ? value.slice(0, -1) : value;
     const labels = name.split(".");
     if (!name || name.length > 253 || labels.some(label =>
-      !label || label.length > 63 || (!/^[A-Za-z0-9_-]+$/.test(label) && label !== "*")
+      !label || label.length > 63 || (!/^[A-Za-z0-9_](?:[A-Za-z0-9_-]*[A-Za-z0-9_])?$/.test(label) && label !== "*")
     )) throw new Error("DNSSEC_OWNER_NAME_INVALID");
     return labels.map(x => x.toLowerCase()).join(".") + ".";
   }
