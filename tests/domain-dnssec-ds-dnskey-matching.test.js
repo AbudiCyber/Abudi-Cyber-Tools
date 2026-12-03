@@ -134,7 +134,7 @@ const key = { name: owner, type: "DNSKEY", data: "256 3 5 " + publicKey };
   const rsaMd5Evaluation = await engine.evaluate([rsaMd5Ds],[rsaMd5Key]);
   assert.equal(rsaMd5Evaluation.status,"unsupported-dnskey-algorithm");
   assert.equal(rsaMd5Evaluation.trustEstablished,false);
-  const malformedRsaKey = {...key,data:"256 3 1 "+Buffer.from([0,0,0,1,2]).toString("base64")};
+  const malformedRsaKey = {...key,data:"256 3 1 "+Buffer.from([0,1,2]).toString("base64")};
   await assert.rejects(
     Promise.resolve().then(()=>engine.calculateKeyTag(malformedRsaKey)),
     e=>e.message==="DNSSEC_DNSKEY_RSA_PUBLIC_KEY_INVALID"
