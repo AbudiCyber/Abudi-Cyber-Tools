@@ -1888,6 +1888,9 @@
         " | CD request echo: " + item.resolverCheckingRequestEcho +
         " | Local DNSSEC validation: not performed"
       );
+      if (item.resolverAdPolicyStatus) {
+        lines.push("  Resolver AD / NSEC3 policy consistency: " + item.resolverAdPolicyStatus + ".");
+      }
 
       if (item.comment) {
         lines.push("  Resolver comment (unverified): " + item.comment);
