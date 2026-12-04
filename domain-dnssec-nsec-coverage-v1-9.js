@@ -131,12 +131,31 @@
     });
   }
 
+  const KNOWN_RR_TYPES = Object.freeze({ 6: "SOA", 47: "NSEC" });
+  const KNOWN_RR_CODES = Object.freeze({ SOA: 6, NSEC: 47 });
+
+  function hasTypeIdentifierConflict(record) {
+    if (!record || typeof record !== "object") return false;
+    const codeName = KNOWN_RR_TYPES[record.typeCode];
+    const nameCode = KNOWN_RR_CODES[record.type];
+    return Boolean(
+      (codeName && typeof record.type === "string" && codeName !== record.type) ||
+      (nameCode !== undefined && Number.isInteger(record.typeCode) && nameCode !== record.typeCode)
+    );
+  }
+
   function evaluateNsecCoverage(authorityRecords, targetName) {
     if (!Array.isArray(authorityRecords) || authorityRecords.length > MAX_NSEC_RECORDS) {
       throw new Error("DNSSEC_NSEC_RECORDS_INVALID");
     }
 
     const target = normalizeDnsName(targetName);
+    if (authorityRecords.some(hasTypeIdentifierConflict)) {
+      return freezeResult(
+        "invalid-evidence", target, null, 0,
+        { reason: "NSEC_RECORD_TYPE_IDENTIFIER_CONFLICT" }
+      );
+    }
     const nsecRecords = authorityRecords.filter(record =>
       record && (record.typeCode === 47 || record.type === "NSEC")
     );
