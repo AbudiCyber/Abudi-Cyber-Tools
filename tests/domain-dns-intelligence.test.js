@@ -2215,6 +2215,83 @@ function response(payload, options = {}) {
     /NSEC3 name-error proof is not cryptographically validated/
   );
 
+  // Separate the RFC 5155 §9.2 trigger (next-closer Opt-Out) from
+  // a wildcard-denial record that independently carries the Opt-Out bit.
+  const nsec3WildcardOptOutOnlyAd = await service.lookup("alpha.beta.example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      AD: true,
+      CD: false,
+      Question: [{ name: "alpha.beta.example.com.", type: 1 }],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "example.com.",
+          type: 51,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD"
+        },
+        {
+          name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7H NS SOA RRSIG"
+        },
+        {
+          name: "JQT0PEGOSSQP26113D12N11NJSUQUV8O.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD JQT0PEGOSSQP26113D12N11NJSUQUV8Q A RRSIG"
+        },
+        {
+          name: "OJRC4PR5PQSJIFQVAM390A7A6MPS5LCB.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 1 12 AABBCCDD OJRC4PR5PQSJIFQVAM390A7A6MPS5LCD A RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(nsec3WildcardOptOutOnlyAd.results[0].outcome, "nxdomain");
+  assert.equal(nsec3WildcardOptOutOnlyAd.results[0].resolverAuthenticatedData, true);
+  assert.equal(
+    nsec3WildcardOptOutOnlyAd.results[0].nsec3ClosestEncloserProof.status,
+    "structural-proof-candidate"
+  );
+  assert.equal(nsec3WildcardOptOutOnlyAd.results[0].nsec3ClosestEncloserProof.optOut, false);
+  assert.equal(
+    nsec3WildcardOptOutOnlyAd.results[0].nsec3NameErrorProof.status,
+    "wildcard-denial-inconclusive-opt-out"
+  );
+  assert.equal(
+    nsec3WildcardOptOutOnlyAd.results[0].nsec3NameErrorProof.wildcardCoverage.status,
+    "covered"
+  );
+  assert.equal(
+    nsec3WildcardOptOutOnlyAd.results[0].nsec3NameErrorProof.wildcardCoverage.matchedRecord.optOut,
+    true
+  );
+  assert.equal(
+    nsec3WildcardOptOutOnlyAd.results[0].resolverAdPolicyStatus,
+    "not-independently-assessed"
+  );
+  assert.equal(nsec3WildcardOptOutOnlyAd.results[0].nsec3NameErrorProof.cryptographicallyValidated, false);
+  assert.equal(nsec3WildcardOptOutOnlyAd.results[0].nsec3NameErrorProof.proofComplete, false);
+  assert.match(
+    service.format(nsec3WildcardOptOutOnlyAd),
+    /NSEC3 wildcard denial inconclusive/
+  );
+  assert.doesNotMatch(
+    service.format(nsec3WildcardOptOutOnlyAd),
+    /conflict-with-rfc5155-section-9\.2/
+  );
+
   const nsec3ParamNotObserved = await service.lookup("alpha.beta.example.com", {
     types: ["A"],
     fetchImpl: async () => response({
