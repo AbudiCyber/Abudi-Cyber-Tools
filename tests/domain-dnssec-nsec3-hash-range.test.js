@@ -625,6 +625,35 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   assert.equal(closestProvableOptOutProof.cryptographicallyValidated, false);
   assert.equal(closestProvableOptOutProof.proofComplete, false);
 
+  const combinedOptOutEvidence = closestProvableOptOutEvidence.map((record, index) =>
+    index === 3
+      ? { ...record, nsec3: { ...record.nsec3, flags: 1 } }
+      : record
+  );
+  const combinedOptOutProof = await engine.evaluateNsec3NameErrorProof(
+    combinedOptOutEvidence,
+    ceQuery
+  );
+  assert.equal(
+    combinedOptOutProof.closestEncloserProof.status,
+    "structural-proof-candidate"
+  );
+  assert.equal(combinedOptOutProof.closestEncloserProof.optOut, true);
+  assert.equal(
+    combinedOptOutProof.wildcardCoverage.status,
+    "covered"
+  );
+  assert.equal(
+    combinedOptOutProof.wildcardCoverage.matchedRecord.optOut,
+    true
+  );
+  assert.equal(
+    combinedOptOutProof.status,
+    "wildcard-denial-inconclusive-opt-out"
+  );
+  assert.equal(combinedOptOutProof.cryptographicallyValidated, false);
+  assert.equal(combinedOptOutProof.proofComplete, false);
+
   const noClosestNameError = await engine.evaluateNsec3NameErrorProof([soa, nsec3(low, high)], ceQuery);
   assert.equal(noClosestNameError.status, "closest-encloser-proof-unavailable");
   const qnamePresentNameError = await engine.evaluateNsec3NameErrorProof([
