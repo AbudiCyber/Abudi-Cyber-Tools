@@ -65,6 +65,14 @@ function nsec3param(owner = "example.com.", options = {}) {
   };
 }
 
+const lowerCaseTypeIdentity = engine.evaluate([
+  { ...soa, type: "soa" },
+  { ...nsec3(low, high), type: "nsec3" },
+  { ...nsec3param(), type: "nsec3param" }
+]);
+assert.equal(lowerCaseTypeIdentity.status, "consistent");
+assert.equal(lowerCaseTypeIdentity.parameterAgreement, "matched");
+
 const matching = engine.evaluate([
   soa,
   nsec3(low, high),
