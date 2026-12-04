@@ -2007,7 +2007,7 @@ function response(payload, options = {}) {
           name: "OJRC4PR5PQSJIFQVAM390A7A6MPS5LCB.example.com.",
           type: 50,
           TTL: 300,
-          data: "1 0 12 AABBCCDD OJRC4PR5PQSJIFQVAM390A7A6MPS5LCD A RRSIG"
+          data: "1 1 12 AABBCCDD OJRC4PR5PQSJIFQVAM390A7A6MPS5LCD A RRSIG"
         }
       ]
     })
