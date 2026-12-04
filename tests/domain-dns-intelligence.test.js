@@ -1879,8 +1879,12 @@ function response(payload, options = {}) {
     nsec3AmbiguousNextCloserNxdomain.results[0].nsec3NameErrorProof.wildcardCoverage,
     null
   );
-  assert.equal(nsec3AmbiguousNextCloserNxdomain.results[0].nsec3StructuralAnalysisBlocked, true);
-  assert.equal(nsec3AmbiguousNextCloserNxdomain.results[0].nsec3Coverage, null);
+  assert.equal(nsec3AmbiguousNextCloserNxdomain.results[0].nsec3StructuralAnalysisBlocked, false);
+  assert.equal(
+    nsec3AmbiguousNextCloserNxdomain.results[0].nsec3NameErrorProof.closestEncloserProof.status,
+    "ambiguous-evidence"
+  );
+  assert.equal(nsec3AmbiguousNextCloserNxdomain.results[0].nsec3Coverage.status, "not-covered");
   assert.equal(
     nsec3AmbiguousNextCloserNxdomain.results[0].nsec3NameErrorProof.cryptographicallyValidated,
     false
