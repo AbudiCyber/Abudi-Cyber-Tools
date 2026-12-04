@@ -36,9 +36,10 @@
   function hasTypeIdentifierConflict(record) {
     if (!record || typeof record !== "object") return false;
     const codeName = KNOWN_RR_TYPES[record.typeCode];
-    const nameCode = KNOWN_RR_CODES[record.type];
+    const normalizedType = typeof record.type === "string" ? record.type.toUpperCase() : record.type;
+    const nameCode = KNOWN_RR_CODES[normalizedType];
     return Boolean(
-      (codeName && typeof record.type === "string" && codeName !== record.type) ||
+      (codeName && typeof record.type === "string" && codeName !== normalizedType) ||
       (nameCode !== undefined && Number.isInteger(record.typeCode) && nameCode !== record.typeCode)
     );
   }
@@ -46,7 +47,7 @@
   function isRecordType(record, code, mnemonic) {
     return Boolean(record) &&
       !hasTypeIdentifierConflict(record) &&
-      (record.typeCode === code || record.type === mnemonic);
+      (record.typeCode === code || (typeof record.type === "string" && record.type.toUpperCase() === mnemonic));
   }
 
   function normalizeSalt(value) {
