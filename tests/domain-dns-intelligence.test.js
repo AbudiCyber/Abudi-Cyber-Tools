@@ -1915,6 +1915,92 @@ function response(payload, options = {}) {
     "A resolver AD assertion must not be promoted into local DNSSEC validation."
   );
 
+  // RFC 5155 §§8.3-8.4: when an Opt-Out span covers the next-closer name,
+  // the response can establish only a closest provable encloser. The
+  // wildcard denial must still be covered by an NSEC3 RR.
+  const nsec3OptOutNxdomain = await service.lookup("alpha.beta.example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      AD: false,
+      CD: false,
+      Question: [{ name: "alpha.beta.example.com.", type: 1 }],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "example.com.",
+          type: 51,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD"
+        },
+        {
+          name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7H NS SOA RRSIG"
+        },
+        {
+          name: "JQT0PEGOSSQP26113D12N11NJSUQUV8O.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 1 12 AABBCCDD JQT0PEGOSSQP26113D12N11NJSUQUV8Q A RRSIG"
+        },
+        {
+          name: "OJRC4PR5PQSJIFQVAM390A7A6MPS5LCB.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OJRC4PR5PQSJIFQVAM390A7A6MPS5LCD A RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(nsec3OptOutNxdomain.results[0].outcome, "nxdomain");
+  assert.equal(nsec3OptOutNxdomain.results[0].resolverAuthenticatedData, false);
+  assert.equal(
+    nsec3OptOutNxdomain.results[0].nsec3ParameterConsistency.parameterAgreement,
+    "matched"
+  );
+  assert.equal(
+    nsec3OptOutNxdomain.results[0].nsec3ClosestEncloserProof.status,
+    "structural-proof-candidate"
+  );
+  assert.equal(
+    nsec3OptOutNxdomain.results[0].nsec3ClosestEncloserProof.closestEncloser,
+    null
+  );
+  assert.equal(
+    nsec3OptOutNxdomain.results[0].nsec3ClosestEncloserProof.closestProvableEncloser,
+    "example.com"
+  );
+  assert.equal(nsec3OptOutNxdomain.results[0].nsec3ClosestEncloserProof.optOut, true);
+  assert.equal(
+    nsec3OptOutNxdomain.results[0].nsec3NameErrorProof.status,
+    "structural-name-error-proof-candidate"
+  );
+  assert.equal(
+    nsec3OptOutNxdomain.results[0].nsec3NameErrorProof.wildcardCoverage.status,
+    "covered"
+  );
+  assert.equal(
+    nsec3OptOutNxdomain.results[0].nsec3NameErrorProof.wildcardCoverage.matchedRecord.optOut,
+    false
+  );
+  assert.equal(nsec3OptOutNxdomain.results[0].nsec3NameErrorProof.cryptographicallyValidated, false);
+  assert.equal(nsec3OptOutNxdomain.results[0].nsec3NameErrorProof.proofComplete, false);
+  assert.match(
+    service.format(nsec3OptOutNxdomain),
+    /NSEC3 next-closer coverage has Opt-Out set: an insecure delegation may exist/
+  );
+  assert.match(
+    service.format(nsec3OptOutNxdomain),
+    /NSEC3 name-error proof is not cryptographically validated/
+  );
+
   const nsec3ParamNotObserved = await service.lookup("alpha.beta.example.com", {
     types: ["A"],
     fetchImpl: async () => response({
@@ -3186,6 +3272,72 @@ function response(payload, options = {}) {
   assert.equal(nsec3DsParentDelegation.results[0].nsec3NoDataProof.status, "structural-nodata-proof-candidate");
   assert.equal(nsec3DsParentDelegation.results[0].nsec3NoDataProof.delegationStatus, "insecure-delegation-candidate");
   assert.match(service.format(nsec3DsParentDelegation), /delegation status insecure-delegation-candidate/);
+
+  // RFC 5155 §8.6: without an exact NSEC3 match for the DS QNAME,
+  // the next-closer covering record must have Opt-Out set.
+  const nsec3DsOptOutParentDelegation = await service.lookup("ds-child.example.com", {
+    types: ["DS"],
+    fetchImpl: async () => response({
+      Status: 0,
+      Question: [{ name: "ds-child.example.com.", type: 43 }],
+      Answer: [],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "example.com.",
+          type: 51,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD"
+        },
+        {
+          name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7H NS SOA RRSIG"
+        },
+        {
+          name: "T5CBTFS023TSKQQSQ2TCB9NPVP6AN9QB.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 1 12 AABBCCDD T5CBTFS023TSKQQSQ2TCB9NPVP6AN9QD A RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(nsec3DsOptOutParentDelegation.results[0].outcome, "no-data-candidate");
+  assert.equal(
+    nsec3DsOptOutParentDelegation.results[0].nsec3ParameterConsistency.parameterAgreement,
+    "matched"
+  );
+  assert.equal(nsec3DsOptOutParentDelegation.results[0].nsec3NoDataProof.status,
+    "structural-nodata-proof-candidate");
+  assert.equal(
+    nsec3DsOptOutParentDelegation.results[0].nsec3NoDataProof.proofKind,
+    "ds-opt-out-next-closer"
+  );
+  assert.equal(
+    nsec3DsOptOutParentDelegation.results[0].nsec3NoDataProof.delegationStatus,
+    "existence-not-established"
+  );
+  assert.equal(
+    nsec3DsOptOutParentDelegation.results[0].nsec3NoDataProof.closestEncloserProof.closestProvableEncloser,
+    "example.com"
+  );
+  assert.equal(
+    nsec3DsOptOutParentDelegation.results[0].nsec3NoDataProof.closestEncloserProof.optOut,
+    true
+  );
+  assert.equal(nsec3DsOptOutParentDelegation.results[0].nsec3NoDataProof.cryptographicallyValidated, false);
+  assert.equal(nsec3DsOptOutParentDelegation.results[0].nsec3NoDataProof.proofComplete, false);
+  assert.match(
+    service.format(nsec3DsOptOutParentDelegation),
+    /delegation status existence-not-established/
+  );
 
   const noDataWithSoa = await service.lookup("www.cloudflare.com", {
     types: ["TXT"],
