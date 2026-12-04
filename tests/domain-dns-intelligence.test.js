@@ -1930,12 +1930,6 @@ function response(payload, options = {}) {
           data: "1 0 12 AABBCCDD JQT0PEGOSSQP26113D12N11NJSUQUV8Q A RRSIG"
         },
         {
-          name: "JQT0PEGOSSQP26113D12N11NJSUQUV8N.example.com.",
-          type: 50,
-          TTL: 300,
-          data: "1 0 12 AABBCCDD JQT0PEGOSSQP26113D12N11NJSUQUV8R A RRSIG"
-        },
-        {
           name: "OJRC4PR5PQSJIFQVAM390A7A6MPS5LCB.example.com.",
           type: 50,
           TTL: 300,
@@ -2002,12 +1996,6 @@ function response(payload, options = {}) {
           type: 50,
           TTL: 300,
           data: "1 0 12 AABBCCDD JQT0PEGOSSQP26113D12N11NJSUQUV8Q A RRSIG"
-        },
-        {
-          name: "JQT0PEGOSSQP26113D12N11NJSUQUV8N.example.com.",
-          type: 50,
-          TTL: 300,
-          data: "1 0 12 AABBCCDD JQT0PEGOSSQP26113D12N11NJSUQUV8R A RRSIG"
         },
         {
           name: "OJRC4PR5PQSJIFQVAM390A7A6MPS5LCC.example.com.",
