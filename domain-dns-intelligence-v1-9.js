@@ -1715,6 +1715,25 @@
         error.name = "AbortError";
         throw error;
       }
+
+      // RFC 5155 §9.2: the resolver MUST NOT set AD when the closest
+      // (provable) encloser proof uses an Opt-Out NSEC3 RR to cover the
+      // next-closer name. Preserve the resolver's raw AD assertion, but
+      // expose the protocol conflict instead of silently treating it as
+      // consistent with the structural evidence.
+      const nsec3OptOutNextCloserProofs = [
+        nsec3ClosestEncloserProof,
+        nsec3NoDataProof?.closestEncloserProof
+      ];
+      const nsec3OptOutNextCloserObserved = nsec3OptOutNextCloserProofs.some(
+        proof => proof?.status === "structural-proof-candidate" && proof.optOut === true
+      );
+      const resolverAdPolicyStatus = parsed.resolverAuthenticatedData
+        ? nsec3OptOutNextCloserObserved
+          ? "conflict-with-rfc5155-section-9.2"
+          : "not-independently-assessed"
+        : "not-asserted";
+
       return Object.freeze({
         ...parsed,
         nsecNoDataProof,
@@ -1723,7 +1742,8 @@
         nsec3Coverage,
         nsec3NoDataProof,
         nsec3ClosestEncloserProof,
-        nsec3NameErrorProof
+        nsec3NameErrorProof,
+        resolverAdPolicyStatus
       });
     } catch (error) {
       if (timedOut) throw new Error("DNS_TIMEOUT");
