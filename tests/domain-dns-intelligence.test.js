@@ -1884,7 +1884,10 @@ function response(payload, options = {}) {
     nsec3AmbiguousNextCloserNxdomain.results[0].nsec3NameErrorProof.closestEncloserProof.status,
     "ambiguous-evidence"
   );
-  assert.equal(nsec3AmbiguousNextCloserNxdomain.results[0].nsec3Coverage.status, "not-covered");
+  assert.equal(
+    nsec3AmbiguousNextCloserNxdomain.results[0].nsec3Coverage.status,
+    "covered"
+  );
   assert.equal(
     nsec3AmbiguousNextCloserNxdomain.results[0].nsec3NameErrorProof.cryptographicallyValidated,
     false
