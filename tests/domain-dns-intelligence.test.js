@@ -1955,9 +1955,9 @@ function response(payload, options = {}) {
     false
   );
 
-  // RFC 5155 §4.1.2: non-zero NSEC3PARAM Flags MUST be ignored. The
-  // ignored configuration record must not block otherwise consistent
-  // response-local NSEC3 structural analysis.
+  // RFC 5155 §4.1.2: every non-zero NSEC3PARAM Flags value MUST be ignored.
+  // Use reserved-bit value 2 to distinguish this from NSEC3's Opt-Out flag.
+  // Ignored configuration metadata must not block response-local analysis.
   const nsec3ParamIgnoredAtIntegration = await service.lookup("alpha.beta.example.com", {
     types: ["A"],
     fetchImpl: async () => response({
@@ -1974,7 +1974,7 @@ function response(payload, options = {}) {
           name: "example.com.",
           type: 51,
           TTL: 300,
-          data: "1 1 12 AABBCCDD"
+          data: "1 2 12 AABBCCDD"
         },
         {
           name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
