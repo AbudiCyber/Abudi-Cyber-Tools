@@ -2066,27 +2066,11 @@ function response(payload, options = {}) {
     nsec3ConflictingTypeIdentifiers.results[0].nsec3ParameterConsistency.status,
     "consistent"
   );
-  assert.equal(nsec3ConflictingTypeIdentifiers.results[0].nsec3Coverage.status, "invalid-evidence");
-  assert.equal(
-    nsec3ConflictingTypeIdentifiers.results[0].nsec3Coverage.reason,
-    "NSEC3_RECORD_TYPE_IDENTIFIER_CONFLICT"
-  );
-  assert.equal(
-    nsec3ConflictingTypeIdentifiers.results[0].nsec3StructuralAnalysisBlocked,
-    false
-  );
-  assert.equal(
-    nsec3ConflictingTypeIdentifiers.results[0].nsec3NameErrorProof.status,
-    "closest-encloser-proof-unavailable"
-  );
-  assert.equal(
-    nsec3ConflictingTypeIdentifiers.results[0].nsec3NameErrorProof.proofComplete,
-    false
-  );
-  assert.equal(
-    nsec3ConflictingTypeIdentifiers.results[0].nsec3NameErrorProof.cryptographicallyValidated,
-    false
-  );
+  // The DNS JSON wire type is numeric and authoritative: type 6 is SOA,
+  // so this record must not be reclassified as NSEC3 by its RDATA text.
+  assert.equal(nsec3ConflictingTypeIdentifiers.results[0].nsec3Coverage, undefined);
+  assert.equal(nsec3ConflictingTypeIdentifiers.results[0].nsec3NameErrorProof, undefined);
+  assert.equal(nsec3ConflictingTypeIdentifiers.results[0].nsec3StructuralAnalysisBlocked, undefined);
 
   const nsec3CoveredNxdomain = await service.lookup("alpha.beta.example.com", {
     types: ["A"],
