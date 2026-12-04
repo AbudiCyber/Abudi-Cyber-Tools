@@ -107,6 +107,27 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   assert.equal(invalidBitmapClosest.status, "invalid-evidence");
   assert.equal(invalidBitmapClosest.reason, "DNSSEC_NSEC3_TYPE_BITMAP_CONTAINS_NSEC3");
 
+  // Conflicting RR type identifiers must never be accepted as NSEC3 evidence.
+  const conflictingNsec3CoverageType = await engine.evaluateNsec3Coverage([
+    soa,
+    { ...nsec3(low, high), type: "SOA" }
+  ], "example.com");
+  assert.equal(conflictingNsec3CoverageType.status, "invalid-evidence");
+  assert.equal(
+    conflictingNsec3CoverageType.reason,
+    "NSEC3_RECORD_TYPE_IDENTIFIER_CONFLICT"
+  );
+
+  const conflictingNsec3ClosestType = await engine.evaluateClosestEncloserProof([
+    soa,
+    { ...nsec3(low, high), type: "SOA" }
+  ], "alpha.beta.example.com");
+  assert.equal(conflictingNsec3ClosestType.status, "invalid-evidence");
+  assert.equal(
+    conflictingNsec3ClosestType.reason,
+    "NSEC3_RECORD_TYPE_IDENTIFIER_CONFLICT"
+  );
+
   const covered = await engine.evaluateNsec3Coverage([soa, nsec3(low, high)], "example.com");
   assert.equal(covered.status, "covered");
   assert.equal(covered.zoneApex, "example.com");
