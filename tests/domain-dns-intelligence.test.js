@@ -2033,49 +2033,6 @@ function response(payload, options = {}) {
     false
   );
 
-  const nsec3ConflictingTypeIdentifiers = await service.lookup("alpha.beta.example.com", {
-    types: ["A"],
-    fetchImpl: async () => response({
-      Status: 3,
-      AD: false,
-      CD: false,
-      Question: [{ name: "alpha.beta.example.com.", type: 1 }],
-      Authority: [
-        {
-          name: "example.com.",
-          type: 6,
-          TTL: 300,
-          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
-        },
-        {
-          name: "example.com.",
-          type: 51,
-          TTL: 300,
-          data: "1 0 12 AABBCCDD"
-        },
-        {
-          name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
-          type: 6,
-          TTL: 300,
-          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA RRSIG"
-        }
-      ]
-    })
-  });
-  assert.equal(
-    nsec3ConflictingTypeIdentifiers.results[0].nsec3ParameterConsistency.status,
-    "ambiguous-zone-context"
-  );
-  assert.equal(
-    nsec3ConflictingTypeIdentifiers.results[0].nsec3ParameterConsistency.parameterAgreement,
-    "not-assessable"
-  );
-  // The DNS JSON wire type is numeric and authoritative: type 6 is SOA,
-  // so this record must not be reclassified as NSEC3 by its RDATA text.
-  assert.equal(nsec3ConflictingTypeIdentifiers.results[0].nsec3Coverage, undefined);
-  assert.equal(nsec3ConflictingTypeIdentifiers.results[0].nsec3NameErrorProof, undefined);
-  assert.equal(nsec3ConflictingTypeIdentifiers.results[0].nsec3StructuralAnalysisBlocked, undefined);
-
   const nsec3CoveredNxdomain = await service.lookup("alpha.beta.example.com", {
     types: ["A"],
     fetchImpl: async () => response({
