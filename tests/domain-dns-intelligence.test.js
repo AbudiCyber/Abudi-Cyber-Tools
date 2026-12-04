@@ -2055,7 +2055,7 @@ function response(payload, options = {}) {
     nsec3UnknownFlagsAtIntegration.results[0].nsec3StructuralAnalysisBlocked,
     true
   );
-  assert.equal(nsec3UnknownFlagsAtIntegration.results[0].nsec3Coverage, undefined);
+  assert.equal(nsec3UnknownFlagsAtIntegration.results[0].nsec3Coverage, null);
   assert.equal(nsec3UnknownFlagsAtIntegration.results[0].nsec3ClosestEncloserProof, undefined);
   assert.equal(nsec3UnknownFlagsAtIntegration.results[0].nsec3NameErrorProof, undefined);
 
