@@ -115,6 +115,18 @@ const typeNameOnlyNsec = evaluate([
 ]);
 assert.equal(typeNameOnlyNsec.status, "covered");
 
+// DNS RR type mnemonics are case-insensitive (RFC 4343).
+const lowerCaseTypeNsec = evaluate([
+  soa(),
+  {
+    name: "a.example.com",
+    type: "nsec",
+    typeCode: 47,
+    nsec: { nextDomainName: "z.example.com", types: ["A", "NSEC", "RRSIG"] }
+  }
+]);
+assert.equal(lowerCaseTypeNsec.status, "covered");
+
 const exactOwner = evaluate([
   soa(),
   authority("m.example.com", "z.example.com", ["A", "NSEC", "RRSIG"])
