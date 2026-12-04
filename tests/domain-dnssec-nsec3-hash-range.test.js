@@ -142,6 +142,18 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
     "NSEC3_ANCESTOR_OWNER_HASH_OVERLAPPED"
   );
 
+  const exactQueryWithOptOutInterval = await engine.evaluateClosestEncloserProof([
+    soa,
+    nsec3(vector.hashBase32hex, high),
+    nsec3(low, high, { flags: 1 })
+  ], "example.com");
+  assert.equal(exactQueryWithOptOutInterval.status, "ambiguous-evidence");
+  assert.equal(
+    exactQueryWithOptOutInterval.reason,
+    "NSEC3_ANCESTOR_OWNER_HASH_OVERLAPPED"
+  );
+  assert.equal(exactQueryWithOptOutInterval.proofComplete, false);
+
   const notCovered = await engine.evaluateNsec3Coverage([
     soa,
     nsec3(low, "00000000000000000000000000000001")
@@ -422,7 +434,8 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
     ),
     nsec3(
       shiftBase32hexHash(wildcardHash, -1),
-      shiftBase32hexHash(wildcardHash, 1)
+      shiftBase32hexHash(wildcardHash, 1),
+      { flags: 1 }
     )
   ], ceQuery);
   assert.equal(wildcardExactOwnerOverlap.status, "wildcard-evidence-unavailable");
