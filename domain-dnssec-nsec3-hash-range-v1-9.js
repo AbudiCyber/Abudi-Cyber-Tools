@@ -283,6 +283,19 @@
       flags !== 1;
   }
 
+  const KNOWN_RR_TYPES = Object.freeze({ 6: "SOA", 50: "NSEC3", 51: "NSEC3PARAM" });
+  const KNOWN_RR_CODES = Object.freeze({ SOA: 6, NSEC3: 50, NSEC3PARAM: 51 });
+
+  function hasTypeIdentifierConflict(record) {
+    if (!record || typeof record !== "object") return false;
+    const codeName = KNOWN_RR_TYPES[record.typeCode];
+    const nameCode = KNOWN_RR_CODES[record.type];
+    return Boolean(
+      (codeName && typeof record.type === "string" && codeName !== record.type) ||
+      (nameCode !== undefined && Number.isInteger(record.typeCode) && nameCode !== record.typeCode)
+    );
+  }
+
   async function evaluateClosestEncloserProof(authorityRecords, targetName, options = {}) {
     if (!Array.isArray(authorityRecords) || authorityRecords.length > MAX_RECORDS) {
       throw new Error("DNSSEC_NSEC3_RECORDS_INVALID");
@@ -291,6 +304,12 @@
       throw new Error("DNSSEC_NSEC3_OPTIONS_INVALID");
     }
     const target = normalizeName(targetName);
+    if (authorityRecords.some(hasTypeIdentifierConflict)) {
+      return freezeClosestEncloserResult(
+        "invalid-evidence", target, null, 0,
+        { reason: "NSEC3_RECORD_TYPE_IDENTIFIER_CONFLICT" }
+      );
+    }
     const records = authorityRecords.filter(record =>
       record &&
       (record.typeCode === 50 || record.type === "NSEC3") &&
@@ -617,6 +636,12 @@
       throw new Error("DNSSEC_NSEC3_RECORDS_INVALID");
     }
     const target = normalizeName(targetName);
+    if (authorityRecords.some(hasTypeIdentifierConflict)) {
+      return freezeResult(
+        "invalid-evidence", target, null, 0,
+        { reason: "NSEC3_RECORD_TYPE_IDENTIFIER_CONFLICT" }
+      );
+    }
     const records = authorityRecords.filter(record =>
       record &&
       (record.typeCode === 50 || record.type === "NSEC3") &&
