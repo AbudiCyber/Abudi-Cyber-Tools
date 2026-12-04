@@ -6,22 +6,23 @@
 
   const VERSION = "1.0.0";
   const RESULT_VERSION = 1;
-  const TOOL_NAMES = new Set([
-    "text-analyzer",
-    "password-checker",
-    "password-generator",
-    "link-analyzer",
-    "hash-generator",
-    "base64",
-    "email-validator",
-    "url-parser",
-    "url-codec",
-    "ip-analyzer",
-    "file-hash-checker",
-    "domain-extractor",
-    "dns-intelligence",
-    "clipboard"
+  const FALLBACK_TOOL_NAMES = Object.freeze([
+    "text-analyzer", "password-checker", "password-generator", "link-analyzer",
+    "hash-generator", "base64", "email-validator", "url-parser", "url-codec",
+    "ip-analyzer", "file-hash-checker", "domain-extractor", "dns-intelligence", "clipboard"
   ]);
+
+  function getToolNames() {
+    const registry = window.AbudiToolRegistry;
+    return registry && typeof registry.listIds === "function"
+      ? new Set(registry.listIds())
+      : new Set(FALLBACK_TOOL_NAMES);
+  }
+
+  function isKnownTool(tool) {
+    return getToolNames().has(tool);
+  }
+
   const ERROR_CODE_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/;
   const CATEGORIES = new Set([
     "validation",
@@ -40,7 +41,7 @@
   ]);
 
   function assertToolName(tool) {
-    if (typeof tool !== "string" || !TOOL_NAMES.has(tool)) {
+    if (typeof tool !== "string" || !isKnownTool(tool)) {
       throw new TypeError("TOOL_CONTRACT_TOOL_UNKNOWN");
     }
     return tool;
@@ -312,7 +313,7 @@
         typeof value !== "object" ||
         value.version !== RESULT_VERSION ||
         typeof value.tool !== "string" ||
-        !TOOL_NAMES.has(value.tool) ||
+        !isKnownTool(value.tool) ||
         (expectedTool !== undefined && value.tool !== expectedTool) ||
         (value.status !== "success" && value.status !== "failure")
       ) return false;
@@ -393,7 +394,7 @@
   window.AbudiToolContracts = Object.freeze({
     version: VERSION,
     resultVersion: RESULT_VERSION,
-    tools: Object.freeze(Array.from(TOOL_NAMES)),
+    get tools() { return Object.freeze(Array.from(getToolNames())); },
     createError,
     normalizeError,
     validateString,

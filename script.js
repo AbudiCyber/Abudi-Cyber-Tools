@@ -2446,47 +2446,95 @@ function clearFileHashResult() {
   fileHashResult.innerHTML = "Waiting for file input...";
   fileHashInput.value = "";
 }
-// ===== Search / Categories =====
+// ===== Registry-backed Search / Categories =====
 function initToolNavigation() {
   const searchInput = $("toolSearch");
   const clearSearchBtn = $("clearToolSearch");
   const noToolsFound = $("noToolsFound");
-  const cards = Array.from(document.querySelectorAll(".tool-card"));
-  const categoryTitles = Array.from(document.querySelectorAll(".category-title"));
-  const pills = Array.from(document.querySelectorAll(".category-pill"));
   const status = $("toolSearchStatus");
-  if (!searchInput || !clearSearchBtn || !status) return;
+  const pillsContainer = $("toolCategoryPills");
+  const registry = window.AbudiToolRegistry;
+
+  if (!searchInput || !clearSearchBtn || !status || !pillsContainer ||
+      !registry || typeof registry.searchTools !== "function") {
+    throw new Error("TOOL_REGISTRY_NAVIGATION_NOT_READY");
+  }
+
+  pillsContainer.replaceChildren();
+  const allPill = document.createElement("button");
+  allPill.type = "button";
+  allPill.className = "category-pill active";
+  allPill.dataset.filter = "all";
+  allPill.textContent = "All";
+  pillsContainer.appendChild(allPill);
+
+  for (const category of registry.listCategories()) {
+    const pill = document.createElement("button");
+    pill.type = "button";
+    pill.className = "category-pill";
+    pill.dataset.filter = category.id;
+    pill.textContent = category.label;
+    pillsContainer.appendChild(pill);
+  }
+
   let activeCategory = "all";
-  const normalize = value => String(value || "").toLowerCase().trim();
+  const categoryTitles = Array.from(document.querySelectorAll(".category-title"));
+
   function setActiveCategory(category) {
     activeCategory = category;
-    pills.forEach(item => item.classList.toggle("active", item.dataset.filter === category));
-  }
-  function updateVisibleTools() {
-    const query = normalize(searchInput.value);
-    let visibleCount = 0;
-    cards.forEach(card => {
-      const category = card.dataset.category || "";
-      const keywords = normalize(card.dataset.tool + " " + card.innerText);
-      const shouldShow = (activeCategory === "all" || category === activeCategory) && (!query || keywords.includes(query));
-      card.classList.toggle("tool-hidden", !shouldShow);
-      if (shouldShow) visibleCount++;
+    pillsContainer.querySelectorAll(".category-pill").forEach(item => {
+      item.classList.toggle("active", item.dataset.filter === category);
     });
+  }
+
+  function updateVisibleTools() {
+    const query = searchInput.value;
+    const matched = registry.searchTools(query, activeCategory);
+    const matchedIds = new Set(matched.map(tool => tool.id));
+    const cards = Array.from(document.querySelectorAll(".tool-card"));
+    let visibleCount = 0;
+
+    cards.forEach(card => {
+      const visible = matchedIds.has(card.dataset.toolId);
+      card.classList.toggle("tool-hidden", !visible);
+      if (visible) visibleCount += 1;
+    });
+
     categoryTitles.forEach(title => {
       const category = title.dataset.categoryTitle;
-      const hasVisibleCard = cards.some(card => card.dataset.category === category && !card.classList.contains("tool-hidden"));
+      const hasVisibleCard = cards.some(card =>
+        card.dataset.category === category && !card.classList.contains("tool-hidden")
+      );
       title.classList.toggle("tool-hidden", !hasVisibleCard);
     });
-    clearSearchBtn.hidden = !query && activeCategory === "all";
+
+    clearSearchBtn.hidden = !query.trim() && activeCategory === "all";
     if (noToolsFound) noToolsFound.classList.toggle("tool-hidden", visibleCount !== 0);
-    status.textContent = visibleCount === cards.length && activeCategory === "all" && !query ? "Showing all tools." : visibleCount === 0 ? "No matching tools." : `Showing ${visibleCount} of ${cards.length} tools.`;
+    const total = registry.listTools().length;
+    status.textContent = visibleCount === total && activeCategory === "all" && !query.trim()
+      ? "Showing all tools."
+      : visibleCount === 0
+        ? "No matching tools."
+        : `Showing ${visibleCount} of ${total} tools.`;
   }
+
   searchInput.addEventListener("input", updateVisibleTools);
-  clearSearchBtn.addEventListener("click", () => { searchInput.value = ""; setActiveCategory("all"); updateVisibleTools(); searchInput.focus(); });
-  pills.forEach(pill => pill.addEventListener("click", () => { setActiveCategory(pill.dataset.filter); updateVisibleTools(); }));
+  clearSearchBtn.addEventListener("click", () => {
+    searchInput.value = "";
+    setActiveCategory("all");
+    updateVisibleTools();
+    searchInput.focus();
+  });
+  pillsContainer.addEventListener("click", event => {
+    const pill = event.target.closest(".category-pill");
+    if (!pill || !pillsContainer.contains(pill)) return;
+    setActiveCategory(pill.dataset.filter);
+    updateVisibleTools();
+  });
+
+  registry.validateDom(document);
   updateVisibleTools();
 }
-
 // ===== Event Listeners =====
 bindClick("analyzeTextBtn", analyzeText);
 bindClick("copyTextAnalysisBtn", () => copyLogicalValue(lastTextAnalysisResult, textAnalyzerResult, "Text analysis copied."));
