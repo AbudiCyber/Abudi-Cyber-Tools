@@ -1915,7 +1915,7 @@ function response(payload, options = {}) {
           name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
           type: 50,
           TTL: 300,
-          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA RRSIG"
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7H NS SOA RRSIG"
         },
         {
           name: "OJRC4PR5PQSJIFQVAM390A7A6MPS5LCB.example.com.",
@@ -1977,7 +1977,7 @@ function response(payload, options = {}) {
           name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
           type: 50,
           TTL: 300,
-          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA RRSIG"
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7H NS SOA RRSIG"
         },
         {
           name: "JQT0PEGOSSQP26113D12N11NJSUQUV8O.example.com.",
