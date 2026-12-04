@@ -284,7 +284,7 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
     ambiguousNextCloser.reason,
     "MULTIPLE_NSEC3_INTERVALS_COVER_NEXT_CLOSER"
   );
-  assert.equal(ambiguousNextCloser.matchingOwners.length, 2);
+  assert.equal(ambiguousNextCloser.coveringRecord, null);
   assert.equal(ambiguousNextCloser.structuralEvidenceComplete, false);
   assert.equal(ambiguousNextCloser.proofComplete, false);
 
