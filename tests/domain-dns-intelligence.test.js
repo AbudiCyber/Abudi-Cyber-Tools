@@ -3342,6 +3342,65 @@ function response(payload, options = {}) {
     /delegation status existence-not-established/
   );
 
+  // RFC 5155 §9.2 also applies when the closest-provable-encloser proof
+  // is carried by the DS NODATA path, not only by NXDOMAIN name-error.
+  const nsec3DsOptOutAdConflict = await service.lookup("ds-child.example.com", {
+    types: ["DS"],
+    fetchImpl: async () => response({
+      Status: 0,
+      AD: true,
+      CD: false,
+      Question: [{ name: "ds-child.example.com.", type: 43 }],
+      Answer: [],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "example.com.",
+          type: 51,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD"
+        },
+        {
+          name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7H NS SOA RRSIG"
+        },
+        {
+          name: "T5CBTFS023TSKQQSQ2TCB9NPVP6AN9QB.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 1 12 AABBCCDD T5CBTFS023TSKQQSQ2TCB9NPVP6AN9QD A RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(nsec3DsOptOutAdConflict.results[0].requestedType, "DS");
+  assert.equal(nsec3DsOptOutAdConflict.results[0].resolverAuthenticatedData, true);
+  assert.equal(
+    nsec3DsOptOutAdConflict.results[0].resolverAdPolicyStatus,
+    "conflict-with-rfc5155-section-9.2"
+  );
+  assert.equal(
+    nsec3DsOptOutAdConflict.results[0].nsec3NoDataProof.status,
+    "structural-nodata-proof-candidate"
+  );
+  assert.equal(
+    nsec3DsOptOutAdConflict.results[0].nsec3NoDataProof.closestEncloserProof.optOut,
+    true
+  );
+  assert.equal(nsec3DsOptOutAdConflict.results[0].nsec3NoDataProof.cryptographicallyValidated, false);
+  assert.equal(nsec3DsOptOutAdConflict.results[0].nsec3NoDataProof.proofComplete, false);
+  assert.match(
+    service.format(nsec3DsOptOutAdConflict),
+    /Resolver AD \/ NSEC3 policy consistency: conflict-with-rfc5155-section-9\.2/
+  );
+
   const nsec3OptOutAdConflict = await service.lookup("alpha.beta.example.com", {
     types: ["A"],
     fetchImpl: async () => response({
