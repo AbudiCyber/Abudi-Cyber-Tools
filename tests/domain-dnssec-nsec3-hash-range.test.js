@@ -393,6 +393,47 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   assert.equal(wildcardOptOut.status, "wildcard-denial-inconclusive-opt-out");
   assert.equal(wildcardOptOut.wildcardCoverage.matchedRecord.optOut, true);
 
+  const overlappingWildcardIntervals = await engine.evaluateNsec3NameErrorProof([
+    ...nextCloserOnly,
+    nsec3(
+      shiftBase32hexHash(wildcardHash, -1),
+      shiftBase32hexHash(wildcardHash, 1)
+    ),
+    nsec3(
+      shiftBase32hexHash(wildcardHash, -2),
+      shiftBase32hexHash(wildcardHash, 2)
+    )
+  ], ceQuery);
+  assert.equal(overlappingWildcardIntervals.status, "wildcard-evidence-unavailable");
+  assert.equal(overlappingWildcardIntervals.wildcardCoverage.status, "ambiguous-evidence");
+  assert.equal(
+    overlappingWildcardIntervals.wildcardCoverage.reason,
+    "MULTIPLE_NSEC3_INTERVALS_COVER_TARGET_HASH"
+  );
+  assert.equal(overlappingWildcardIntervals.cryptographicallyValidated, false);
+  assert.equal(overlappingWildcardIntervals.proofComplete, false);
+
+  const wildcardExactOwnerOverlap = await engine.evaluateNsec3NameErrorProof([
+    ...nextCloserOnly,
+    nsec3(
+      wildcardHash,
+      shiftBase32hexHash(wildcardHash, 1),
+      { types: ["A", "RRSIG"] }
+    ),
+    nsec3(
+      shiftBase32hexHash(wildcardHash, -1),
+      shiftBase32hexHash(wildcardHash, 1)
+    )
+  ], ceQuery);
+  assert.equal(wildcardExactOwnerOverlap.status, "wildcard-evidence-unavailable");
+  assert.equal(wildcardExactOwnerOverlap.wildcardCoverage.status, "ambiguous-evidence");
+  assert.equal(
+    wildcardExactOwnerOverlap.wildcardCoverage.reason,
+    "NSEC3_EXACT_OWNER_OVERLAPPED_BY_INTERVAL"
+  );
+  assert.equal(wildcardExactOwnerOverlap.cryptographicallyValidated, false);
+  assert.equal(wildcardExactOwnerOverlap.proofComplete, false);
+
   function shiftBase32hexHash(hash, offset) {
     const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUV";
     let value = 0n;
