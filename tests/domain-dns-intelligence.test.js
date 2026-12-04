@@ -2116,6 +2116,55 @@ function response(payload, options = {}) {
     /NSEC3 structural analysis BLOCKED: parameter consistency is mismatched or not assessable/
   );
 
+  // Exercise the parser -> parameter engine -> structural-analysis gate for
+  // every member of the NSEC3 parameter tuple, not only Iterations.
+  for (const mismatch of [
+    { label: "Hash Algorithm", data: "2 0 12 AABBCCDD" },
+    { label: "Salt", data: "1 0 12 AABBCCDE" }
+  ]) {
+    const result = await service.lookup("alpha.beta.example.com", {
+      types: ["A"],
+      fetchImpl: async () => response({
+        Status: 3,
+        Question: [{ name: "alpha.beta.example.com.", type: 1 }],
+        Authority: [
+          {
+            name: "example.com.",
+            type: 6,
+            TTL: 300,
+            data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+          },
+          {
+            name: "example.com.",
+            type: 51,
+            TTL: 300,
+            data: mismatch.data
+          },
+          {
+            name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
+            type: 50,
+            TTL: 300,
+            data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA RRSIG"
+          }
+        ]
+      })
+    });
+
+    assert.equal(
+      result.results[0].nsec3ParameterConsistency.status,
+      "nsec3param-mismatch",
+      mismatch.label + " mismatch must be detected after DNS parsing."
+    );
+    assert.equal(
+      result.results[0].nsec3ParameterConsistency.parameterAgreement,
+      "mismatch"
+    );
+    assert.equal(result.results[0].nsec3StructuralAnalysisBlocked, true);
+    assert.equal(result.results[0].nsec3Coverage, null);
+    assert.equal(result.results[0].nsec3ClosestEncloserProof, undefined);
+    assert.equal(result.results[0].nsec3NameErrorProof, undefined);
+  }
+
   const nsec3MixedChainResponse = await service.lookup("alpha.beta.example.com", {
     types: ["A"],
     fetchImpl: async () => response({
