@@ -24,10 +24,11 @@ Status: active engineering unit; closure requires repository-wide regression CI 
 - Sections 4 and 7.1: multiple NSEC3PARAM RRs can advertise multiple valid NSEC3 chains. The authoritative server chooses one parameter set when selecting NSEC3 RRs to serve. The response's NSEC3 chain must match one usable apex parameter set.
 - NSEC3PARAM is authoritative-server configuration metadata. It is not a cryptographic signature and does not authenticate a response.
 
-## Operational policy guidance (RFC 9276 / BCP 233)
+## Operational policy guidance (RFC 9276 / BCP 236)
 
-- Section 3.1 says an iteration count of zero MUST be used.
-- Section 3.2 says operators SHOULD NOT use a salt, represented by the zero-length salt value ("-").
+- Section 3.1 (Best Practice for Zone Publishers) says that, if NSEC3 is used, an iteration count of zero MUST be used.
+- Section 3.1 also recommends not using an additional salt; the zero-length salt is represented as "-" in the presentation format.
+- Section 3.2 concerns validating-resolver behavior and iteration limits; it is not the source of the zone-publisher salt recommendation.
 - These recommendations concern zone parameter selection. They are distinct from wire-format parsing and response-consistency checks.
 - This engine currently reports parameter consistency and structural candidates; it does not certify that a zone follows all operational policy recommendations.
 - The NSEC3 hash engine's iteration ceiling is a local computational safety bound, not a recommended operating value.
