@@ -4,7 +4,7 @@
   "use strict";
 
   const MAX_RECORDS = 256;
-  // Local computational safety ceiling, not current operational guidance: RFC 9276 §3.1 (BCP 233) says the NSEC3 iteration count MUST be zero. Non-zero values remain analyzable here for diagnostics, but this engine does not certify policy compliance.
+  // Local computational safety ceiling, not current operational guidance: RFC 9276 §3.1 (BCP 236) says publishers using NSEC3 MUST use an iteration count of zero. Non-zero values remain analyzable here for diagnostics, but this engine does not certify policy compliance.
   const MAX_ITERATIONS = 150;
   const MAX_ANCESTOR_NAMES = 32;
   const HASH_BYTES = 20;
