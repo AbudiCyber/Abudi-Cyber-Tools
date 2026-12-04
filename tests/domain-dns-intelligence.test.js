@@ -2064,7 +2064,11 @@ function response(payload, options = {}) {
   });
   assert.equal(
     nsec3ConflictingTypeIdentifiers.results[0].nsec3ParameterConsistency.status,
-    "consistent"
+    "ambiguous-zone-context"
+  );
+  assert.equal(
+    nsec3ConflictingTypeIdentifiers.results[0].nsec3ParameterConsistency.parameterAgreement,
+    "not-assessable"
   );
   // The DNS JSON wire type is numeric and authoritative: type 6 is SOA,
   // so this record must not be reclassified as NSEC3 by its RDATA text.
