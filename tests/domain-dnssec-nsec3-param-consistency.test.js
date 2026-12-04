@@ -117,15 +117,18 @@ assert.equal(absent.chainConsistent, true);
 assert.equal(absent.parameterAgreement, "not-observed");
 assert.equal(absent.reason, "NSEC3PARAM_NOT_INCLUDED_IN_RESPONSE");
 
-const ignoredParam = engine.evaluate([
-  soa,
-  nsec3(low, high),
-  nsec3param("example.com.", { flags: 1 })
-]);
-assert.equal(ignoredParam.status, "nsec3param-ignored");
-assert.equal(ignoredParam.ignoredNsec3paramCount, 1);
-assert.equal(ignoredParam.usableNsec3paramCount, 0);
-assert.equal(ignoredParam.parameterAgreement, "ignored");
+for (const flags of [1, 2, 255]) {
+  const ignoredParam = engine.evaluate([
+    soa,
+    nsec3(low, high),
+    nsec3param("example.com.", { flags })
+  ]);
+  assert.equal(ignoredParam.status, "nsec3param-ignored");
+  assert.equal(ignoredParam.ignoredNsec3paramCount, 1);
+  assert.equal(ignoredParam.usableNsec3paramCount, 0);
+  assert.equal(ignoredParam.parameterAgreement, "ignored");
+  assert.equal(ignoredParam.reason, "NSEC3PARAM_FLAGS_NONZERO_IGNORED");
+}
 
 const misplacedParam = engine.evaluate([
   soa,
