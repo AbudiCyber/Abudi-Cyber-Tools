@@ -261,6 +261,42 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   assert.equal(missingNext.reason, "NEXT_CLOSER_NOT_COVERED");
   assert.equal(missingNext.nextCloserName, "beta.example.com");
 
+  // Two distinct NSEC3 intervals covering the same next-closer hash are
+  // contradictory evidence. Neither interval may be selected as a proof.
+  const overlappingNextCloserEvidence = [
+    soa,
+    ceRecord,
+    nsec3(
+      shiftBase32hexHash(nextCloserHash.hashBase32hex, -1),
+      shiftBase32hexHash(nextCloserHash.hashBase32hex, 1)
+    ),
+    nsec3(
+      shiftBase32hexHash(nextCloserHash.hashBase32hex, -2),
+      shiftBase32hexHash(nextCloserHash.hashBase32hex, 2)
+    )
+  ];
+  const ambiguousNextCloser = await engine.evaluateClosestEncloserProof(
+    overlappingNextCloserEvidence,
+    ceQuery
+  );
+  assert.equal(ambiguousNextCloser.status, "ambiguous-evidence");
+  assert.equal(
+    ambiguousNextCloser.reason,
+    "MULTIPLE_NSEC3_INTERVALS_COVER_NEXT_CLOSER"
+  );
+  assert.equal(ambiguousNextCloser.matchingOwners.length, 2);
+  assert.equal(ambiguousNextCloser.structuralEvidenceComplete, false);
+  assert.equal(ambiguousNextCloser.proofComplete, false);
+
+  const ambiguousNameError = await engine.evaluateNsec3NameErrorProof(
+    overlappingNextCloserEvidence,
+    ceQuery
+  );
+  assert.equal(ambiguousNameError.status, "closest-encloser-proof-unavailable");
+  assert.equal(ambiguousNameError.closestEncloserProof.status, "ambiguous-evidence");
+  assert.equal(ambiguousNameError.wildcardCoverage, null);
+  assert.notEqual(ambiguousNameError.status, "structural-name-error-proof-candidate");
+
   const queryHash = await engine.hashOwnerName(ceQuery, {
     hashAlgorithm: 1, flags: 0, iterations: 12, saltHex: "AABBCCDD"
   });
