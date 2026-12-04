@@ -137,9 +137,10 @@
   function hasTypeIdentifierConflict(record) {
     if (!record || typeof record !== "object") return false;
     const codeName = KNOWN_RR_TYPES[record.typeCode];
-    const nameCode = KNOWN_RR_CODES[record.type];
+    const normalizedType = typeof record.type === "string" ? record.type.toUpperCase() : record.type;
+    const nameCode = KNOWN_RR_CODES[normalizedType];
     return Boolean(
-      (codeName && typeof record.type === "string" && codeName !== record.type) ||
+      (codeName && typeof record.type === "string" && codeName !== normalizedType) ||
       (nameCode !== undefined && Number.isInteger(record.typeCode) && nameCode !== record.typeCode)
     );
   }
@@ -157,7 +158,7 @@
       );
     }
     const nsecRecords = authorityRecords.filter(record =>
-      record && (record.typeCode === 47 || record.type === "NSEC")
+      record && (record.typeCode === 47 || (typeof record.type === "string" && record.type.toUpperCase() === "NSEC"))
     );
 
     if (nsecRecords.length === 0) {
@@ -165,7 +166,7 @@
     }
 
     const soaRecords = authorityRecords.filter(record =>
-      record && (record.typeCode === 6 || record.type === "SOA")
+      record && (record.typeCode === 6 || (typeof record.type === "string" && record.type.toUpperCase() === "SOA"))
     );
     if (soaRecords.length === 0) {
       return freezeResult(
