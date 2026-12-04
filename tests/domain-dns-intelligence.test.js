@@ -1852,6 +1852,7 @@ function response(payload, options = {}) {
   });
   assert.equal(nsec3CoveredNxdomain.results[0].outcome, "nxdomain");
   assert.equal(nsec3CoveredNxdomain.results[0].resolverAuthenticatedData, true);
+  assert.equal(nsec3CoveredNxdomain.results[0].resolverAdPolicyStatus, "not-independently-assessed");
   assert.equal(nsec3CoveredNxdomain.results[0].resolverCheckingMode, "not-disabled");
   assert.equal(nsec3CoveredNxdomain.results[0].dnssecValidation, "not-performed");
   assert.equal(nsec3CoveredNxdomain.results[0].nsec3Coverage.status, "covered");
@@ -3398,6 +3399,10 @@ function response(payload, options = {}) {
   assert.equal(
     nsec3OptOutAdConflict.results[0].nsec3NameErrorProof.proofComplete,
     false
+  );
+  assert.match(
+    service.format(nsec3OptOutAdConflict),
+    /Resolver AD \/ NSEC3 policy consistency: conflict-with-rfc5155-section-9\.2/
   );
 
   const noDataWithSoa = await service.lookup("www.cloudflare.com", {
