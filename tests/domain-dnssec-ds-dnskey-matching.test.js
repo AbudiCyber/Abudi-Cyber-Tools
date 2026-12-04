@@ -33,6 +33,34 @@ const key = { name: owner, type: "DNSKEY", data: "256 3 5 " + publicKey };
   assert.equal(match.status, "matched");
   assert.equal(match.dsDigestVerified, true);
   assert.equal(match.matchedPairs[0].keyTag, 60485);
+
+  // DS/DNSKEY type names and numeric RR codes must identify the same type.
+  const conflictingDsType = await engine.evaluate(
+    [{ ...ds, typeCode: 43, type: "DNSKEY" }],
+    [key]
+  );
+  assert.equal(conflictingDsType.status, "invalid-evidence");
+  assert.equal(conflictingDsType.reason, "DNSSEC_DS_RECORD_INVALID");
+
+  const conflictingDnskeyType = await engine.evaluate(
+    [ds],
+    [{ ...key, typeCode: 48, type: "DS" }]
+  );
+  assert.equal(conflictingDnskeyType.status, "invalid-evidence");
+  assert.equal(conflictingDnskeyType.reason, "DNSSEC_DNSKEY_RECORD_INVALID");
+
+  // A numeric-only RR identity is a supported input form.
+  const numericOnlyDs = await engine.evaluate(
+    [{ ...ds, type: undefined, typeCode: 43 }],
+    [key]
+  );
+  assert.equal(numericOnlyDs.status, "matched");
+
+  const numericOnlyDnskey = await engine.evaluate(
+    [ds],
+    [{ ...key, type: undefined, typeCode: 48 }]
+  );
+  assert.equal(numericOnlyDnskey.status, "matched");
   assert.equal(match.matchedPairs[0].revokeFlagSet, false);
   assert.equal(match.matchedPairs[0].sepFlagSet, false);
 
