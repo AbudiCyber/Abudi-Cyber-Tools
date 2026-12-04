@@ -1897,6 +1897,154 @@ function response(payload, options = {}) {
     false
   );
 
+  const nsec3WildcardOverlappingIntervals = await service.lookup("alpha.beta.example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      AD: false,
+      CD: false,
+      Question: [{ name: "alpha.beta.example.com.", type: 1 }],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "example.com.",
+          type: 51,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD"
+        },
+        {
+          name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA RRSIG"
+        },
+        {
+          name: "JQT0PEGOSSQP26113D12N11NJSUQUV8O.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD JQT0PEGOSSQP26113D12N11NJSUQUV8Q A RRSIG"
+        },
+        {
+          name: "JQT0PEGOSSQP26113D12N11NJSUQUV8N.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD JQT0PEGOSSQP26113D12N11NJSUQUV8R A RRSIG"
+        },
+        {
+          name: "OJRC4PR5PQSJIFQVAM390A7A6MPS5LCB.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OJRC4PR5PQSJIFQVAM390A7A6MPS5LCD A RRSIG"
+        },
+        {
+          name: "OJRC4PR5PQSJIFQVAM390A7A6MPS5LCA.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OJRC4PR5PQSJIFQVAM390A7A6MPS5LCE A RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(
+    nsec3WildcardOverlappingIntervals.results[0].nsec3NameErrorProof.status,
+    "wildcard-evidence-unavailable"
+  );
+  assert.equal(
+    nsec3WildcardOverlappingIntervals.results[0].nsec3NameErrorProof.wildcardCoverage.status,
+    "ambiguous-evidence"
+  );
+  assert.equal(
+    nsec3WildcardOverlappingIntervals.results[0].nsec3NameErrorProof.wildcardCoverage.reason,
+    "MULTIPLE_NSEC3_INTERVALS_COVER_TARGET_HASH"
+  );
+  assert.equal(
+    nsec3WildcardOverlappingIntervals.results[0].nsec3NameErrorProof.cryptographicallyValidated,
+    false
+  );
+  assert.equal(
+    nsec3WildcardOverlappingIntervals.results[0].nsec3NameErrorProof.proofComplete,
+    false
+  );
+
+  const nsec3WildcardExactOwnerOverlap = await service.lookup("alpha.beta.example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      AD: false,
+      CD: false,
+      Question: [{ name: "alpha.beta.example.com.", type: 1 }],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "example.com.",
+          type: 51,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD"
+        },
+        {
+          name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA RRSIG"
+        },
+        {
+          name: "JQT0PEGOSSQP26113D12N11NJSUQUV8O.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD JQT0PEGOSSQP26113D12N11NJSUQUV8Q A RRSIG"
+        },
+        {
+          name: "JQT0PEGOSSQP26113D12N11NJSUQUV8N.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD JQT0PEGOSSQP26113D12N11NJSUQUV8R A RRSIG"
+        },
+        {
+          name: "OJRC4PR5PQSJIFQVAM390A7A6MPS5LCC.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OJRC4PR5PQSJIFQVAM390A7A6MPS5LCD A RRSIG"
+        },
+        {
+          name: "OJRC4PR5PQSJIFQVAM390A7A6MPS5LCB.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OJRC4PR5PQSJIFQVAM390A7A6MPS5LCD A RRSIG"
+        }
+      ]
+    })
+  });
+  assert.equal(
+    nsec3WildcardExactOwnerOverlap.results[0].nsec3NameErrorProof.status,
+    "wildcard-evidence-unavailable"
+  );
+  assert.equal(
+    nsec3WildcardExactOwnerOverlap.results[0].nsec3NameErrorProof.wildcardCoverage.status,
+    "ambiguous-evidence"
+  );
+  assert.equal(
+    nsec3WildcardExactOwnerOverlap.results[0].nsec3NameErrorProof.wildcardCoverage.reason,
+    "NSEC3_EXACT_OWNER_OVERLAPPED_BY_INTERVAL"
+  );
+  assert.equal(
+    nsec3WildcardExactOwnerOverlap.results[0].nsec3NameErrorProof.cryptographicallyValidated,
+    false
+  );
+  assert.equal(
+    nsec3WildcardExactOwnerOverlap.results[0].nsec3NameErrorProof.proofComplete,
+    false
+  );
+
   const nsec3CoveredNxdomain = await service.lookup("alpha.beta.example.com", {
     types: ["A"],
     fetchImpl: async () => response({
