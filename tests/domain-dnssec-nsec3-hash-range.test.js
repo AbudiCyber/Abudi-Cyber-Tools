@@ -128,6 +128,12 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
     "NSEC3_RECORD_TYPE_IDENTIFIER_CONFLICT"
   );
 
+  const lowerCaseTypeNsec3 = await engine.evaluateNsec3Coverage([
+    soa,
+    { ...nsec3(low, high), type: "nsec3" }
+  ], "example.com");
+  assert.equal(lowerCaseTypeNsec3.status, "covered");
+
   const typeNameOnlyNsec3 = await engine.evaluateNsec3Coverage([
     soa,
     {
