@@ -289,9 +289,10 @@
   function hasTypeIdentifierConflict(record) {
     if (!record || typeof record !== "object") return false;
     const codeName = KNOWN_RR_TYPES[record.typeCode];
-    const nameCode = KNOWN_RR_CODES[record.type];
+    const normalizedType = typeof record.type === "string" ? record.type.toUpperCase() : record.type;
+    const nameCode = KNOWN_RR_CODES[normalizedType];
     return Boolean(
-      (codeName && typeof record.type === "string" && codeName !== record.type) ||
+      (codeName && typeof record.type === "string" && codeName !== normalizedType) ||
       (nameCode !== undefined && Number.isInteger(record.typeCode) && nameCode !== record.typeCode)
     );
   }
@@ -312,13 +313,13 @@
     }
     const records = authorityRecords.filter(record =>
       record &&
-      (record.typeCode === 50 || record.type === "NSEC3") &&
+      (record.typeCode === 50 || (typeof record.type === "string" && record.type.toUpperCase() === "NSEC3")) &&
       !hasUnsupportedNsec3Flags(record)
     );
     if (!records.length) return freezeClosestEncloserResult("no-nsec3-evidence", target, null, 0);
 
     const soa = authorityRecords.filter(record =>
-      record && (record.typeCode === 6 || record.type === "SOA")
+      record && (record.typeCode === 6 || (typeof record.type === "string" && record.type.toUpperCase() === "SOA"))
     );
     if (!soa.length) return freezeClosestEncloserResult(
       "insufficient-zone-context", target, null, records.length,
