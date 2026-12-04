@@ -93,6 +93,28 @@ assert.equal(covered.proofComplete, false);
 assert.equal(Object.isFrozen(covered), true);
 assert.equal(Object.isFrozen(covered.matchedRecord), true);
 
+// RR type name and numeric code are one identity contract. Conflicting
+// identifiers must not be accepted as NSEC evidence through either field.
+for (const conflictingRecord of [
+  { ...authority("a.example.com", "z.example.com"), type: "SOA" },
+  { ...authority("a.example.com", "z.example.com"), typeCode: 6, type: "NSEC" }
+]) {
+  const conflictingType = evaluate([soa(), conflictingRecord]);
+  assert.equal(conflictingType.status, "invalid-evidence");
+  assert.equal(conflictingType.reason, "NSEC_RECORD_TYPE_IDENTIFIER_CONFLICT");
+}
+
+// A type-name-only record remains a supported public input shape.
+const typeNameOnlyNsec = evaluate([
+  soa(),
+  {
+    name: "a.example.com",
+    type: "NSEC",
+    nsec: { nextDomainName: "z.example.com", types: ["A", "NSEC", "RRSIG"] }
+  }
+]);
+assert.equal(typeNameOnlyNsec.status, "covered");
+
 const exactOwner = evaluate([
   soa(),
   authority("m.example.com", "z.example.com", ["A", "NSEC", "RRSIG"])
