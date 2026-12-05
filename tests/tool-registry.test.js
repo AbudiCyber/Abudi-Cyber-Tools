@@ -53,7 +53,7 @@ try {
     error => error.message === "TOOL_REGISTRY_TOOL_UNKNOWN"
   );
   assert.equal(registry.listTools().every(tool =>
-    tool.serviceDependencies.includes("clipboard")
+    tool.serviceDependencies.some(dependency => dependency.id === "clipboard")
   ), true, "Every built-in tool exposes its shared clipboard service dependency.");
   assert.equal(Object.isFrozen(registry.get("domain-extractor").serviceDependencies), true);
   assert.equal(registry.get("not-registered"), null);
