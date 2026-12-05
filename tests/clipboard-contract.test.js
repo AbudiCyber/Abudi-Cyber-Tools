@@ -9,6 +9,7 @@ const root = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const script = fs.readFileSync(path.join(root, "script.js"), "utf8");
 const registrySource = fs.readFileSync(path.join(root, "tool-registry-v1-0.js"), "utf8");
+const capabilityPolicySource = fs.readFileSync(path.join(root, "tool-capability-policy-v1-0.js"), "utf8");
 const contracts = fs.readFileSync(path.join(root, "tool-contracts-v1-9.js"), "utf8");
 
 async function main() {
@@ -19,7 +20,8 @@ async function main() {
 
   try {
     const { window } = dom;
-    window.eval(registrySource);
+    window.eval(capabilityPolicySource);
+  window.eval(registrySource);
     window.eval(contracts);
     window.eval(
       script +
