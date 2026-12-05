@@ -3,7 +3,7 @@
 (() => {
   "use strict";
 
-  const VERSION = "1.1.0";
+  const VERSION = "1.2.0";
   const ID_PATTERN = /^[a-z][a-z0-9-]{1,63}$/;
   const capabilityPolicy = window.AbudiToolCapabilityPolicy;
   if (typeof capabilityPolicy?.validateDeclaration !== "function") {
@@ -80,22 +80,38 @@
 
   function normalizeServiceDependencies(value) {
     if (value === undefined) return Object.freeze([]);
-    if (!Array.isArray(value) || value.length > services.size) {
+    if (!Array.isArray(value) || value.length > 32) {
       throw new TypeError("TOOL_REGISTRY_SERVICE_DEPENDENCIES_INVALID");
     }
 
     const normalized = [];
     const seen = new Set();
     for (const dependency of value) {
-      const id = assertId(dependency);
+      assertRecord(dependency, "TOOL_REGISTRY_SERVICE_DEPENDENCY_INVALID");
+      const keys = Object.keys(dependency);
+      if (keys.some(key => key !== "id" && key !== "apiVersion") ||
+          keys.length !== 2) {
+        throw new TypeError("TOOL_REGISTRY_SERVICE_DEPENDENCY_INVALID");
+      }
+
+      const id = assertId(dependency.id);
+      if (!Number.isSafeInteger(dependency.apiVersion) ||
+          dependency.apiVersion < 1) {
+        throw new TypeError("TOOL_REGISTRY_SERVICE_API_VERSION_INVALID");
+      }
       if (seen.has(id)) {
         throw new TypeError("TOOL_REGISTRY_SERVICE_DEPENDENCY_DUPLICATE");
       }
-      if (!services.has(id)) {
+      const service = services.get(id);
+      if (!service) {
         throw new TypeError("TOOL_REGISTRY_SERVICE_DEPENDENCY_UNKNOWN");
       }
+      if (service.apiVersion !== dependency.apiVersion) {
+        throw new TypeError("TOOL_REGISTRY_SERVICE_API_VERSION_INCOMPATIBLE");
+      }
+
       seen.add(id);
-      normalized.push(id);
+      normalized.push(Object.freeze({ id, apiVersion: dependency.apiVersion }));
     }
     return Object.freeze(normalized);
   }
@@ -187,9 +203,54 @@
       throw new TypeError("TOOL_REGISTRY_SERVICE_INVALID");
     }
 
-    const descriptor = Object.freeze({ id, kind: "service", title, privacy, capabilities });
+    if (typeof definition.version !== "string" ||
+        definition.version.length > 64 ||
+        !MODULE_VERSION_PATTERN.test(definition.version)) {
+      throw new TypeError("TOOL_REGISTRY_SERVICE_VERSION_INVALID");
+    }
+    if (!Number.isSafeInteger(definition.apiVersion) ||
+        definition.apiVersion < 1) {
+      throw new TypeError("TOOL_REGISTRY_SERVICE_API_VERSION_INVALID");
+    }
+
+    const descriptor = Object.freeze({
+      id, kind: "service", title, privacy, version: definition.version,
+      apiVersion: definition.apiVersion, capabilities
+    });
     services.set(id, descriptor);
     return descriptor;
+  }
+
+  function resolveServiceContracts(toolId) {
+    const id = assertId(toolId);
+    const tool = tools.get(id);
+    if (!tool) {
+      throw new TypeError("TOOL_REGISTRY_TOOL_UNKNOWN");
+    }
+
+    const resolved = tool.serviceDependencies.map(requirement => {
+      const service = services.get(requirement.id);
+      if (!service) {
+        throw new Error("TOOL_REGISTRY_SERVICE_DEPENDENCY_UNKNOWN");
+      }
+      if (service.apiVersion !== requirement.apiVersion) {
+        throw new Error("TOOL_REGISTRY_SERVICE_API_VERSION_INCOMPATIBLE");
+      }
+      return Object.freeze({
+        id: service.id,
+        version: service.version,
+        apiVersion: service.apiVersion,
+        privacy: service.privacy,
+        capabilities: service.capabilities
+      });
+    });
+
+    return Object.freeze({
+      toolId: id,
+      status: "contracts-compatible",
+      serviceCount: resolved.length,
+      services: Object.freeze(resolved)
+    });
   }
 
   function get(id) {
@@ -289,28 +350,30 @@
   registerCategory({ id: "validation", label: "Validation", heading: "Validation Tools", icon: "📧", order: 50 });
 
   const builtInTools = [
-    { id: "text-analyzer", title: "Text Analyzer Pro", category: "text", mode: "inline", privacy: "local", serviceDependencies: ["clipboard"], keywords: ["text", "analyzer", "analysis", "words", "characters", "symbols", "lines", "spaces"] },
-    { id: "base64", title: "Base64 Encoder / Decoder Pro", category: "text", mode: "inline", privacy: "local", serviceDependencies: ["clipboard"], keywords: ["base64", "encoder", "decoder", "encode", "decode", "text", "unicode"] },
-    { id: "password-checker", title: "Password Quality Check", category: "password", mode: "inline", privacy: "local", serviceDependencies: ["clipboard"], keywords: ["password", "checker", "quality", "length", "passphrase", "security"] },
-    { id: "password-generator", title: "Password Generator Pro", category: "password", mode: "inline", privacy: "local", capabilities: ["crypto.random"], serviceDependencies: ["clipboard"], keywords: ["password", "generator", "random", "symbols", "numbers", "uppercase", "lowercase"] },
-    { id: "link-analyzer", title: "Link Analyzer Pro", category: "web", mode: "inline", privacy: "local", serviceDependencies: ["clipboard"], keywords: ["link", "analyzer", "url", "domain", "status", "protocol", "hostname", "path", "query"] },
-    { id: "url-parser", title: "URL Parser Pro", category: "web", mode: "inline", privacy: "local", serviceDependencies: ["clipboard"], keywords: ["url", "parser", "analyze", "protocol", "hostname", "pathname", "query", "hash", "params"] },
-    { id: "domain-extractor", title: "Domain Extractor Pro", category: "web", mode: "page", route: "domain-extractor.html", privacy: "external-request", capabilities: ["network.dns", "crypto.digest"], serviceDependencies: ["dns-intelligence", "clipboard"], keywords: ["domain", "extractor", "hostname", "protocol", "port", "path", "query", "fragment", "url", "dns", "dnssec"] },
-    { id: "url-codec", title: "URL Encoder / Decoder Pro", category: "web", mode: "inline", privacy: "local", serviceDependencies: ["clipboard"], keywords: ["url", "encoder", "decoder", "encode", "decode", "percent", "encoding", "decodeuricomponent", "encodeuricomponent", "query", "component"] },
-    { id: "ip-analyzer", title: "IP Analyzer Pro", category: "web", mode: "inline", privacy: "local", serviceDependencies: ["clipboard"], keywords: ["ip", "analyzer", "ipv4", "ipv6", "public", "private", "loopback", "network", "address"] },
-    { id: "hash-generator", title: "Hash Generator Pro", category: "hash", mode: "inline", privacy: "local", capabilities: ["crypto.digest"], serviceDependencies: ["clipboard"], keywords: ["hash", "generator", "sha", "sha-1", "sha-256", "digest", "text", "checksum"] },
-    { id: "file-hash-checker", title: "File Hash Checker Pro", category: "hash", mode: "inline", privacy: "local", capabilities: ["file.read", "crypto.digest"], serviceDependencies: ["clipboard"], keywords: ["file", "hash", "checker", "sha-256", "checksum", "integrity", "report"] },
-    { id: "email-validator", title: "Email Format Checker", category: "validation", mode: "inline", privacy: "local", serviceDependencies: ["clipboard"], keywords: ["email", "format", "checker", "validate", "address", "mail", "syntax", "domain", "valid", "invalid"] }
+    { id: "text-analyzer", title: "Text Analyzer Pro", category: "text", mode: "inline", privacy: "local", serviceDependencies: [{ id: "clipboard", apiVersion: 1 }], keywords: ["text", "analyzer", "analysis", "words", "characters", "symbols", "lines", "spaces"] },
+    { id: "base64", title: "Base64 Encoder / Decoder Pro", category: "text", mode: "inline", privacy: "local", serviceDependencies: [{ id: "clipboard", apiVersion: 1 }], keywords: ["base64", "encoder", "decoder", "encode", "decode", "text", "unicode"] },
+    { id: "password-checker", title: "Password Quality Check", category: "password", mode: "inline", privacy: "local", serviceDependencies: [{ id: "clipboard", apiVersion: 1 }], keywords: ["password", "checker", "quality", "length", "passphrase", "security"] },
+    { id: "password-generator", title: "Password Generator Pro", category: "password", mode: "inline", privacy: "local", capabilities: ["crypto.random"], serviceDependencies: [{ id: "clipboard", apiVersion: 1 }], keywords: ["password", "generator", "random", "symbols", "numbers", "uppercase", "lowercase"] },
+    { id: "link-analyzer", title: "Link Analyzer Pro", category: "web", mode: "inline", privacy: "local", serviceDependencies: [{ id: "clipboard", apiVersion: 1 }], keywords: ["link", "analyzer", "url", "domain", "status", "protocol", "hostname", "path", "query"] },
+    { id: "url-parser", title: "URL Parser Pro", category: "web", mode: "inline", privacy: "local", serviceDependencies: [{ id: "clipboard", apiVersion: 1 }], keywords: ["url", "parser", "analyze", "protocol", "hostname", "pathname", "query", "hash", "params"] },
+    { id: "domain-extractor", title: "Domain Extractor Pro", category: "web", mode: "page", route: "domain-extractor.html", privacy: "external-request", capabilities: ["network.dns", "crypto.digest"], serviceDependencies: [{ id: "dns-intelligence", apiVersion: 1 }, { id: "clipboard", apiVersion: 1 }], keywords: ["domain", "extractor", "hostname", "protocol", "port", "path", "query", "fragment", "url", "dns", "dnssec"] },
+    { id: "url-codec", title: "URL Encoder / Decoder Pro", category: "web", mode: "inline", privacy: "local", serviceDependencies: [{ id: "clipboard", apiVersion: 1 }], keywords: ["url", "encoder", "decoder", "encode", "decode", "percent", "encoding", "decodeuricomponent", "encodeuricomponent", "query", "component"] },
+    { id: "ip-analyzer", title: "IP Analyzer Pro", category: "web", mode: "inline", privacy: "local", serviceDependencies: [{ id: "clipboard", apiVersion: 1 }], keywords: ["ip", "analyzer", "ipv4", "ipv6", "public", "private", "loopback", "network", "address"] },
+    { id: "hash-generator", title: "Hash Generator Pro", category: "hash", mode: "inline", privacy: "local", capabilities: ["crypto.digest"], serviceDependencies: [{ id: "clipboard", apiVersion: 1 }], keywords: ["hash", "generator", "sha", "sha-1", "sha-256", "digest", "text", "checksum"] },
+    { id: "file-hash-checker", title: "File Hash Checker Pro", category: "hash", mode: "inline", privacy: "local", capabilities: ["file.read", "crypto.digest"], serviceDependencies: [{ id: "clipboard", apiVersion: 1 }], keywords: ["file", "hash", "checker", "sha-256", "checksum", "integrity", "report"] },
+    { id: "email-validator", title: "Email Format Checker", category: "validation", mode: "inline", privacy: "local", serviceDependencies: [{ id: "clipboard", apiVersion: 1 }], keywords: ["email", "format", "checker", "validate", "address", "mail", "syntax", "domain", "valid", "invalid"] }
   ];
 
   // Register shared services before tools so dependency references are
   // validated against an existing, immutable service catalogue.
   registerService({
     id: "dns-intelligence", title: "DNS Intelligence", privacy: "external-request",
+    version: "1.0.0", apiVersion: 1,
     capabilities: ["network.dns", "crypto.digest"]
   });
   registerService({
     id: "clipboard", title: "Clipboard Service", privacy: "local",
+    version: "1.0.0", apiVersion: 1,
     capabilities: ["clipboard.write"]
   });
 
@@ -327,6 +390,7 @@
     listServices,
     listIds,
     listCategories,
+    resolveServiceContracts,
     searchTools,
     validateDom
   });

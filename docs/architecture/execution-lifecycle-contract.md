@@ -6,7 +6,7 @@ Status: design specification only. No module loader, scheduler, or execution eng
 
 Define the host-owned lifecycle that a future first-party module must pass before any module code is invoked. This contract is deliberately separate from registration metadata and capability declarations.
 
-The current registry can describe a module and its service dependencies. It does not execute modules, inject service implementations, or create a security boundary.
+The current registry can describe a module and resolve versioned service contracts. It does not execute modules, prove provider readiness, inject service implementations, authorize runtime capabilities, or create a security boundary. The current capability declaration policy validates metadata only; the host-owned grant catalogue and provider-binding layer are not implemented.
 
 ## Lifecycle states
 

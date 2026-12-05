@@ -16,7 +16,7 @@ try {
   const registry = window.AbudiToolRegistry;
 
   assert.ok(registry);
-  assert.equal(registry.version, "1.1.0");
+  assert.equal(registry.version, "1.2.0");
   assert.equal(Object.isFrozen(registry), true);
   assert.equal(registry.listTools().length, 12);
   assert.equal(registry.listServices().length, 2);
@@ -24,12 +24,34 @@ try {
   assert.equal(registry.listCategories().length, 5);
   assert.equal(registry.get("dns-intelligence").kind, "service");
   assert.deepEqual(Array.from(registry.get("dns-intelligence").capabilities), ["network.dns", "crypto.digest"]);
+  assert.equal(registry.get("dns-intelligence").version, "1.0.0");
+  assert.equal(registry.get("dns-intelligence").apiVersion, 1);
   assert.deepEqual(Array.from(registry.get("clipboard").capabilities), ["clipboard.write"]);
+  assert.equal(registry.get("clipboard").version, "1.0.0");
+  assert.equal(registry.get("clipboard").apiVersion, 1);
   assert.deepEqual(Array.from(registry.get("password-generator").capabilities), ["crypto.random"]);
-  assert.deepEqual(Array.from(registry.get("text-analyzer").serviceDependencies), ["clipboard"]);
-  assert.deepEqual(Array.from(registry.get("domain-extractor").serviceDependencies), [
-    "dns-intelligence", "clipboard"
+  assert.deepEqual(
+    registry.get("text-analyzer").serviceDependencies.map(item => item.id),
+    ["clipboard"]
+  );
+  assert.deepEqual(
+    registry.get("domain-extractor").serviceDependencies.map(item => [item.id, item.apiVersion]),
+    [["dns-intelligence", 1], ["clipboard", 1]]
+  );
+  const domainServices = registry.resolveServiceContracts("domain-extractor");
+  assert.equal(domainServices.status, "contracts-compatible");
+  assert.equal(domainServices.serviceCount, 2);
+  assert.deepEqual(domainServices.services.map(item => [item.id, item.version, item.apiVersion]), [
+    ["dns-intelligence", "1.0.0", 1],
+    ["clipboard", "1.0.0", 1]
   ]);
+  assert.equal(Object.isFrozen(domainServices), true);
+  assert.equal(Object.isFrozen(domainServices.services), true);
+  assert.equal(Object.isFrozen(domainServices.services[0]), true);
+  assert.throws(
+    () => registry.resolveServiceContracts("not-registered"),
+    error => error.message === "TOOL_REGISTRY_TOOL_UNKNOWN"
+  );
   assert.equal(registry.listTools().every(tool =>
     tool.serviceDependencies.includes("clipboard")
   ), true, "Every built-in tool exposes its shared clipboard service dependency.");
@@ -91,7 +113,7 @@ try {
       keywords: ["service"],
       mode: "inline",
       privacy: "local",
-      serviceDependencies: ["not-registered-service"]
+      serviceDependencies: [{ id: "not-registered-service", apiVersion: 1 }]
     }),
     error => error.message === "TOOL_REGISTRY_SERVICE_DEPENDENCY_UNKNOWN"
   );
@@ -104,9 +126,59 @@ try {
       keywords: ["service"],
       mode: "inline",
       privacy: "local",
-      serviceDependencies: ["clipboard", "clipboard"]
+      serviceDependencies: [
+        { id: "clipboard", apiVersion: 1 },
+        { id: "clipboard", apiVersion: 1 }
+      ]
     }),
     error => error.message === "TOOL_REGISTRY_SERVICE_DEPENDENCY_DUPLICATE"
+  );
+
+  assert.throws(
+    () => registry.registerTool({
+      id: "string-service-dependency",
+      title: "String Dependency",
+      category: "text",
+      keywords: ["service"],
+      mode: "inline",
+      privacy: "local",
+      serviceDependencies: ["clipboard"]
+    }),
+    error => error.message === "TOOL_REGISTRY_SERVICE_DEPENDENCY_INVALID"
+  );
+
+  assert.throws(
+    () => registry.registerTool({
+      id: "incompatible-service-api",
+      title: "Incompatible Service API",
+      category: "text",
+      keywords: ["service"],
+      mode: "inline",
+      privacy: "local",
+      serviceDependencies: [{ id: "clipboard", apiVersion: 2 }]
+    }),
+    error => error.message === "TOOL_REGISTRY_SERVICE_API_VERSION_INCOMPATIBLE"
+  );
+
+  assert.throws(
+    () => registry.registerService({
+      id: "unversioned-service",
+      title: "Unversioned Service",
+      privacy: "local",
+      apiVersion: 1
+    }),
+    error => error.message === "TOOL_REGISTRY_SERVICE_VERSION_INVALID"
+  );
+
+  assert.throws(
+    () => registry.registerService({
+      id: "invalid-api-service",
+      title: "Invalid API Service",
+      privacy: "local",
+      version: "1.0.0",
+      apiVersion: 0
+    }),
+    error => error.message === "TOOL_REGISTRY_SERVICE_API_VERSION_INVALID"
   );
 
   assert.throws(

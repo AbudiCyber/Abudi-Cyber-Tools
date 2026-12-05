@@ -6,7 +6,7 @@ Status: capability declarations and policy preflight are implemented; module exe
 
 1. **Application shell** — the current HTML host, navigation, and lifecycle of the browser page.
 2. **Tool Registry** — stable IDs, categories, display metadata, execution mode, privacy mode, declared capabilities, and module API version.
-3. **Capability Policy** — validates that declarations match privacy mode and checks explicit grants before a capability context is created.
+3. **Capability Declaration Policy** — validates that declared capabilities are known and consistent with the privacy classification. It does not grant runtime authority.
 4. **Shared Tool Contracts** — common input validators, error envelopes, result envelopes, and sync/async capture helpers.
 5. **Tool engines** — existing OSINT, parsing, hashing, validation, DNS, and DNSSEC functionality.
 
@@ -20,6 +20,8 @@ Status: capability declarations and policy preflight are implemented; module exe
 
 Declarations are explicit and unknown or duplicate capabilities are rejected. Local modules cannot declare external-network capabilities. External-request modules must declare an external capability. Remote-service modules must declare an HTTP or remote-inference capability.
 
+**Runtime authorization is not implemented.** The earlier caller-supplied `authorize(manifest, grants)` and `createCapabilityContext(manifest, grants, providers)` helpers were removed because a caller-supplied grant list is not host-owned authority. The declaration policy must not be treated as permission enforcement. A future host authorization layer must own the grant catalogue and provider bindings, accept no grants from the module, and be independently tested.
+
 ## Module manifest contract
 
 A future module using `mode: "module"` must provide a unique stable ID and category, a safe `tools/...` entrypoint, a semantic version, `apiVersion: 1`, a privacy classification, and an explicit capability list.
@@ -28,7 +30,7 @@ The registry stores metadata; it does not yet load or execute module code. A mod
 
 ## Shared service dependencies
 
-Tools declare `serviceDependencies` separately from direct capabilities. The registry validates each dependency against a service that is already registered, rejects unknown or duplicate service IDs, and freezes the dependency list. This records integration requirements without coupling one tool to another tool's implementation.
+Tools declare `serviceDependencies` separately from direct capabilities. Each dependency is an object containing a stable service ID and required `apiVersion`. Services declare a semantic `version` and integer `apiVersion`. The registry rejects unknown or duplicate service IDs, invalid versions, and incompatible API versions. Dependency descriptors are frozen.
 
 Current built-in declarations:
 
@@ -36,7 +38,7 @@ Current built-in declarations:
 - `domain-extractor` additionally depends on `dns-intelligence`.
 - Service registration happens before tool registration, so invalid dependency references fail during registry construction or module registration.
 
-This remains a metadata and preflight contract. It does not yet inject service implementations or enforce runtime access; that belongs to a later, separately tested execution layer.
+The registry's `resolveServiceContracts(toolId)` returns the compatible, versioned service descriptors required by that tool. This is contract resolution only: it does not prove that an implementation is loaded, inject a provider, or authorize runtime access. Provider readiness and host-owned grants remain separate future gates.
 
 ## Security boundary
 
