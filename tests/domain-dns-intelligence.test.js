@@ -637,11 +637,11 @@ function response(payload, options = {}) {
   }
 
   assert.equal(
-    legacyAndTemporaryTypeResponse.authorityRecords.find(record => record.typeCode === 47).type,
+    legacyAndTemporaryTypeResponse.authorityRecords.find(record => record.type === "NSEC").type,
     "NSEC"
   );
   assert.equal(
-    legacyAndTemporaryTypeResponse.authorityRecords.find(record => record.typeCode === 50).type,
+    legacyAndTemporaryTypeResponse.authorityRecords.find(record => record.type === "NSEC3").type,
     "NSEC3"
   );
 
