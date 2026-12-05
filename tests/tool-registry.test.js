@@ -31,11 +31,11 @@ try {
   assert.equal(registry.get("clipboard").apiVersion, 1);
   assert.deepEqual(Array.from(registry.get("password-generator").capabilities), ["crypto.random"]);
   assert.deepEqual(
-    registry.get("text-analyzer").serviceDependencies.map(item => item.id),
+    Array.from(registry.get("text-analyzer").serviceDependencies, item => item.id),
     ["clipboard"]
   );
   assert.deepEqual(
-    registry.get("domain-extractor").serviceDependencies.map(item => [item.id, item.apiVersion]),
+    Array.from(registry.get("domain-extractor").serviceDependencies, item => [item.id, item.apiVersion]),
     [["dns-intelligence", 1], ["clipboard", 1]]
   );
   const domainServices = registry.resolveServiceContracts("domain-extractor");
