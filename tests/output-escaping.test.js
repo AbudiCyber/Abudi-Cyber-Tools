@@ -6,6 +6,9 @@ const { JSDOM } = require("jsdom");
 const root = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const script = fs.readFileSync(path.join(root, "script.js"), "utf8");
+const registrySource = fs.readFileSync(path.join(root, "tool-registry-v1-0.js"), "utf8");
+const capabilityPolicySource = fs.readFileSync(path.join(root, "tool-capability-policy-v1-0.js"), "utf8");
+const contractsSource = fs.readFileSync(path.join(root, "tool-contracts-v1-9.js"), "utf8");
 const dom = new JSDOM(html, {
   runScripts: "outside-only",
   url: "https://example.test/"
@@ -14,6 +17,9 @@ const dom = new JSDOM(html, {
 try {
   const { window } = dom;
   window.TextDecoder = TextDecoder;
+  window.eval(capabilityPolicySource);
+  window.eval(registrySource);
+    window.eval(contractsSource);
   window.eval(script);
 
   const escapingCases = [
@@ -64,6 +70,14 @@ try {
     true,
     "Entity-encoded input must retain its literal visible representation."
   );
+
+  const textPayload = '<img src=x onerror="alert(1)">';
+  window.document.getElementById("textInput").value = textPayload;
+  window.analyzeText();
+  const textResult = window.document.getElementById("textAnalyzerResult");
+  assert.equal(textResult.querySelector("img"), null);
+  assert.match(textResult.textContent, /Text Analysis/);
+  // Text Analyzer reports metrics and never echoes the untrusted source text.
 
   const decodedPayload = '<svg onload="alert(1)">';
   window.document.getElementById("base64Input").value =

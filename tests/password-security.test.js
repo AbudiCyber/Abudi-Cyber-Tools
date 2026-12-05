@@ -7,6 +7,9 @@ const root = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const script = fs.readFileSync(path.join(root, "script.js"), "utf8");
 const shell = fs.readFileSync(path.join(root, "shell-text-password-1-8-3.js"), "utf8");
+const registrySource = fs.readFileSync(path.join(root, "tool-registry-v1-0.js"), "utf8");
+const capabilityPolicySource = fs.readFileSync(path.join(root, "tool-capability-policy-v1-0.js"), "utf8");
+const contractsSource = fs.readFileSync(path.join(root, "tool-contracts-v1-9.js"), "utf8");
 
 assert.match(html, /<input type="password" id="passwordInput"/);
 assert.match(shell, /<input type="password" id="passwordInput"/);
@@ -27,7 +30,13 @@ window.crypto.getRandomValues = array => {
   return array;
 };
 window.Math.random = () => { throw new Error("Math.random must not be used for password generation"); };
-window.eval(script);
+window.eval(capabilityPolicySource);
+window.eval(registrySource);
+window.eval(contractsSource);
+window.eval(
+  script +
+  "\nwindow.__passwordStates = () => ({ check: lastPasswordCheckEnvelope, generator: lastPasswordGeneratorEnvelope, generatedPassword });"
+);
 window.document.getElementById("passwordLength").value = "24";
 window.document.getElementById("generatePasswordBtn").click();
 const resultElement = window.document.getElementById("passwordGeneratorResult");
@@ -43,6 +52,14 @@ assert.match(password, /[A-Z]/);
 assert.match(password, /\d/);
 assert.match(password, /[!@#$%^&*()_+\-=\[\]{}|;:,.<>/?]/);
 assert.ok(randomCalls > 0, "Web Crypto must be used");
+assert.equal(window.__passwordStates().generator.status, "success");
+assert.equal(window.__passwordStates().generator.tool, "password-generator");
+assert.equal(window.__passwordStates().generator.data.length, 24);
+assert.equal(
+  Object.prototype.hasOwnProperty.call(window.__passwordStates().generator.data, "password"),
+  false,
+  "Generated password must not be stored in the shared envelope."
+);
 
 window.document.getElementById("passwordInput").value = "ExampleSecret123!";
 window.document.getElementById("checkPasswordBtn").click();
@@ -51,6 +68,10 @@ assert.match(checkResult, /15\+ characters \(length indicator only\)/);
 assert.doesNotMatch(checkResult, /Strong Password/);
 assert.match(checkResult, /no breached-password database lookup/i);
 assert.doesNotMatch(checkResult, /ExampleSecret123!/, "Password checker output must not reveal the entered password");
+assert.equal(window.__passwordStates().check.status, "success");
+assert.equal(window.__passwordStates().check.tool, "password-checker");
+assert.equal(window.__passwordStates().check.data.length, 17);
+assert.equal(JSON.stringify(window.__passwordStates().check).includes("ExampleSecret123!"), false);
 
 
 const passwordField = window.document.getElementById("passwordInput");
@@ -86,15 +107,14 @@ checkButton.click();
 assert.match(window.document.getElementById("passwordCheckerResult").textContent, /Password Quality Check/);
 passwordField.value = "changed";
 passwordField.dispatchEvent(new window.Event("input"));
-window.document.getElementById("copyPasswordCheckBtn").click();
-assert.match(window.document.getElementById("passwordCheckerResult").textContent, /Nothing to copy yet/);
+assert.equal(window.__passwordStates().check, null);
 assert.match(window.document.getElementById("passwordCheckerResult").textContent, /Password changed/);
 
-passwordField.value = "x".repeat(1025);
+passwordField.value = "x".repeat(5000);
 checkButton.click();
 assert.match(window.document.getElementById("passwordCheckerResult").textContent, /Maximum supported length/);
-window.document.getElementById("copyPasswordCheckBtn").click();
-assert.match(window.document.getElementById("passwordCheckerResult").textContent, /Nothing to copy yet/);
+assert.equal(window.__passwordStates().check.status, "failure");
+assert.equal(window.__passwordStates().check.error.code, "PASSWORD_TOO_LONG");
 
 dom.window.close();
 console.log("Password security regression test: PASS");
@@ -112,6 +132,8 @@ assert.equal(window.secureRandomIndex(10), 7, "Out-of-range random bytes must be
 const failureDom = new JSDOM(html, { runScripts: "outside-only", url: "https://example.test/" });
 const failureWindow = failureDom.window;
 failureWindow.crypto.getRandomValues = () => { throw new Error("CRYPTO_UNAVAILABLE"); };
+failureWindow.eval(capabilityPolicySource);
+failureWindow.eval(registrySource);
 failureWindow.eval(script);
 failureWindow.document.getElementById("generatePasswordBtn").click();
 const failureResult = failureWindow.document.getElementById("passwordGeneratorResult").textContent;

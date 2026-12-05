@@ -1,8 +1,19 @@
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { JSDOM } = require("jsdom");
+const { JSDOM, VirtualConsole } = require("jsdom");
+const { TextEncoder, TextDecoder } = require("node:util");
 
 const pagePath = path.join(__dirname, "..", "domain-extractor.html");
+const virtualConsole = new VirtualConsole();
+const expectedResourceErrors = [];
+const unexpectedJsdomErrors = [];
+virtualConsole.on("jsdomError", error => {
+  if (error.message.includes("missing-test-module.js")) {
+    expectedResourceErrors.push(error);
+  } else {
+    unexpectedJsdomErrors.push(error);
+  }
+});
 
 function waitFor(condition, timeout = 5000) {
   const started = Date.now();
@@ -30,7 +41,10 @@ function waitFor(condition, timeout = 5000) {
   const dom = await JSDOM.fromFile(pagePath, {
     runScripts: "dangerously",
     resources: "usable",
+    virtualConsole,
     beforeParse(window) {
+      window.TextEncoder = TextEncoder;
+      window.TextDecoder = TextDecoder;
       Object.defineProperty(window.navigator, "clipboard", {
         configurable: true,
         value: {
@@ -77,7 +91,71 @@ function waitFor(condition, timeout = 5000) {
     );
 
     assert.ok(window.AbudiDomainBootstrap);
-    assert.equal(window.AbudiDomainBootstrap.version, "1.9.3");
+    assert.equal(window.AbudiDomainBootstrap.version, "1.10.4");
+    assert.equal(
+      window.document.querySelector('script[src^="domain-extractor-bootstrap-v1-9.js"]').getAttribute("src"),
+      "domain-extractor-bootstrap-v1-9.js?v=1-9-46",
+      "The bootstrap entry point must carry the current cache version."
+    );
+    assert.equal(
+      Array.from(window.document.querySelectorAll("script[src]"))
+        .filter(script => script.src.includes("domain-extractor-") && script.src.includes("?v="))
+        .every(script => new URL(script.src).searchParams.get("v") === "1-9-46"),
+      true,
+      "Every dynamically loaded module must use the same cache version."
+    );
+    const loadedModuleScripts = Array.from(
+      window.document.querySelectorAll("script[src]")
+    ).map(script => script.src);
+    const nsecCoverageModuleIndex = loadedModuleScripts.findIndex(src =>
+      src.includes("domain-dnssec-nsec-coverage-v1-9.js")
+    );
+    const dsDnskeyMatchingModuleIndex = loadedModuleScripts.findIndex(src =>
+      src.includes("domain-dnssec-ds-dnskey-matching-v1-9.js")
+    );
+    const dnsIntelligenceModuleIndex = loadedModuleScripts.findIndex(src =>
+      src.includes("domain-dns-intelligence-v1-9.js")
+    );
+    assert.ok(nsecCoverageModuleIndex >= 0, "NSEC coverage module must be loaded.");
+    assert.ok(dnsIntelligenceModuleIndex >= 0, "DNS intelligence module must be loaded.");
+    assert.ok(
+      nsecCoverageModuleIndex < dnsIntelligenceModuleIndex,
+      "NSEC coverage dependency must load before DNS Intelligence consumes it."
+    );
+    const nsec3HashRangeModuleIndex = loadedModuleScripts.findIndex(src =>
+      src.includes("domain-dnssec-nsec3-hash-range-v1-9.js")
+    );
+    assert.ok(nsec3HashRangeModuleIndex >= 0, "NSEC3 hash-range module must be loaded.");
+    const nsec3ParamConsistencyModuleIndex = loadedModuleScripts.findIndex(src =>
+      src.includes("domain-dnssec-nsec3-param-consistency-v1-9.js")
+    );
+    assert.ok(nsec3ParamConsistencyModuleIndex >= 0, "NSEC3 parameter-consistency module must be loaded.");
+    assert.ok(dsDnskeyMatchingModuleIndex >= 0, "DS/DNSKEY matching module must be loaded.");
+    assert.ok(dsDnskeyMatchingModuleIndex < dnsIntelligenceModuleIndex);
+    assert.equal(typeof window.AbudiDNSSECDsDnskeyMatching?.evaluate, "function");
+    assert.equal(
+      typeof window.AbudiDNSSECNsec3HashRange.deriveNextCloserName,
+      "function",
+      "NSEC3 next-closer derivation must be available at runtime."
+    );
+    assert.equal(
+      typeof window.AbudiDNSSECNsec3HashRange.evaluateClosestEncloserProof,
+      "function",
+      "NSEC3 closest-encloser evaluation must be available at runtime."
+    );
+    assert.equal(
+      typeof window.AbudiDNSSECNsec3HashRange.evaluateNsec3NameErrorProof,
+      "function",
+      "NSEC3 name-error proof evaluation must be available at runtime."
+    );
+    assert.ok(
+      nsec3HashRangeModuleIndex < dnsIntelligenceModuleIndex,
+      "NSEC3 hash-range dependency must load before DNS Intelligence consumes it."
+    );
+    assert.ok(nsec3ParamConsistencyModuleIndex < dnsIntelligenceModuleIndex);
+    assert.equal(typeof window.AbudiDNSSECNsecCoverage.evaluateNsecNoDataProof, "function");
+    assert.equal(typeof window.AbudiDNSSECNsec3HashRange.evaluateNsec3NoDataProof, "function");
+    assert.equal(typeof window.AbudiDNSSECNsec3ParamConsistency?.evaluate, "function");
     assert.equal(Object.isFrozen(window.AbudiDomainBootstrap), true);
     assert.equal(typeof window.AbudiDomainBootstrap.start, "function");
     assert.equal(typeof window.AbudiDomainBootstrap.load, "function");
@@ -157,8 +235,82 @@ function waitFor(condition, timeout = 5000) {
         error.message === "MODULE_LOAD_FAILED" &&
         error.moduleFile === "missing-test-module.js"
     );
+    assert.equal(
+      expectedResourceErrors.length,
+      1,
+      "The negative module-load test must emit exactly one expected jsdom resource error."
+    );
+    assert.equal(
+      unexpectedJsdomErrors.length,
+      0,
+      "Unexpected jsdom resource or runtime errors must fail the smoke test."
+    );
 
     window.AbudiDomainRuntime.validate();
+
+    const runtimeDependencyCases = [
+      ["AbudiDomainExtension", "DOMAIN_EXTENSION_NOT_READY"],
+      ["AbudiDomainSecurity", "DOMAIN_SECURITY_EXTENSION_NOT_READY"],
+      ["AbudiPublicSuffixList", "PUBLIC_SUFFIX_LIST_NOT_READY"],
+      ["AbudiPublicSuffixService", "PUBLIC_SUFFIX_SERVICE_NOT_READY"],
+      ["AbudiDomainTLD", "DOMAIN_TLD_EXTENSION_NOT_READY"],
+      ["AbudiDomainSubdomain", "DOMAIN_SUBDOMAIN_EXTENSION_NOT_READY"],
+      ["AbudiDNSIntelligence", "DOMAIN_DNS_INTELLIGENCE_NOT_READY"],
+      ["AbudiDNSSECNsecCoverage", "DNSSEC_NSEC_COVERAGE_NOT_READY"],
+      ["AbudiDNSSECNsec3HashRange", "DNSSEC_NSEC3_HASH_RANGE_NOT_READY"],
+      ["AbudiDNSSECNsec3ParamConsistency", "DNSSEC_NSEC3_PARAM_CONSISTENCY_NOT_READY"],
+      ["AbudiDNSSECDsDnskeyMatching", "DNSSEC_DS_DNSKEY_MATCHING_NOT_READY"]
+    ];
+
+    for (const [globalName, expectedError] of runtimeDependencyCases) {
+      const originalModule = window[globalName];
+      window[globalName] = Object.freeze({});
+      assert.throws(
+        () => window.AbudiDomainRuntime.validate(),
+        error => error && error.message === expectedError,
+        globalName + " must be required by the runtime module contract."
+      );
+      window[globalName] = originalModule;
+      assert.doesNotThrow(
+        () => window.AbudiDomainRuntime.validate(),
+        globalName + " must pass runtime validation after restoration."
+      );
+    }
+
+    const originalNsecCoverage = window.AbudiDNSSECNsecCoverage;
+    window.AbudiDNSSECNsecCoverage = Object.freeze({ ...originalNsecCoverage, evaluateNsecNoDataProof: undefined });
+    assert.throws(() => window.AbudiDomainRuntime.validate(), error => error?.message === "DNSSEC_NSEC_COVERAGE_NOT_READY");
+    window.AbudiDNSSECNsecCoverage = originalNsecCoverage;
+    assert.doesNotThrow(() => window.AbudiDomainRuntime.validate());
+
+    const originalNsec3HashRange = window.AbudiDNSSECNsec3HashRange;
+    window.AbudiDNSSECNsec3HashRange = Object.freeze({ ...originalNsec3HashRange, evaluateNsec3NoDataProof: undefined });
+    assert.throws(() => window.AbudiDomainRuntime.validate(), error => error?.message === "DNSSEC_NSEC3_HASH_RANGE_NOT_READY");
+    window.AbudiDNSSECNsec3HashRange = originalNsec3HashRange;
+    assert.doesNotThrow(() => window.AbudiDomainRuntime.validate());
+
+    const originalParamConsistency = window.AbudiDNSSECNsec3ParamConsistency;
+    window.AbudiDNSSECNsec3ParamConsistency = Object.freeze({ ...originalParamConsistency, evaluate: undefined });
+    assert.throws(() => window.AbudiDomainRuntime.validate(), error => error?.message === "DNSSEC_NSEC3_PARAM_CONSISTENCY_NOT_READY");
+    window.AbudiDNSSECNsec3ParamConsistency = originalParamConsistency;
+    assert.doesNotThrow(() => window.AbudiDomainRuntime.validate());
+
+    const originalPSL = window.AbudiPublicSuffixList;
+    window.AbudiPublicSuffixList = Object.freeze({
+      version: originalPSL.version,
+      rules: Object.freeze([])
+    });
+    assert.throws(
+      () => window.AbudiDomainRuntime.validate(),
+      error => error && error.message === "PUBLIC_SUFFIX_LIST_NOT_READY",
+      "A present but empty Public Suffix List must fail the data contract."
+    );
+    window.AbudiPublicSuffixList = originalPSL;
+    assert.doesNotThrow(
+      () => window.AbudiDomainRuntime.validate(),
+      "A restored Public Suffix List must satisfy the runtime data contract."
+    );
+
     window.AbudiDomainActions.bindAllActions();
 
     const { input, result, analyzeButton, copyButton, clearButton } =
@@ -877,12 +1029,119 @@ function waitFor(condition, timeout = 5000) {
       "Temporary feedback must not overwrite text changed by another action."
     );
 
-    const { dnsButton } = window.AbudiDomainDOM.getElements();
+    const { dnsButton, dnssecDoSelect, dnssecCdSelect } = window.AbudiDomainDOM.getElements();
     assert.ok(dnsButton, "DNS lookup control must be present.");
+    assert.ok(dnssecDoSelect, "DNSSEC DO control must be present.");
+    assert.ok(dnssecCdSelect, "DNSSEC CD control must be present.");
+    assert.equal(dnssecDoSelect.value, "true");
+    assert.equal(dnssecCdSelect.value, "false");
+
+    // Exercise the real DNS and Public Suffix modules together before replacing
+    // DNS with a UI mock below.
+    const realDNSService = window.AbudiDNSIntelligence;
+    assert.equal(
+      realDNSService.normalizeHostname(
+        "https://shop.example.co.uk/private/path?token=must-not-leak"
+      ),
+      "shop.example.co.uk",
+      "DNS normalization must preserve the registrable hostname under a multi-label public suffix."
+    );
+    assert.equal(
+      realDNSService.normalizeHostname("https://bücher.com/private"),
+      "xn--bcher-kva.com",
+      "DNS normalization must produce the same ASCII IDN form as the Public Suffix engine."
+    );
+
+    let publicSuffixFetchCalls = 0;
+    await assert.rejects(
+      realDNSService.lookup("https://co.uk", {
+        types: ["A"],
+        fetchImpl: async () => {
+          publicSuffixFetchCalls += 1;
+          throw new Error("PUBLIC_SUFFIX_MUST_NOT_BE_QUERIED");
+        }
+      }),
+      error => error && error.message === "DNS_REQUIRES_REGISTRABLE_DOMAIN",
+      "A public suffix alone must be rejected before any DNS request."
+    );
+    assert.equal(
+      publicSuffixFetchCalls,
+      0,
+      "The DNS transport must not be called for a public suffix without a registrable domain."
+    );
+
+    const integratedDNSReport = await realDNSService.lookup(
+      "https://shop.example.co.uk/private/path?token=must-not-leak#secret",
+      {
+        types: ["A"],
+        fetchImpl: async (requestUrl, options) => {
+          publicSuffixFetchCalls += 1;
+          const request = new URL(requestUrl);
+          assert.equal(request.hostname, "dns.google");
+          assert.equal(request.searchParams.get("name"), "shop.example.co.uk");
+          assert.equal(request.searchParams.get("type"), "A");
+          assert.equal(request.searchParams.get("do"), "true");
+          assert.equal(request.searchParams.get("cd"), "false");
+          assert.equal(options.credentials, "omit");
+          assert.equal(options.referrerPolicy, "no-referrer");
+
+          const payload = {
+            Status: 0,
+            Question: [{ name: "shop.example.co.uk.", type: 1 }],
+            Answer: [{
+              name: "shop.example.co.uk.",
+              type: 1,
+              TTL: 60,
+              data: "192.0.2.44"
+            }]
+          };
+          const encoded = new window.Uint8Array(
+            new TextEncoder().encode(JSON.stringify(payload))
+          );
+          let consumed = false;
+          return {
+            ok: true,
+            headers: {
+              get(name) {
+                if (name.toLowerCase() === "content-type") {
+                  return "application/dns-json; charset=UTF-8";
+                }
+                if (name.toLowerCase() === "content-length") {
+                  return String(encoded.byteLength);
+                }
+                return null;
+              }
+            },
+            body: {
+              getReader() {
+                return {
+                  async read() {
+                    if (consumed) return { done: true };
+                    consumed = true;
+                    return { done: false, value: encoded };
+                  },
+                  async cancel() {},
+                  releaseLock() {}
+                };
+              }
+            }
+          };
+        }
+      }
+    );
+    assert.equal(publicSuffixFetchCalls, 1);
+    assert.equal(integratedDNSReport.complete, true);
+    assert.equal(integratedDNSReport.hostname, "shop.example.co.uk");
+    assert.equal(integratedDNSReport.records[0].data, "192.0.2.44");
+
     let dnsLookupHostname = "";
+    let dnsLookupOptions = null;
+    let dnsLookupCalls = 0;
     window.AbudiDNSIntelligence = Object.freeze({
-      lookup: async hostname => {
+      lookup: async (hostname, options = {}) => {
         dnsLookupHostname = hostname;
+        dnsLookupOptions = options;
+        dnsLookupCalls += 1;
         return Object.freeze({ hostname });
       },
       format: report => "DNS Mock Report: " + report.hostname
@@ -892,9 +1151,75 @@ function waitFor(condition, timeout = 5000) {
     dnsButton.click();
     await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(dnsLookupHostname, "example.com");
+    assert.equal(dnsLookupOptions.dnssec.do, true);
+    assert.equal(dnsLookupOptions.dnssec.cd, false);
     assert.match(result.textContent, /DNS Mock Report: example\.com/);
     assert.equal(dnsButton.disabled, false);
     assert.equal(dnsButton.textContent, "Resolve DNS Records");
+
+    dnssecDoSelect.value = "false";
+    dnssecCdSelect.value = "true";
+    dnsButton.click();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(dnsLookupOptions.dnssec.do, false);
+    assert.equal(dnsLookupOptions.dnssec.cd, true);
+    assert.equal(dnssecDoSelect.disabled, false);
+    assert.equal(dnssecCdSelect.disabled, false);
+    const callsBeforeInvalidSetting = dnsLookupCalls;
+    dnssecDoSelect.value = "invalid";
+    dnsButton.click();
+    assert.equal(dnsLookupCalls, callsBeforeInvalidSetting);
+    assert.equal(result.textContent, "DNSSEC request settings are invalid.");
+    dnssecDoSelect.value = "true";
+    dnssecCdSelect.value = "false";
+
+    input.value = "different.example.net";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    assert.equal(
+      result.textContent,
+      "DNS results cleared because hostname changed. Run DNS lookup again.",
+      "A completed result must be invalidated as soon as the queried hostname changes."
+    );
+
+    let resolveStaleLookup;
+    let staleSignal;
+    window.AbudiDNSIntelligence = Object.freeze({
+      lookup: (hostname, options = {}) => {
+        return new Promise(resolve => {
+          staleSignal = options.signal;
+          resolveStaleLookup = () => resolve(Object.freeze({ hostname }));
+        });
+      },
+      format: report => "DNS Mock Report: " + report.hostname
+    });
+
+    input.value = "old.example.com";
+    dnsButton.click();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(dnsButton.disabled, true);
+    assert.equal(dnssecDoSelect.disabled, true);
+    assert.equal(dnssecCdSelect.disabled, true);
+    assert.equal(staleSignal.aborted, false);
+
+    input.value = "new.example.com";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+
+    const inputChangedMessage =
+      "DNS lookup cancelled because the hostname changed.";
+    assert.equal(staleSignal.aborted, true);
+    assert.equal(dnsButton.disabled, false);
+    assert.equal(dnssecDoSelect.disabled, false);
+    assert.equal(dnssecCdSelect.disabled, false);
+    assert.equal(result.textContent, inputChangedMessage);
+
+    // Deliberately resolve despite abort: the UI request token must reject stale data.
+    resolveStaleLookup();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(
+      result.textContent,
+      inputChangedMessage,
+      "A late DNS response must not overwrite the result after the hostname changes."
+    );
 
     console.log("Domain Extractor smoke test: PASS");
   } finally {

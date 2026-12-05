@@ -1,0 +1,195 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { webcrypto } = require("node:crypto");
+
+function load(file, globalName, extra = {}) {
+  const source = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+  const window = { crypto: webcrypto };
+  vm.runInNewContext(source, { window, ...extra });
+  return window[globalName];
+}
+
+const ds = load("domain-dnssec-ds-dnskey-matching-v1-9.js", "AbudiDNSSECDsDnskeyMatching");
+const nsec = load("domain-dnssec-nsec-coverage-v1-9.js", "AbudiDNSSECNsecCoverage");
+const nsec3 = load("domain-dnssec-nsec3-hash-range-v1-9.js", "AbudiDNSSECNsec3HashRange");
+const nsec3param = load(
+  "domain-dnssec-nsec3-param-consistency-v1-9.js",
+  "AbudiDNSSECNsec3ParamConsistency"
+);
+
+const accepted = [
+  "example.com",
+  "Example.COM.",
+  "_acme-challenge.example.com",
+  "*.example.com",
+  "xn--bcher-kva.example"
+];
+
+for (const name of accepted) {
+  assert.deepEqual(
+    Array.from(ds.canonicalWireName(name)),
+    Array.from(nsec3.canonicalWireName(name)),
+    `DS and NSEC3 canonical wire names must agree for ${name}`
+  );
+  assert.equal(
+    nsec.compareCanonicalNames(name, (name.endsWith(".") ? name.slice(0, -1) : name).toLowerCase()),
+    0,
+    `NSEC canonical comparison must be case/root-dot invariant for ${name}`
+  );
+}
+assert.equal(nsec.compareCanonicalNames("Example.COM.", "example.com"), 0);
+assert.equal(nsec.compareCanonicalNames("_acme.example.com", "_ACME.EXAMPLE.COM."), 0);
+assert.equal(nsec.compareCanonicalNames(".", ""), 0);
+
+// NSEC3PARAM must normalize the same A-label zone apex as the DS, NSEC,
+// and NSEC3 engines. This fixture exercises the engine's actual evaluate path.
+const zone = "XN--BCHER-KVA.EXAMPLE.";
+const parameterConsistency = nsec3param.evaluate([
+  {
+    name: zone,
+    type: "SOA",
+    typeCode: 6,
+    data: "ns.example. hostmaster.example. 1 3600 600 86400 300"
+  },
+  {
+    name: "00000000000000000000000000000000." + zone,
+    type: "NSEC3",
+    typeCode: 50,
+    nsec3: {
+      hashAlgorithm: 1,
+      flags: 0,
+      iterations: 0,
+      saltHex: null,
+      nextHashedOwner: "11111111111111111111111111111111",
+      types: ["A", "RRSIG"],
+      usable: true,
+      ignored: false
+    }
+  },
+  {
+    name: zone,
+    type: "NSEC3PARAM",
+    typeCode: 51,
+    nsec3param: {
+      hashAlgorithm: 1,
+      flags: 0,
+      iterations: 0,
+      saltHex: null,
+      usable: true,
+      ignored: false
+    }
+  }
+]);
+assert.equal(parameterConsistency.status, "consistent");
+assert.equal(parameterConsistency.zoneApex, "xn--bcher-kva.example");
+assert.equal(parameterConsistency.parameterAgreement, "matched");
+
+// RFC 1035 §2.3.4: presentation-form names are at most 253 octets;
+// the wire form adds one length octet per label and the terminating root octet.
+const maxWireName = [
+  "a".repeat(63),
+  "b".repeat(63),
+  "c".repeat(63),
+  "d".repeat(61)
+].join(".");
+const overlongPresentationName = [
+  "a".repeat(63),
+  "b".repeat(63),
+  "c".repeat(63),
+  "d".repeat(62)
+].join(".");
+assert.equal(maxWireName.length, 253);
+assert.equal(ds.canonicalWireName(maxWireName).length, 255);
+assert.equal(nsec3.canonicalWireName(maxWireName).length, 255);
+assert.equal(nsec.compareCanonicalNames(maxWireName, maxWireName), 0);
+assert.equal(overlongPresentationName.length, 254);
+
+for (const [engineName, normalize] of [
+  ["DS", name => ds.canonicalWireName(name)],
+  ["NSEC", name => nsec.compareCanonicalNames(name, name)],
+  ["NSEC3", name => nsec3.canonicalWireName(name)]
+]) {
+  assert.throws(
+    () => normalize(overlongPresentationName),
+    undefined,
+    engineName + " must reject a presentation-form DNS name longer than 253 octets"
+  );
+}
+
+// NSEC3PARAM rejects the same overlong owner through its actual evaluate path.
+const overlongParameter = nsec3param.evaluate([
+  {
+    name: "example.com.",
+    type: "SOA",
+    typeCode: 6,
+    data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+  },
+  {
+    name: "00000000000000000000000000000000.example.com.",
+    type: "NSEC3",
+    typeCode: 50,
+    nsec3: {
+      hashAlgorithm: 1,
+      flags: 0,
+      iterations: 0,
+      saltHex: null,
+      nextHashedOwner: "11111111111111111111111111111111",
+      types: ["A", "RRSIG"],
+      usable: true,
+      ignored: false
+    }
+  },
+  {
+    name: overlongPresentationName,
+    type: "NSEC3PARAM",
+    typeCode: 51,
+    nsec3param: {
+      hashAlgorithm: 1,
+      flags: 0,
+      iterations: 0,
+      saltHex: null,
+      usable: true,
+      ignored: false
+    }
+  }
+]);
+assert.equal(overlongParameter.status, "invalid-evidence");
+assert.equal(overlongParameter.reason, "DNSSEC_NSEC3PARAM_NAME_INVALID");
+const rejected = [
+  "-bad.example.com",
+  "bad-.example.com",
+  "bad..example.com",
+  "bad_label-.example.com",
+  "bad.example.com..",
+  "xn--.example.com",
+  "xn--abc-.example.com",
+  "a".repeat(64) + ".example.com"
+];
+
+for (const name of rejected) {
+  assert.throws(
+    () => ds.canonicalWireName(name),
+    undefined,
+    `DS must reject invalid DNS owner name: ${name}`
+  );
+  assert.throws(
+    () => nsec3.canonicalWireName(name),
+    undefined,
+    `NSEC3 must reject invalid DNS owner name: ${name}`
+  );
+  assert.throws(
+    () => nsec.compareCanonicalNames(name, name),
+    undefined,
+    `NSEC must reject invalid DNS owner name: ${name}`
+  );
+}
+
+assert.deepEqual(Array.from(ds.canonicalWireName(".")), [0]);
+assert.deepEqual(Array.from(nsec3.canonicalWireName(".")), [0]);
+assert.equal(nsec.compareCanonicalNames(".", "example.com"), -1);
+
+console.log("DNSSEC shared name canonicalization contract: PASS");

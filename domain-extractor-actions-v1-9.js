@@ -6,16 +6,19 @@
   const COPY_PROMPT_MESSAGE = "Analyze a domain before copying the result.";
   let dnsController = null;
   let dnsRequestId = 0;
+  let lastDNSHostname = null;
 
   function cancelDNSLookup() {
     dnsRequestId += 1;
     dnsController?.abort();
     dnsController = null;
-    const { dnsButton } = window.AbudiDomainDOM.getElements();
+    const { dnsButton, dnssecDoSelect, dnssecCdSelect } = window.AbudiDomainDOM.getElements();
     if (dnsButton) {
       dnsButton.disabled = false;
       dnsButton.textContent = "Resolve DNS Records";
     }
+    if (dnssecDoSelect) dnssecDoSelect.disabled = false;
+    if (dnssecCdSelect) dnssecCdSelect.disabled = false;
   }
 
   function bindAnalyzeAction() {
@@ -41,6 +44,7 @@
 
     analyzeButton.onclick = () => {
       cancelDNSLookup();
+      lastDNSHostname = null;
       const validation =
         window.AbudiDomainValidationService.validateInput(input.value);
 
@@ -103,6 +107,7 @@
 
     clearButton.onclick = () => {
       cancelDNSLookup();
+      lastDNSHostname = null;
       input.value = "";
       window.AbudiDomainResultService.setText(
         result,
@@ -166,10 +171,10 @@
   }
 
   function bindDNSAction() {
-    const { input, result, dnsButton } = window.AbudiDomainDOM.getElements();
+    const { input, result, dnsButton, dnssecDoSelect, dnssecCdSelect } = window.AbudiDomainDOM.getElements();
 
     if (
-      !input || !result || !dnsButton ||
+      !input || !result || !dnsButton || !dnssecDoSelect || !dnssecCdSelect ||
       typeof window.AbudiDNSIntelligence?.lookup !== "function" ||
       typeof window.AbudiDNSIntelligence?.format !== "function" ||
       typeof window.AbudiDomainValidationService?.validateInput !== "function" ||
@@ -178,8 +183,36 @@
       throw new Error("DNS_ACTION_NOT_READY");
     }
 
+    input.oninput = () => {
+      if (dnsController) {
+        cancelDNSLookup();
+        lastDNSHostname = null;
+        window.AbudiDomainResultService.setText(
+          result,
+          "DNS lookup cancelled because the hostname changed."
+        );
+        return;
+      }
+
+      if (lastDNSHostname !== null) {
+        lastDNSHostname = null;
+        window.AbudiDomainResultService.setText(
+          result,
+          "DNS results cleared because hostname changed. Run DNS lookup again."
+        );
+      }
+    };
+
     dnsButton.onclick = async () => {
+      const doValue = dnssecDoSelect.value;
+      const cdValue = dnssecCdSelect.value;
+      if (!["true", "false"].includes(doValue) || !["true", "false"].includes(cdValue)) {
+        window.AbudiDomainResultService.setText(result, "DNSSEC request settings are invalid.");
+        return;
+      }
+
       cancelDNSLookup();
+      lastDNSHostname = null;
       const requestId = dnsRequestId;
       const validation = window.AbudiDomainValidationService.validateInput(input.value);
 
@@ -190,6 +223,8 @@
 
       dnsController = new AbortController();
       dnsButton.disabled = true;
+      dnssecDoSelect.disabled = true;
+      dnssecCdSelect.disabled = true;
       dnsButton.textContent = "Resolving DNS…";
       window.AbudiDomainResultService.setText(
         result,
@@ -201,13 +236,17 @@
           window.AbudiDomainExtractor.extractDomain(validation.value).hostname;
         const report = await window.AbudiDNSIntelligence.lookup(
           hostname,
-          { signal: dnsController.signal }
+          {
+            signal: dnsController.signal,
+            dnssec: { do: doValue === "true", cd: cdValue === "true" }
+          }
         );
         if (requestId !== dnsRequestId) return;
         window.AbudiDomainResultService.setText(
           result,
           window.AbudiDNSIntelligence.format(report)
         );
+        lastDNSHostname = hostname;
       } catch (error) {
         if (requestId !== dnsRequestId) return;
         const message = error?.message === "DNS_LOOKUP_CANCELLED"
@@ -218,6 +257,8 @@
         if (requestId === dnsRequestId) {
           dnsController = null;
           dnsButton.disabled = false;
+          dnssecDoSelect.disabled = false;
+          dnssecCdSelect.disabled = false;
           dnsButton.textContent = "Resolve DNS Records";
         }
       }
@@ -232,7 +273,7 @@
   }
 
   window.AbudiDomainActions = Object.freeze({
-    version: "1.9.16",
+    version: "1.9.17",
     bindAllActions,
     bindAnalyzeAction,
     bindClearAction,

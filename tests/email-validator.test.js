@@ -6,13 +6,23 @@ const { JSDOM } = require("jsdom");
 const root = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const script = fs.readFileSync(path.join(root, "script.js"), "utf8");
+const registrySource = fs.readFileSync(path.join(root, "tool-registry-v1-0.js"), "utf8");
+const capabilityPolicySource = fs.readFileSync(path.join(root, "tool-capability-policy-v1-0.js"), "utf8");
+const contractsSource = fs.readFileSync(path.join(root, "tool-contracts-v1-9.js"), "utf8");
 
 const dom = new JSDOM(html, { runScripts: "outside-only", url: "https://example.test/" });
 try {
   const { window } = dom;
   const input = window.document.getElementById("emailInput");
   const result = window.document.getElementById("emailResult");
-  window.eval(script + "\nwindow.__emailState = () => lastEmailResult;");
+  window.eval(capabilityPolicySource);
+  window.eval(registrySource);
+    window.eval(contractsSource);
+  window.eval(
+    script +
+    "\nwindow.__emailState = () => lastEmailResult; " +
+    "window.__emailEnvelope = () => lastEmailEnvelope;"
+  );
 
   const validCases = [
     "alice@example.com",
@@ -26,6 +36,13 @@ try {
     window.validateEmail();
     assert.match(result.textContent, /Format appears valid/, email);
     assert.match(result.textContent, /does not verify that the mailbox exists/i);
+    assert.equal(window.__emailEnvelope().tool, "email-validator");
+    assert.equal(window.__emailEnvelope().status, "success");
+    assert.equal(window.__emailEnvelope().data.valid, true);
+    assert.equal(
+      window.AbudiToolContracts.isResult(window.__emailEnvelope(), "email-validator"),
+      true
+    );
   }
 
   const invalidCases = [
@@ -55,6 +72,13 @@ try {
     input.value = email;
     window.validateEmail();
     assert.match(result.textContent, /Invalid email format/, email);
+    assert.equal(
+      window.__emailEnvelope().status,
+      "success",
+      "A completed syntax check may successfully report an invalid address."
+    );
+    assert.equal(window.__emailEnvelope().data.valid, false);
+    assert.equal(typeof window.__emailEnvelope().data.reason, "string");
   }
 
   const payload = '<img src=x onerror="alert(1)">@example.com';
@@ -66,10 +90,34 @@ try {
   input.value = "alice@example.com";
   window.validateEmail();
   assert.match(window.__emailState(), /does not verify mailbox existence or deliverability/);
+
+  input.value = "   ";
+  window.validateEmail();
+  assert.match(result.textContent, /Please enter an email address first/);
+  assert.equal(window.__emailEnvelope().status, "failure");
+  assert.equal(window.__emailEnvelope().error.code, "INPUT_REQUIRED");
+  assert.equal(window.__emailEnvelope().error.category, "validation");
+
+  // The legacy compatibility path must invalidate a prior contract envelope.
+  input.value = "previous@example.com";
+  window.validateEmail();
+  assert.equal(window.__emailEnvelope().data.valid, true);
+  delete window.AbudiToolContracts;
+  input.value = "not-an-email";
+  window.validateEmail();
+  assert.equal(window.__emailEnvelope(), null);
+  assert.match(result.textContent, /Invalid email format/);
+
+  input.value = "   ";
+  window.validateEmail();
+  assert.equal(window.__emailEnvelope(), null);
+  assert.match(result.textContent, /Please enter an email address first/);
+
   window.clearEmailResult();
   assert.equal(input.value, "");
   assert.match(result.textContent, /Waiting for email input/);
   assert.equal(window.__emailState(), "");
+  assert.equal(window.__emailEnvelope(), null);
 
   console.log("Email format checker regression test: PASS");
 } finally {
