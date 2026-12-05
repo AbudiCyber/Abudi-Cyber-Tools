@@ -7,6 +7,7 @@ const { JSDOM } = require("jsdom");
 const root = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const script = fs.readFileSync(path.join(root, "script.js"), "utf8");
+const registrySource = fs.readFileSync(path.join(root, "tool-registry-v1-0.js"), "utf8");
 const contractsSource = fs.readFileSync(path.join(root, "tool-contracts-v1-9.js"), "utf8");
 
 async function main() {
@@ -14,6 +15,7 @@ async function main() {
   try {
     const { window } = dom;
     window.TextEncoder = TextEncoder;
+    window.eval(registrySource);
     window.eval(contractsSource);
     const input = window.document.getElementById("hashInput");
     const algorithm = window.document.getElementById("hashType");
