@@ -569,6 +569,82 @@ function response(payload, options = {}) {
     "Adding RR presentation names must not silently expand query support."
   );
 
+  // DNS type bitmap names must be registered mnemonics. The generic
+  // TYPE<number> representation remains valid for unknown/unassigned types.
+  const legacyAndTemporaryTypeResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [{ name: "cloudflare.com.", type: 1, TTL: 300, data: "192.0.2.10" }],
+    Authority: [
+      {
+        name: "cloudflare.com.",
+        type: 47,
+        TTL: 300,
+        data: "a.cloudflare.com. MD MF NSAP NSAP-PTR DELEGPARAM DLV DELEG"
+      },
+      {
+        name: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.cloudflare.com.",
+        type: 50,
+        TTL: 300,
+        data: "1 0 0 - BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB MD MF NSAP NSAP-PTR DELEGPARAM DLV DELEG"
+      }
+    ]
+  }, "A", "cloudflare.com");
+  const expectedSpecialNames = [
+    "MD", "MF", "NSAP", "NSAP-PTR", "DELEGPARAM", "DLV", "DELEG"
+  ];
+  assert.deepEqual(
+    Array.from(legacyAndTemporaryTypeResponse.authorityRecords.find(record => record.type === "NSEC").nsec.types),
+    expectedSpecialNames
+  );
+  assert.deepEqual(
+    Array.from(legacyAndTemporaryTypeResponse.authorityRecords.find(record => record.type === "NSEC3").nsec3.types),
+    expectedSpecialNames
+  );
+
+  const genericUnknownTypeResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [{ name: "cloudflare.com.", type: 1, TTL: 300, data: "192.0.2.10" }],
+    Authority: [{
+      name: "cloudflare.com.",
+      type: 47,
+      TTL: 300,
+      data: "a.cloudflare.com. TYPE71 TYPE265 TYPE65280"
+    }]
+  }, "A", "cloudflare.com");
+  assert.deepEqual(
+    Array.from(genericUnknownTypeResponse.authorityRecords[0].nsec.types),
+    ["TYPE71", "TYPE265", "TYPE65280"]
+  );
+
+  for (const invalidMnemonic of ["NOTREGISTERED", "FAKE-TYPE", "SVCB-UNKNOWN"]) {
+    assert.throws(
+      () => service.parseResponse({
+        Status: 0,
+        Question: [{ name: "cloudflare.com.", type: 1 }],
+        Answer: [{ name: "cloudflare.com.", type: 1, TTL: 300, data: "192.0.2.10" }],
+        Authority: [{
+          name: "cloudflare.com.",
+          type: 47,
+          TTL: 300,
+          data: "a.cloudflare.com. " + invalidMnemonic
+        }]
+      }, "A", "cloudflare.com"),
+      error => error.message === "DNS_NSEC_RDATA_INVALID",
+      "Unregistered RR mnemonics must not be accepted: " + invalidMnemonic
+    );
+  }
+
+  assert.equal(
+    legacyAndTemporaryTypeResponse.authorityRecords.find(record => record.typeCode === 47).type,
+    "NSEC"
+  );
+  assert.equal(
+    legacyAndTemporaryTypeResponse.authorityRecords.find(record => record.typeCode === 50).type,
+    "NSEC3"
+  );
+
   const liveGoogleAResponse = service.parseResponse({
     Status: 0,
     TC: false,
