@@ -42,13 +42,14 @@ The registry's `resolveServiceContracts(toolId)` returns the compatible, version
 
 ## Security boundary
 
-The current policy is a **cooperative in-process gate** for trusted first-party modules. The capability context only exposes the granted, declared provider functions. JavaScript running in the same page can still access browser globals directly; this mechanism is not a security sandbox and must not be used to execute untrusted third-party code.
+The current policy is a **declaration validator only**. It does not authorize calls, create capability contexts, or expose provider functions. No runtime capability gate is currently active. JavaScript running in the same page can access browser globals directly; declaration metadata is not a security sandbox and must not be used to execute untrusted third-party code.
 
 Before third-party plugins are supported, execution must move behind an actual isolation boundary (for example, a carefully designed sandboxed iframe or Worker with a narrow message protocol), with explicit lifecycle, cancellation, time/resource limits, validated messages, and no direct access to secrets. Remote AI credentials must remain server-side; never embed provider API keys in browser modules.
 
 ## Closure requirements
 
-- Unit tests for invalid privacy/capability combinations, grants, and capability exposure.
+- Unit tests for invalid privacy/capability declarations.
+- Future host-authorization tests must prove grants are selected by the host, cannot be supplied by modules, and expose only explicitly approved providers.
 - Registry tests for versioned module manifests and DOM/category consistency.
 - Full repository regression CI on the exact final commit.
 - A separate, reviewed module execution/isolation design before enabling executable external plugins.
