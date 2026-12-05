@@ -41,10 +41,25 @@ try {
   const domainServices = registry.resolveServiceContracts("domain-extractor");
   assert.equal(domainServices.status, "contracts-compatible");
   assert.equal(domainServices.serviceCount, 2);
-  assert.deepEqual(domainServices.services.map(item => [item.id, item.version, item.apiVersion]), [
-    ["dns-intelligence", "1.0.0", 1],
-    ["clipboard", "1.0.0", 1]
-  ]);
+  assert.equal(
+    JSON.stringify(domainServices.services),
+    JSON.stringify([
+      {
+        id: "dns-intelligence",
+        version: "1.0.0",
+        apiVersion: 1,
+        privacy: "external-request",
+        capabilities: ["network.dns", "crypto.digest"]
+      },
+      {
+        id: "clipboard",
+        version: "1.0.0",
+        apiVersion: 1,
+        privacy: "local",
+        capabilities: ["clipboard.write"]
+      }
+    ])
+  );
   assert.equal(Object.isFrozen(domainServices), true);
   assert.equal(Object.isFrozen(domainServices.services), true);
   assert.equal(Object.isFrozen(domainServices.services[0]), true);
