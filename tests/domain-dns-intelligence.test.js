@@ -524,6 +524,51 @@ function response(payload, options = {}) {
     "Unregistered mnemonic text must not be accepted as a Type Covered value."
   );
 
+  // Registered RR types must resolve consistently from RFC 3597 TYPE<number>
+  // notation in both NSEC and NSEC3 type bitmaps. Query support remains limited
+  // to SUPPORTED_TYPES; this is a presentation/contract registry, not a query expansion.
+  const assignedTypeBitmapResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [
+      { name: "cloudflare.com.", type: 1, TTL: 300, data: "192.0.2.10" }
+    ],
+    Authority: [
+      {
+        name: "cloudflare.com.",
+        type: 47,
+        TTL: 300,
+        data: "a.cloudflare.com. TYPE52 TYPE53 TYPE55 TYPE56 TYPE57 TYPE58 TYPE61 TYPE62 TYPE63 TYPE64 TYPE65 TYPE66 TYPE67 TYPE68 TYPE69 TYPE70 TYPE99 TYPE100 TYPE101 TYPE102 TYPE103 TYPE104 TYPE105 TYPE106 TYPE107 TYPE108 TYPE109 TYPE128 TYPE256 TYPE258 TYPE259 TYPE260 TYPE261 TYPE262 TYPE263 TYPE264"
+      },
+      {
+        name: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.cloudflare.com.",
+        type: 50,
+        TTL: 300,
+        data: "1 0 0 - BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB TYPE52 TYPE53 TYPE55 TYPE56 TYPE57 TYPE58 TYPE61 TYPE62 TYPE63 TYPE64 TYPE65 TYPE66 TYPE67 TYPE68 TYPE69 TYPE70 TYPE99 TYPE100 TYPE101 TYPE102 TYPE103 TYPE104 TYPE105 TYPE106 TYPE107 TYPE108 TYPE109 TYPE128 TYPE256 TYPE258 TYPE259 TYPE260 TYPE261 TYPE262 TYPE263 TYPE264"
+      }
+    ]
+  }, "A", "cloudflare.com");
+  const expectedAssignedTypeBitmap = [
+    "TLSA", "SMIMEA", "HIP", "NINFO", "RKEY", "TALINK",
+    "OPENPGPKEY", "CSYNC", "ZONEMD", "SVCB", "HTTPS", "DSYNC",
+    "HHIT", "BRID", "UNECE", "ISO", "SPF", "UINFO", "UID", "GID",
+    "UNSPEC", "NID", "L32", "L64", "LP", "EUI48", "EUI64", "NXNAME",
+    "URI", "AVC", "DOA", "AMTRELAY", "RESINFO", "WALLET", "CLA", "IPN"
+  ];
+  assert.deepEqual(
+    Array.from(assignedTypeBitmapResponse.authorityRecords.find(record => record.type === "NSEC").nsec.types),
+    expectedAssignedTypeBitmap
+  );
+  assert.deepEqual(
+    Array.from(assignedTypeBitmapResponse.authorityRecords.find(record => record.type === "NSEC3").nsec3.types),
+    expectedAssignedTypeBitmap
+  );
+  assert.deepEqual(
+    Array.from(service.supportedTypes),
+    ["A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA", "DS", "DNSKEY"],
+    "Adding RR presentation names must not silently expand query support."
+  );
+
   const liveGoogleAResponse = service.parseResponse({
     Status: 0,
     TC: false,
