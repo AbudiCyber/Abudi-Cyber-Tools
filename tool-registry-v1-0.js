@@ -5,8 +5,13 @@
 
   const VERSION = "1.0.0";
   const ID_PATTERN = /^[a-z][a-z0-9-]{1,63}$/;
-  const PRIVACY_MODES = new Set(["local", "external-request", "remote-service"]);
+  const capabilityPolicy = window.AbudiToolCapabilityPolicy;
+  if (typeof capabilityPolicy?.validateDeclaration !== "function") {
+    throw new Error("TOOL_CAPABILITY_POLICY_NOT_READY");
+  }
   const TOOL_MODES = new Set(["inline", "page", "module"]);
+  const MODULE_API_VERSION = 1;
+  const MODULE_VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
   const categories = new Map();
   const tools = new Map();
   const services = new Map();
@@ -87,6 +92,10 @@
     const mode = definition.mode;
     const privacy = definition.privacy;
     const keywords = normalizeKeywords(definition.keywords);
+    const capabilities = capabilityPolicy.validateDeclaration(
+      privacy,
+      definition.capabilities === undefined ? [] : definition.capabilities
+    );
 
     if (!title || title.length > 80 || !category) {
       throw new TypeError(category ? "TOOL_REGISTRY_TOOL_INVALID" : "TOOL_REGISTRY_CATEGORY_UNKNOWN");
@@ -94,11 +103,10 @@
     if (!TOOL_MODES.has(mode)) {
       throw new TypeError("TOOL_REGISTRY_MODE_INVALID");
     }
-    if (!PRIVACY_MODES.has(privacy)) {
-      throw new TypeError("TOOL_REGISTRY_PRIVACY_INVALID");
-    }
 
-    const descriptor = { id, kind: "tool", title, category: categoryId, keywords, mode, privacy };
+    const descriptor = {
+      id, kind: "tool", title, category: categoryId, keywords, mode, privacy, capabilities
+    };
 
     if (mode === "page") {
       const route = definition.route;
@@ -113,8 +121,21 @@
           entrypoint.includes("..")) {
         throw new TypeError("TOOL_REGISTRY_ENTRYPOINT_INVALID");
       }
+      if (typeof definition.version !== "string" ||
+          definition.version.length > 64 ||
+          !MODULE_VERSION_PATTERN.test(definition.version) ||
+          definition.apiVersion !== MODULE_API_VERSION) {
+        throw new TypeError("TOOL_REGISTRY_MODULE_VERSION_INVALID");
+      }
       descriptor.entrypoint = entrypoint;
-    } else if (definition.route !== undefined || definition.entrypoint !== undefined) {
+      descriptor.version = definition.version;
+      descriptor.apiVersion = definition.apiVersion;
+    } else if (
+      definition.route !== undefined ||
+      definition.entrypoint !== undefined ||
+      definition.version !== undefined ||
+      definition.apiVersion !== undefined
+    ) {
       throw new TypeError("TOOL_REGISTRY_MODE_METADATA_INVALID");
     }
 
@@ -133,12 +154,16 @@
 
     const title = typeof definition.title === "string" ? definition.title.trim() : "";
     const privacy = definition.privacy;
+    const capabilities = capabilityPolicy.validateDeclaration(
+      privacy,
+      definition.capabilities === undefined ? [] : definition.capabilities
+    );
 
-    if (!title || title.length > 80 || !PRIVACY_MODES.has(privacy)) {
+    if (!title || title.length > 80) {
       throw new TypeError("TOOL_REGISTRY_SERVICE_INVALID");
     }
 
-    const descriptor = Object.freeze({ id, kind: "service", title, privacy });
+    const descriptor = Object.freeze({ id, kind: "service", title, privacy, capabilities });
     services.set(id, descriptor);
     return descriptor;
   }
@@ -206,6 +231,9 @@
       if (!tools.has(id)) {
         throw new Error("TOOL_REGISTRY_CARD_UNKNOWN");
       }
+      if (card.dataset?.category !== tools.get(id).category) {
+        throw new Error("TOOL_REGISTRY_CARD_CATEGORY_MISMATCH");
+      }
       if (seen.has(id)) {
         throw new Error("TOOL_REGISTRY_CARD_DUPLICATE");
       }
@@ -240,20 +268,26 @@
     { id: "text-analyzer", title: "Text Analyzer Pro", category: "text", mode: "inline", privacy: "local", keywords: ["text", "analyzer", "analysis", "words", "characters", "symbols", "lines", "spaces"] },
     { id: "base64", title: "Base64 Encoder / Decoder Pro", category: "text", mode: "inline", privacy: "local", keywords: ["base64", "encoder", "decoder", "encode", "decode", "text", "unicode"] },
     { id: "password-checker", title: "Password Quality Check", category: "password", mode: "inline", privacy: "local", keywords: ["password", "checker", "quality", "length", "passphrase", "security"] },
-    { id: "password-generator", title: "Password Generator Pro", category: "password", mode: "inline", privacy: "local", keywords: ["password", "generator", "random", "symbols", "numbers", "uppercase", "lowercase"] },
+    { id: "password-generator", title: "Password Generator Pro", category: "password", mode: "inline", privacy: "local", capabilities: ["crypto.random"], keywords: ["password", "generator", "random", "symbols", "numbers", "uppercase", "lowercase"] },
     { id: "link-analyzer", title: "Link Analyzer Pro", category: "web", mode: "inline", privacy: "local", keywords: ["link", "analyzer", "url", "domain", "status", "protocol", "hostname", "path", "query"] },
     { id: "url-parser", title: "URL Parser Pro", category: "web", mode: "inline", privacy: "local", keywords: ["url", "parser", "analyze", "protocol", "hostname", "pathname", "query", "hash", "params"] },
-    { id: "domain-extractor", title: "Domain Extractor Pro", category: "web", mode: "page", route: "domain-extractor.html", privacy: "external-request", keywords: ["domain", "extractor", "hostname", "protocol", "port", "path", "query", "fragment", "url", "dns", "dnssec"] },
+    { id: "domain-extractor", title: "Domain Extractor Pro", category: "web", mode: "page", route: "domain-extractor.html", privacy: "external-request", capabilities: ["network.dns", "crypto.digest"], keywords: ["domain", "extractor", "hostname", "protocol", "port", "path", "query", "fragment", "url", "dns", "dnssec"] },
     { id: "url-codec", title: "URL Encoder / Decoder Pro", category: "web", mode: "inline", privacy: "local", keywords: ["url", "encoder", "decoder", "encode", "decode", "percent", "encoding", "decodeuricomponent", "encodeuricomponent", "query", "component"] },
     { id: "ip-analyzer", title: "IP Analyzer Pro", category: "web", mode: "inline", privacy: "local", keywords: ["ip", "analyzer", "ipv4", "ipv6", "public", "private", "loopback", "network", "address"] },
-    { id: "hash-generator", title: "Hash Generator Pro", category: "hash", mode: "inline", privacy: "local", keywords: ["hash", "generator", "sha", "sha-1", "sha-256", "digest", "text", "checksum"] },
-    { id: "file-hash-checker", title: "File Hash Checker Pro", category: "hash", mode: "inline", privacy: "local", keywords: ["file", "hash", "checker", "sha-256", "checksum", "integrity", "report"] },
+    { id: "hash-generator", title: "Hash Generator Pro", category: "hash", mode: "inline", privacy: "local", capabilities: ["crypto.digest"], keywords: ["hash", "generator", "sha", "sha-1", "sha-256", "digest", "text", "checksum"] },
+    { id: "file-hash-checker", title: "File Hash Checker Pro", category: "hash", mode: "inline", privacy: "local", capabilities: ["file.read", "crypto.digest"], keywords: ["file", "hash", "checker", "sha-256", "checksum", "integrity", "report"] },
     { id: "email-validator", title: "Email Format Checker", category: "validation", mode: "inline", privacy: "local", keywords: ["email", "format", "checker", "validate", "address", "mail", "syntax", "domain", "valid", "invalid"] }
   ];
 
   builtInTools.forEach(registerTool);
-  registerService({ id: "dns-intelligence", title: "DNS Intelligence", privacy: "external-request" });
-  registerService({ id: "clipboard", title: "Clipboard Service", privacy: "local" });
+  registerService({
+    id: "dns-intelligence", title: "DNS Intelligence", privacy: "external-request",
+    capabilities: ["network.dns", "crypto.digest"]
+  });
+  registerService({
+    id: "clipboard", title: "Clipboard Service", privacy: "local",
+    capabilities: ["clipboard.write"]
+  });
 
   window.AbudiToolRegistry = Object.freeze({
     version: VERSION,

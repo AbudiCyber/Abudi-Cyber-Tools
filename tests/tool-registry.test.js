@@ -6,10 +6,12 @@ const { JSDOM } = require("jsdom");
 const root = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const source = fs.readFileSync(path.join(root, "tool-registry-v1-0.js"), "utf8");
+const policySource = fs.readFileSync(path.join(root, "tool-capability-policy-v1-0.js"), "utf8");
 const dom = new JSDOM(html, { runScripts: "outside-only", url: "https://example.test/" });
 
 try {
   const { window } = dom;
+  window.eval(policySource);
   window.eval(source);
   const registry = window.AbudiToolRegistry;
 
@@ -21,6 +23,9 @@ try {
   assert.equal(registry.listIds().length, 14);
   assert.equal(registry.listCategories().length, 5);
   assert.equal(registry.get("dns-intelligence").kind, "service");
+  assert.deepEqual(Array.from(registry.get("dns-intelligence").capabilities), ["network.dns", "crypto.digest"]);
+  assert.deepEqual(Array.from(registry.get("clipboard").capabilities), ["clipboard.write"]);
+  assert.deepEqual(Array.from(registry.get("password-generator").capabilities), ["crypto.random"]);
   assert.equal(registry.get("not-registered"), null);
   assert.equal(Object.isFrozen(registry.listTools()), true);
   assert.equal(Object.isFrozen(registry.get("text-analyzer").keywords), true);
@@ -62,15 +67,38 @@ try {
 
   assert.throws(
     () => registry.registerTool({
-      id: "unsafe-module",
-      title: "Unsafe Module",
-      category: "text",
-      keywords: ["unsafe"],
-      mode: "module",
-      entrypoint: "../external.js",
-      privacy: "remote-service"
+      id: "unsafe-module", title: "Unsafe Module", category: "text",
+      keywords: ["unsafe"], mode: "module", entrypoint: "../external.js",
+      privacy: "remote-service", version: "1.0.0", apiVersion: 1,
+      capabilities: ["ai.remote-inference"]
     }),
     error => error.message === "TOOL_REGISTRY_ENTRYPOINT_INVALID"
+  );
+
+  assert.throws(
+    () => registry.registerTool({
+      id: "unversioned-module", title: "Unversioned Module", category: "text",
+      keywords: ["module"], mode: "module", entrypoint: "tools/unversioned.js",
+      privacy: "local"
+    }),
+    error => error.message === "TOOL_REGISTRY_MODULE_VERSION_INVALID"
+  );
+
+  assert.throws(
+    () => registry.registerTool({
+      id: "hidden-network-tool", title: "Hidden Network Tool", category: "text",
+      keywords: ["network"], mode: "inline", privacy: "local",
+      capabilities: ["network.http"]
+    }),
+    error => error.message === "TOOL_CAPABILITY_PRIVACY_CONFLICT"
+  );
+
+  assert.throws(
+    () => registry.registerService({
+      id: "undeclared-remote-service", title: "Undeclared Remote Service",
+      privacy: "external-request"
+    }),
+    error => error.message === "TOOL_CAPABILITY_EXTERNAL_DECLARATION_REQUIRED"
   );
 
   registry.registerCategory({
@@ -87,10 +115,16 @@ try {
     keywords: ["ai", "assistant", "explain", "summarize"],
     mode: "module",
     entrypoint: "tools/ai-assistant.js",
-    privacy: "remote-service"
+    version: "1.0.0",
+    apiVersion: 1,
+    privacy: "remote-service",
+    capabilities: ["ai.remote-inference"]
   });
   assert.equal(aiTool.id, "ai-assistant");
   assert.equal(aiTool.entrypoint, "tools/ai-assistant.js");
+  assert.equal(aiTool.version, "1.0.0");
+  assert.equal(aiTool.apiVersion, 1);
+  assert.deepEqual(Array.from(aiTool.capabilities), ["ai.remote-inference"]);
   assert.equal(registry.has("ai-assistant"), true);
   assert.equal(Object.isFrozen(aiTool), true);
   assert.equal(registry.listCategories().some(category => category.id === "ai"), true);
@@ -110,6 +144,15 @@ try {
   const expandedValidation = registry.validateDom(window.document);
   assert.equal(expandedValidation.toolCount, 13);
   assert.equal(expandedValidation.categoryCount, 6);
+
+  const base64Card = window.document.querySelector('[data-tool-id="base64"]');
+  const originalCategory = base64Card.dataset.category;
+  base64Card.dataset.category = "password";
+  assert.throws(
+    () => registry.validateDom(window.document),
+    error => error.message === "TOOL_REGISTRY_CARD_CATEGORY_MISMATCH"
+  );
+  base64Card.dataset.category = originalCategory;
 
   const duplicateCard = aiCard.cloneNode(true);
   mount.appendChild(duplicateCard);
