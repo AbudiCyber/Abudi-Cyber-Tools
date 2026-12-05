@@ -159,6 +159,7 @@ function verifyContractLoadFailureFallback() {
     const input = window.document.getElementById("textInput");
     const result = window.document.getElementById("textAnalyzerResult");
 
+    window.eval(registrySource);
     window.eval(contractsSource);
     window.eval(
       script +
