@@ -179,11 +179,24 @@
     let soaRdata;
     try {
       soaOwners = new Set(soaRecords.map(record => normalizeDnsName(record.name)));
-      soaRdata = new Set(soaRecords.map(record => String(record.data ?? "")));
     } catch {
       return freezeResult(
         "invalid-zone-context", target, null, nsecRecords.length,
         { reason: "SOA_OWNER_INVALID" }
+      );
+    }
+
+    try {
+      soaRdata = new Set(soaRecords.map(record => {
+        if (typeof record.data !== "string" || !record.data.trim()) {
+          throw new Error("SOA_RDATA_INVALID");
+        }
+        return record.data.trim();
+      }));
+    } catch {
+      return freezeResult(
+        "invalid-zone-context", target, null, nsecRecords.length,
+        { reason: "SOA_RDATA_INVALID" }
       );
     }
 

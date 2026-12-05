@@ -156,6 +156,18 @@ const conflictingZone = evaluate([
 ]);
 assert.equal(conflictingZone.status, "ambiguous-zone-context");
 
+// A SOA owner without usable RDATA is not sufficient zone context. This
+// helper is also a public engine boundary, so it must fail closed even when
+// callers bypass the response parser.
+for (const invalidSoaData of [undefined, null, "", "  \t ", 42]) {
+  const invalidSoaContext = evaluate([
+    { name: "example.com", typeCode: 6, data: invalidSoaData },
+    authority("a.example.com", "z.example.com")
+  ]);
+  assert.equal(invalidSoaContext.status, "invalid-zone-context");
+  assert.equal(invalidSoaContext.reason, "SOA_RDATA_INVALID");
+}
+
 const outsideZone = evaluate([
   soa(),
   authority("a.example.com", "z.example.com")

@@ -151,6 +151,42 @@ assert.throws(() => engine.canonicalWireName("münich.example"), error =>
   ], "example.com");
   assert.equal(typeNameOnlyNsec3.status, "covered");
 
+  // RR type mnemonics are case-insensitive even when the caller supplies
+  // the type-name-only public record shape (without a numeric typeCode).
+  const lowerCaseTypeNameOnlyNsec3 = await engine.evaluateNsec3Coverage([
+    soa,
+    {
+      name: low + ".example.com",
+      type: "nsec3",
+      nsec3: {
+        hashAlgorithm: 1,
+        flags: 0,
+        iterations: 12,
+        saltHex: "AABBCCDD",
+        nextHashedOwner: high,
+        types: ["A", "RRSIG"]
+      }
+    }
+  ], "example.com");
+  assert.equal(lowerCaseTypeNameOnlyNsec3.status, "covered");
+
+  const lowerCaseExactNsec3 = {
+    name: vector.hashBase32hex + ".example.com",
+    type: "nsec3",
+    nsec3: {
+      hashAlgorithm: 1,
+      flags: 0,
+      iterations: 12,
+      saltHex: "AABBCCDD",
+      nextHashedOwner: high,
+      types: ["AAAA", "RRSIG"]
+    }
+  };
+  const lowerCaseTypeOnlyNoData = await engine.evaluateNsec3NoDataProof(
+    [soa, lowerCaseExactNsec3], "example.com", "A"
+  );
+  assert.equal(lowerCaseTypeOnlyNoData.status, "structural-nodata-proof-candidate");
+
   const covered = await engine.evaluateNsec3Coverage([soa, nsec3(low, high)], "example.com");
   assert.equal(covered.status, "covered");
   assert.equal(covered.zoneApex, "example.com");

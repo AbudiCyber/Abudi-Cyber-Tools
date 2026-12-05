@@ -645,7 +645,8 @@
     }
     const records = authorityRecords.filter(record =>
       record &&
-      (record.typeCode === 50 || record.type === "NSEC3") &&
+      (record.typeCode === 50 ||
+        (typeof record.type === "string" && record.type.toUpperCase() === "NSEC3")) &&
       !hasUnsupportedNsec3Flags(record)
     );
     if (!records.length) return freezeResult("no-nsec3-evidence", target, null, 0);
