@@ -101,3 +101,8 @@ The lifecycle above is not sufficient for untrusted third-party JavaScript. Befo
 - Do not enable third-party plugins.
 - Do not claim that current capability metadata is a browser sandbox.
 - Do not change production configuration or deployment settings.
+
+
+## Host grant catalogue status
+
+The immutable host grant catalogue provides decision-only preflight for the current built-in tools. It creates no execution context and enforces no browser permissions. Trusted host invocation identity, provider binding, runtime enforcement, and code isolation remain future requirements before executable external modules or third-party plugins are enabled.

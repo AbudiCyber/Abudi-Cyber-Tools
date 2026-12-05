@@ -53,3 +53,10 @@ Before third-party plugins are supported, execution must move behind an actual i
 - Registry tests for versioned module manifests and DOM/category consistency.
 - Full repository regression CI on the exact final commit.
 - A separate, reviewed module execution/isolation design before enabling executable external plugins.
+
+
+## Host grant catalogue preflight
+
+`tool-host-grants-v1-0.js` adds a host-maintained immutable allowlist for the current twelve built-in tools. `AbudiToolHostGrantCatalogue.evaluatePreflight(toolId)` derives required capabilities from the registered tool and its version-compatible service dependencies, then compares them with the host allowlist. Caller-supplied grant lists are rejected; tools without an explicit entry fail closed.
+
+**Security limitation:** this is decision-only policy preflight. It does not authenticate the invocation source, expose or guard provider functions, execute tools, or stop same-page JavaScript from calling browser APIs directly. Runtime authorization and module isolation remain unimplemented.
