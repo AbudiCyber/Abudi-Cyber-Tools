@@ -139,6 +139,7 @@ try {
   const aiCard = window.document.createElement("section");
   aiCard.className = "card tool-card";
   aiCard.dataset.toolId = "ai-assistant";
+  aiCard.dataset.category = "ai";
   mount.appendChild(aiCard);
 
   const expandedValidation = registry.validateDom(window.document);
