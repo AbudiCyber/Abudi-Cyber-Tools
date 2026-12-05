@@ -1,4 +1,4 @@
-name: Domain Extractor CI
+name: Repository Quality and Regression CI
 
 on:
   push:
@@ -6,64 +6,32 @@ on:
   pull_request:
     branches: [main]
 
-# This workflow only reads source files and runs tests.
-# Grant the minimum required repository permission.
 permissions:
   contents: read
+
+concurrency:
+  group: repository-quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   domain-extractor:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
+          package-manager-cache: false
 
-      - name: Install test dependencies
-        run: npm install
+      - name: Install deterministic test dependencies
+        run: npm ci
 
-      - name: Validate repository JavaScript syntax
+      - name: Validate all repository JavaScript syntax
         run: npm run check:js-syntax
 
-      - name: Run Domain Extractor smoke test
-        run: npm run test:domain-extractor
-
-      - name: Run DNS intelligence regression test
-        run: npm run test:domain-dns
-
-      - name: Run password security regression test
-        run: npm run test:password-security
-
-      - name: Run output escaping regression test
-        run: npm run test:output-escaping
-
-      - name: Run IP analyzer regression test
-        run: npm run test:ip-analyzer
-
-      - name: Run file hash checker regression test
-        run: npm run test:file-hash-checker
-
-      - name: Run hash generator lifecycle regression test
-        run: npm run test:hash-generator
-
-      - name: Run email format checker regression test
-        run: npm run test:email-validator
-
-      - name: Run link analyzer scope regression test
-        run: npm run test:link-analyzer
-
-      - name: Run text analyzer Unicode regression test
-        run: npm run test:text-analyzer
-
-      - name: Run Base64 data integrity regression test
-        run: npm run test:base64-integrity
-
-      - name: Run URL codec data integrity regression test
-        run: npm run test:url-codec-integrity
-
-      - name: Run URL parser security regression test
-        run: npm run test:url-parser-security
+      - name: Run shared contracts and every tool integration regression test
+        run: npm run test:all

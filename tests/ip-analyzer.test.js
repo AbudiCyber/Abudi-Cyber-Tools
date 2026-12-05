@@ -6,11 +6,19 @@ const { JSDOM } = require("jsdom");
 const root = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const script = fs.readFileSync(path.join(root, "script.js"), "utf8");
+const registrySource = fs.readFileSync(path.join(root, "tool-registry-v1-0.js"), "utf8");
+const contractsSource = fs.readFileSync(path.join(root, "tool-contracts-v1-9.js"), "utf8");
 const dom = new JSDOM(html, { runScripts: "outside-only", url: "https://example.test/" });
 
 try {
   const { window } = dom;
-  window.eval(script);
+  window.eval(registrySource);
+    window.eval(contractsSource);
+  window.eval(
+    script +
+    "\nwindow.__ipState = () => lastIpAnalysisResult; " +
+    "window.__ipEnvelope = () => lastIpAnalysisEnvelope;"
+  );
 
   const validIPv4 = [
     "0.0.0.0",
@@ -50,12 +58,16 @@ try {
     ["203.0.113.1", "Documentation"],
     ["198.18.0.1", "Benchmarking"],
     ["192.0.0.0", "IPv4 service continuity"],
+    ["192.0.0.7", "IPv4 service continuity"],
     ["192.0.0.8", "Dummy address"],
     ["192.0.0.9", "PCP anycast"],
     ["192.0.0.10", "TURN anycast"],
     ["192.0.0.11", "Unassigned protocol block"],
     ["192.0.0.170", "NAT64/DNS64 discovery"],
     ["192.0.0.171", "NAT64/DNS64 discovery"],
+    ["192.31.196.1", "AS112-v4 service"],
+    ["192.52.193.1", "AMT service"],
+    ["192.175.48.1", "Direct Delegation AS112 service"],
     ["192.88.99.1", "Deprecated 6to4 relay"],
     ["192.88.99.2", "6a44 relay anycast"],
     ["224.0.0.1", "Multicast"],
@@ -82,7 +94,8 @@ try {
     "fd12:3456:789a::1",
     "1:2:3:4:5:6:7:8",
     "::ffff:192.0.2.1",
-    "2001:db8:0:0:0:0:192.0.2.1"
+    "2001:db8:0:0:0:0:192.0.2.1",
+    "ffff:ffff:ffff:ffff:ffff:ffff:255.255.255.255"
   ];
   const invalidIPv6 = [
     "",
@@ -130,7 +143,7 @@ try {
     ["2001:20::1", "ORCHIDv2"],
     ["2001:30::1", "Drone Remote ID"],
     ["3fff::1", "Documentation"],
-    ["2620:4f:8000::1", "Global/Public"],
+    ["2620:4f:8000::1", "Direct Delegation AS112 service"],
     ["5f00::1", "Segment-routing SID"],
     ["2001:db8::1", "Documentation"],
     ["2001:0db8:0:0:0:0:0:1", "Documentation"],
@@ -149,6 +162,19 @@ try {
   ipInput.value = "fe90::1";
   analyzeButton.click();
   assert.match(result.textContent, /Link-local/);
+  assert.equal(window.__ipEnvelope().tool, "ip-analyzer");
+  assert.equal(window.__ipEnvelope().status, "success");
+  assert.equal(window.__ipEnvelope().data.scope, "Link-local");
+  assert.equal(
+    window.AbudiToolContracts.isResult(window.__ipEnvelope(), "ip-analyzer"),
+    true
+  );
+
+  // Surrounding whitespace remains accepted, as it was before contract adoption.
+  ipInput.value = "  8.8.8.8  ";
+  analyzeButton.click();
+  assert.equal(window.__ipEnvelope().status, "success");
+  assert.equal(window.__ipEnvelope().data.input, "8.8.8.8");
 
   ipInput.value = "2001:db8::1";
   analyzeButton.click();
@@ -157,6 +183,43 @@ try {
   ipInput.value = "not-an-ip";
   analyzeButton.click();
   assert.match(result.textContent, /Invalid IP address/);
+  assert.equal(window.__ipEnvelope().status, "failure");
+  assert.equal(window.__ipEnvelope().error.code, "INVALID_IP_ADDRESS");
+  assert.equal(window.__ipEnvelope().error.category, "validation");
+  assert.equal(window.__ipState(), "");
+
+  // A required-input failure must invalidate an earlier successful report.
+  ipInput.value = "8.8.8.8";
+  analyzeButton.click();
+  assert.notEqual(window.__ipState(), "");
+  ipInput.value = "   ";
+  analyzeButton.click();
+  assert.match(result.textContent, /Please enter an IPv4 or IPv6 address first/);
+  assert.equal(window.__ipEnvelope().status, "failure");
+  assert.equal(window.__ipEnvelope().error.code, "INPUT_REQUIRED");
+  assert.equal(window.__ipState(), "");
+
+  ipInput.value = "f".repeat(46);
+  analyzeButton.click();
+  assert.match(result.textContent, /Invalid IP address/);
+  assert.equal(window.__ipEnvelope().error.code, "INVALID_IP_ADDRESS");
+  assert.equal(window.__ipState(), "");
+
+  // The compatibility path must clear a prior contract envelope.
+  window.AbudiToolContracts = undefined;
+  ipInput.value = "8.8.8.8";
+  window.analyzeIp();
+  assert.equal(window.__ipEnvelope(), null);
+  assert.notEqual(window.__ipState(), "");
+  ipInput.value = "not-an-ip";
+  window.analyzeIp();
+  assert.equal(window.__ipEnvelope(), null);
+  assert.equal(window.__ipState(), "");
+
+  window.clearIpAnalysisResult();
+  assert.equal(ipInput.value, "");
+  assert.equal(window.__ipEnvelope(), null);
+  assert.equal(window.__ipState(), "");
 
   // Regression guard: IANA special-purpose prefixes use longest-prefix matching.
   // Teredo is the full 2001::/32 prefix, not only 2001::/128.
