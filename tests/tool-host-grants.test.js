@@ -45,7 +45,7 @@ try{
  assert.equal(catalogue.evaluatePreflight("dns-intelligence").code,"HOST_GRANT_TOOL_UNKNOWN");
  assert.equal(catalogue.evaluatePreflight(null).code,"HOST_GRANT_REQUEST_INVALID");
  assert.equal(catalogue.evaluatePreflight("text-analyzer",["file.write"]).code,"HOST_GRANT_REQUEST_INVALID");
- assert.throws(()=>catalogue.evaluatePreflight("password-generator").requiredCapabilities.push("file.write"),TypeError);
+ assert.throws(()=>catalogue.evaluatePreflight("password-generator").requiredCapabilities.push("file.write"),error=>error&&error.name==="TypeError");
  registry.registerTool({id:"unreviewed-tool",title:"Unreviewed",category:"text",keywords:["test"],mode:"inline",privacy:"local"});
  assert.equal(catalogue.evaluatePreflight("unreviewed-tool").allowed,false);
  assert.equal(catalogue.evaluatePreflight("unreviewed-tool").code,"HOST_GRANT_CATALOGUE_ENTRY_MISSING");
