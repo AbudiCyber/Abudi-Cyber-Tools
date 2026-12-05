@@ -16,7 +16,7 @@ try {
   const registry = window.AbudiToolRegistry;
 
   assert.ok(registry);
-  assert.equal(registry.version, "1.0.0");
+  assert.equal(registry.version, "1.1.0");
   assert.equal(Object.isFrozen(registry), true);
   assert.equal(registry.listTools().length, 12);
   assert.equal(registry.listServices().length, 2);
@@ -26,6 +26,14 @@ try {
   assert.deepEqual(Array.from(registry.get("dns-intelligence").capabilities), ["network.dns", "crypto.digest"]);
   assert.deepEqual(Array.from(registry.get("clipboard").capabilities), ["clipboard.write"]);
   assert.deepEqual(Array.from(registry.get("password-generator").capabilities), ["crypto.random"]);
+  assert.deepEqual(Array.from(registry.get("text-analyzer").serviceDependencies), ["clipboard"]);
+  assert.deepEqual(Array.from(registry.get("domain-extractor").serviceDependencies), [
+    "dns-intelligence", "clipboard"
+  ]);
+  assert.equal(registry.listTools().every(tool =>
+    tool.serviceDependencies.includes("clipboard")
+  ), true, "Every built-in tool exposes its shared clipboard service dependency.");
+  assert.equal(Object.isFrozen(registry.get("domain-extractor").serviceDependencies), true);
   assert.equal(registry.get("not-registered"), null);
   assert.equal(Object.isFrozen(registry.listTools()), true);
   assert.equal(Object.isFrozen(registry.get("text-analyzer").keywords), true);
@@ -73,6 +81,32 @@ try {
       capabilities: ["ai.remote-inference"]
     }),
     error => error.message === "TOOL_REGISTRY_ENTRYPOINT_INVALID"
+  );
+
+  assert.throws(
+    () => registry.registerTool({
+      id: "missing-service-tool",
+      title: "Missing Service Tool",
+      category: "text",
+      keywords: ["service"],
+      mode: "inline",
+      privacy: "local",
+      serviceDependencies: ["not-registered-service"]
+    }),
+    error => error.message === "TOOL_REGISTRY_SERVICE_DEPENDENCY_UNKNOWN"
+  );
+
+  assert.throws(
+    () => registry.registerTool({
+      id: "duplicate-service-dependency",
+      title: "Duplicate Dependency",
+      category: "text",
+      keywords: ["service"],
+      mode: "inline",
+      privacy: "local",
+      serviceDependencies: ["clipboard", "clipboard"]
+    }),
+    error => error.message === "TOOL_REGISTRY_SERVICE_DEPENDENCY_DUPLICATE"
   );
 
   assert.throws(

@@ -26,6 +26,18 @@ A future module using `mode: "module"` must provide a unique stable ID and categ
 
 The registry stores metadata; it does not yet load or execute module code. A module entrypoint is not automatically trusted merely because it was registered.
 
+## Shared service dependencies
+
+Tools declare `serviceDependencies` separately from direct capabilities. The registry validates each dependency against a service that is already registered, rejects unknown or duplicate service IDs, and freezes the dependency list. This records integration requirements without coupling one tool to another tool's implementation.
+
+Current built-in declarations:
+
+- Every built-in tool depends on the shared `clipboard` service.
+- `domain-extractor` additionally depends on `dns-intelligence`.
+- Service registration happens before tool registration, so invalid dependency references fail during registry construction or module registration.
+
+This remains a metadata and preflight contract. It does not yet inject service implementations or enforce runtime access; that belongs to a later, separately tested execution layer.
+
 ## Security boundary
 
 The current policy is a **cooperative in-process gate** for trusted first-party modules. The capability context only exposes the granted, declared provider functions. JavaScript running in the same page can still access browser globals directly; this mechanism is not a security sandbox and must not be used to execute untrusted third-party code.

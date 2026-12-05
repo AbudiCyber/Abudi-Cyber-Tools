@@ -3,7 +3,7 @@
 (() => {
   "use strict";
 
-  const VERSION = "1.0.0";
+  const VERSION = "1.1.0";
   const ID_PATTERN = /^[a-z][a-z0-9-]{1,63}$/;
   const capabilityPolicy = window.AbudiToolCapabilityPolicy;
   if (typeof capabilityPolicy?.validateDeclaration !== "function") {
@@ -78,6 +78,28 @@
     return Object.freeze(normalized);
   }
 
+  function normalizeServiceDependencies(value) {
+    if (value === undefined) return Object.freeze([]);
+    if (!Array.isArray(value) || value.length > services.size) {
+      throw new TypeError("TOOL_REGISTRY_SERVICE_DEPENDENCIES_INVALID");
+    }
+
+    const normalized = [];
+    const seen = new Set();
+    for (const dependency of value) {
+      const id = assertId(dependency);
+      if (seen.has(id)) {
+        throw new TypeError("TOOL_REGISTRY_SERVICE_DEPENDENCY_DUPLICATE");
+      }
+      if (!services.has(id)) {
+        throw new TypeError("TOOL_REGISTRY_SERVICE_DEPENDENCY_UNKNOWN");
+      }
+      seen.add(id);
+      normalized.push(id);
+    }
+    return Object.freeze(normalized);
+  }
+
   function registerTool(definition) {
     assertRecord(definition, "TOOL_REGISTRY_TOOL_INVALID");
     const id = assertId(definition.id);
@@ -96,6 +118,7 @@
       privacy,
       definition.capabilities === undefined ? [] : definition.capabilities
     );
+    const serviceDependencies = normalizeServiceDependencies(definition.serviceDependencies);
 
     if (!title || title.length > 80 || !category) {
       throw new TypeError(category ? "TOOL_REGISTRY_TOOL_INVALID" : "TOOL_REGISTRY_CATEGORY_UNKNOWN");
@@ -105,7 +128,8 @@
     }
 
     const descriptor = {
-      id, kind: "tool", title, category: categoryId, keywords, mode, privacy, capabilities
+      id, kind: "tool", title, category: categoryId, keywords, mode, privacy,
+      capabilities, serviceDependencies
     };
 
     if (mode === "page") {
@@ -265,21 +289,22 @@
   registerCategory({ id: "validation", label: "Validation", heading: "Validation Tools", icon: "📧", order: 50 });
 
   const builtInTools = [
-    { id: "text-analyzer", title: "Text Analyzer Pro", category: "text", mode: "inline", privacy: "local", keywords: ["text", "analyzer", "analysis", "words", "characters", "symbols", "lines", "spaces"] },
-    { id: "base64", title: "Base64 Encoder / Decoder Pro", category: "text", mode: "inline", privacy: "local", keywords: ["base64", "encoder", "decoder", "encode", "decode", "text", "unicode"] },
-    { id: "password-checker", title: "Password Quality Check", category: "password", mode: "inline", privacy: "local", keywords: ["password", "checker", "quality", "length", "passphrase", "security"] },
-    { id: "password-generator", title: "Password Generator Pro", category: "password", mode: "inline", privacy: "local", capabilities: ["crypto.random"], keywords: ["password", "generator", "random", "symbols", "numbers", "uppercase", "lowercase"] },
-    { id: "link-analyzer", title: "Link Analyzer Pro", category: "web", mode: "inline", privacy: "local", keywords: ["link", "analyzer", "url", "domain", "status", "protocol", "hostname", "path", "query"] },
-    { id: "url-parser", title: "URL Parser Pro", category: "web", mode: "inline", privacy: "local", keywords: ["url", "parser", "analyze", "protocol", "hostname", "pathname", "query", "hash", "params"] },
-    { id: "domain-extractor", title: "Domain Extractor Pro", category: "web", mode: "page", route: "domain-extractor.html", privacy: "external-request", capabilities: ["network.dns", "crypto.digest"], keywords: ["domain", "extractor", "hostname", "protocol", "port", "path", "query", "fragment", "url", "dns", "dnssec"] },
-    { id: "url-codec", title: "URL Encoder / Decoder Pro", category: "web", mode: "inline", privacy: "local", keywords: ["url", "encoder", "decoder", "encode", "decode", "percent", "encoding", "decodeuricomponent", "encodeuricomponent", "query", "component"] },
-    { id: "ip-analyzer", title: "IP Analyzer Pro", category: "web", mode: "inline", privacy: "local", keywords: ["ip", "analyzer", "ipv4", "ipv6", "public", "private", "loopback", "network", "address"] },
-    { id: "hash-generator", title: "Hash Generator Pro", category: "hash", mode: "inline", privacy: "local", capabilities: ["crypto.digest"], keywords: ["hash", "generator", "sha", "sha-1", "sha-256", "digest", "text", "checksum"] },
-    { id: "file-hash-checker", title: "File Hash Checker Pro", category: "hash", mode: "inline", privacy: "local", capabilities: ["file.read", "crypto.digest"], keywords: ["file", "hash", "checker", "sha-256", "checksum", "integrity", "report"] },
-    { id: "email-validator", title: "Email Format Checker", category: "validation", mode: "inline", privacy: "local", keywords: ["email", "format", "checker", "validate", "address", "mail", "syntax", "domain", "valid", "invalid"] }
+    { id: "text-analyzer", title: "Text Analyzer Pro", category: "text", mode: "inline", privacy: "local", serviceDependencies: ["clipboard"], keywords: ["text", "analyzer", "analysis", "words", "characters", "symbols", "lines", "spaces"] },
+    { id: "base64", title: "Base64 Encoder / Decoder Pro", category: "text", mode: "inline", privacy: "local", serviceDependencies: ["clipboard"], keywords: ["base64", "encoder", "decoder", "encode", "decode", "text", "unicode"] },
+    { id: "password-checker", title: "Password Quality Check", category: "password", mode: "inline", privacy: "local", serviceDependencies: ["clipboard"], keywords: ["password", "checker", "quality", "length", "passphrase", "security"] },
+    { id: "password-generator", title: "Password Generator Pro", category: "password", mode: "inline", privacy: "local", capabilities: ["crypto.random"], serviceDependencies: ["clipboard"], keywords: ["password", "generator", "random", "symbols", "numbers", "uppercase", "lowercase"] },
+    { id: "link-analyzer", title: "Link Analyzer Pro", category: "web", mode: "inline", privacy: "local", serviceDependencies: ["clipboard"], keywords: ["link", "analyzer", "url", "domain", "status", "protocol", "hostname", "path", "query"] },
+    { id: "url-parser", title: "URL Parser Pro", category: "web", mode: "inline", privacy: "local", serviceDependencies: ["clipboard"], keywords: ["url", "parser", "analyze", "protocol", "hostname", "pathname", "query", "hash", "params"] },
+    { id: "domain-extractor", title: "Domain Extractor Pro", category: "web", mode: "page", route: "domain-extractor.html", privacy: "external-request", capabilities: ["network.dns", "crypto.digest"], serviceDependencies: ["dns-intelligence", "clipboard"], keywords: ["domain", "extractor", "hostname", "protocol", "port", "path", "query", "fragment", "url", "dns", "dnssec"] },
+    { id: "url-codec", title: "URL Encoder / Decoder Pro", category: "web", mode: "inline", privacy: "local", serviceDependencies: ["clipboard"], keywords: ["url", "encoder", "decoder", "encode", "decode", "percent", "encoding", "decodeuricomponent", "encodeuricomponent", "query", "component"] },
+    { id: "ip-analyzer", title: "IP Analyzer Pro", category: "web", mode: "inline", privacy: "local", serviceDependencies: ["clipboard"], keywords: ["ip", "analyzer", "ipv4", "ipv6", "public", "private", "loopback", "network", "address"] },
+    { id: "hash-generator", title: "Hash Generator Pro", category: "hash", mode: "inline", privacy: "local", capabilities: ["crypto.digest"], serviceDependencies: ["clipboard"], keywords: ["hash", "generator", "sha", "sha-1", "sha-256", "digest", "text", "checksum"] },
+    { id: "file-hash-checker", title: "File Hash Checker Pro", category: "hash", mode: "inline", privacy: "local", capabilities: ["file.read", "crypto.digest"], serviceDependencies: ["clipboard"], keywords: ["file", "hash", "checker", "sha-256", "checksum", "integrity", "report"] },
+    { id: "email-validator", title: "Email Format Checker", category: "validation", mode: "inline", privacy: "local", serviceDependencies: ["clipboard"], keywords: ["email", "format", "checker", "validate", "address", "mail", "syntax", "domain", "valid", "invalid"] }
   ];
 
-  builtInTools.forEach(registerTool);
+  // Register shared services before tools so dependency references are
+  // validated against an existing, immutable service catalogue.
   registerService({
     id: "dns-intelligence", title: "DNS Intelligence", privacy: "external-request",
     capabilities: ["network.dns", "crypto.digest"]
@@ -288,6 +313,8 @@
     id: "clipboard", title: "Clipboard Service", privacy: "local",
     capabilities: ["clipboard.write"]
   });
+
+  builtInTools.forEach(registerTool);
 
   window.AbudiToolRegistry = Object.freeze({
     version: VERSION,
