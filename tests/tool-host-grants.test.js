@@ -49,5 +49,36 @@ try{
  registry.registerTool({id:"unreviewed-tool",title:"Unreviewed",category:"text",keywords:["test"],mode:"inline",privacy:"local"});
  assert.equal(catalogue.evaluatePreflight("unreviewed-tool").allowed,false);
  assert.equal(catalogue.evaluatePreflight("unreviewed-tool").code,"HOST_GRANT_CATALOGUE_ENTRY_MISSING");
+ assert.deepEqual(Object.keys(catalogue).sort(), ["evaluatePreflight","mode","version"]);
+ function evaluateAgainstFakeRegistry(toolCapabilities, serviceResolution) {
+  const isolated = new JSDOM("", {runScripts:"outside-only",url:"https://example.test/"});
+  try {
+   isolated.window.eval(policySource);
+   isolated.window.AbudiToolRegistry = {
+    listTools: () => Object.keys(expected).map(id => ({id})),
+    get: id => id === "password-generator" ? {id,kind:"tool",capabilities:toolCapabilities} : {id,kind:"tool",capabilities:[]},
+    resolveServiceContracts: () => serviceResolution
+   };
+   isolated.window.eval(grantSource);
+   return isolated.window.AbudiToolHostGrantCatalogue.evaluatePreflight("password-generator");
+  } finally { isolated.window.close(); }
+ }
+ const missingCapability = evaluateAgainstFakeRegistry(["crypto.random","file.write"], {
+  status:"contracts-compatible",services:[{id:"clipboard",capabilities:["clipboard.write"]}]
+ });
+ assert.equal(missingCapability.allowed,false);
+ assert.equal(missingCapability.code,"HOST_GRANT_CAPABILITY_NOT_APPROVED");
+ assert.deepEqual(Array.from(missingCapability.missingCapabilities),["file.write"]);
+ const staleApproval = evaluateAgainstFakeRegistry([], {
+  status:"contracts-compatible",services:[{id:"clipboard",capabilities:["clipboard.write"]}]
+ });
+ assert.equal(staleApproval.allowed,false);
+ assert.equal(staleApproval.code,"HOST_GRANT_STALE_APPROVAL");
+ assert.deepEqual(Array.from(staleApproval.staleCapabilities),["crypto.random"]);
+ const unavailableDependency = evaluateAgainstFakeRegistry(["crypto.random"], {
+  status:"dependency-unavailable",services:[]
+ });
+ assert.equal(unavailableDependency.allowed,false);
+ assert.equal(unavailableDependency.code,"HOST_GRANT_SERVICE_CONTRACT_INVALID");
  console.log("Host grant catalogue regression test: PASS");
 }finally{dom.window.close();}
