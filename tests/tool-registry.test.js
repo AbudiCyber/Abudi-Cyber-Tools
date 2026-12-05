@@ -7,7 +7,7 @@ const root = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const source = fs.readFileSync(path.join(root, "tool-registry-v1-0.js"), "utf8");
 const policySource = fs.readFileSync(path.join(root, "tool-capability-policy-v1-0.js"), "utf8");
-assert.match(html, /tool-capability-policy-v1-0\\.js\\?v=capability-policy-1-1-0/);
+assert.ok(html.includes("tool-capability-policy-v1-0.js?v=capability-policy-1-1-0"));
 const dom = new JSDOM(html, { runScripts: "outside-only", url: "https://example.test/" });
 
 try {
