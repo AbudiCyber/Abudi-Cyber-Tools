@@ -20,13 +20,14 @@
     "test:dnssec-nsec3-hash-range": "node tests/domain-dnssec-nsec3-hash-range.test.js",
     "test:dnssec-nsec3-param-consistency": "node tests/domain-dnssec-nsec3-param-consistency.test.js",
     "test:tool-contracts": "node tests/tool-contracts.test.js",
-    "test:all": "npm run test:capability-policy && npm run test:tool-registry && npm run test:host-grants && npm run test:tool-contracts && npm run test:domain-extractor && npm run test:domain-dns && npm run test:dnssec-ds-dnskey-matching && npm run test:dnssec-name-contract && npm run test:dnssec-nsec-coverage && npm run test:dnssec-nsec3-hash-range && npm run test:dnssec-nsec3-param-consistency && npm run test:password-security && npm run test:output-escaping && npm run test:ip-analyzer && npm run test:file-hash-checker && npm run test:hash-generator && npm run test:email-validator && npm run test:link-analyzer && npm run test:text-analyzer && npm run test:base64-integrity && npm run test:url-codec-integrity && npm run test:url-parser-security && npm run test:clipboard",
+    "test:all": "npm run test:capability-policy && npm run test:tool-registry && npm run test:host-grants && npm run test:host-startup && npm run test:tool-contracts && npm run test:domain-extractor && npm run test:domain-dns && npm run test:dnssec-ds-dnskey-matching && npm run test:dnssec-name-contract && npm run test:dnssec-nsec-coverage && npm run test:dnssec-nsec3-hash-range && npm run test:dnssec-nsec3-param-consistency && npm run test:password-security && npm run test:output-escaping && npm run test:ip-analyzer && npm run test:file-hash-checker && npm run test:hash-generator && npm run test:email-validator && npm run test:link-analyzer && npm run test:text-analyzer && npm run test:base64-integrity && npm run test:url-codec-integrity && npm run test:url-parser-security && npm run test:clipboard",
     "test:clipboard": "node tests/clipboard-contract.test.js",
     "test:dnssec-ds-dnskey-matching": "node tests/domain-dnssec-ds-dnskey-matching.test.js",
     "test:dnssec-name-contract": "node tests/dnssec-name-canonicalization.test.js",
     "test:tool-registry": "node tests/tool-registry.test.js",
     "test:capability-policy": "node tests/tool-capability-policy.test.js",
-    "test:host-grants": "node tests/tool-host-grants.test.js"
+    "test:host-grants": "node tests/tool-host-grants.test.js",
+    "test:host-startup": "node tests/tool-host-startup.test.js"
   },
   "devDependencies": {
     "jsdom": "26.1.0"
