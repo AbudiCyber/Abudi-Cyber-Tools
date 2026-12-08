@@ -78,7 +78,13 @@
     return Object.freeze(normalized);
   }
 
-  function normalizeServiceDependencies(value) {
+  const PRIVACY_DISCLOSURE_LEVEL = Object.freeze({
+    local: 0,
+    "external-request": 1,
+    "remote-service": 2
+  });
+
+  function normalizeServiceDependencies(value, toolPrivacy) {
     if (value === undefined) return Object.freeze([]);
     if (!Array.isArray(value) || value.length > 32) {
       throw new TypeError("TOOL_REGISTRY_SERVICE_DEPENDENCIES_INVALID");
@@ -109,6 +115,12 @@
       if (service.apiVersion !== dependency.apiVersion) {
         throw new TypeError("TOOL_REGISTRY_SERVICE_API_VERSION_INCOMPATIBLE");
       }
+      if (
+        PRIVACY_DISCLOSURE_LEVEL[toolPrivacy] <
+        PRIVACY_DISCLOSURE_LEVEL[service.privacy]
+      ) {
+        throw new TypeError("TOOL_REGISTRY_SERVICE_PRIVACY_CONFLICT");
+      }
 
       seen.add(id);
       normalized.push(Object.freeze({ id, apiVersion: dependency.apiVersion }));
@@ -134,7 +146,7 @@
       privacy,
       definition.capabilities === undefined ? [] : definition.capabilities
     );
-    const serviceDependencies = normalizeServiceDependencies(definition.serviceDependencies);
+    const serviceDependencies = normalizeServiceDependencies(definition.serviceDependencies, privacy);
 
     if (!title || title.length > 80 || !category) {
       throw new TypeError(category ? "TOOL_REGISTRY_TOOL_INVALID" : "TOOL_REGISTRY_CATEGORY_UNKNOWN");
