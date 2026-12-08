@@ -1,4 +1,21 @@
 // Abudi Cyber Tools v1.8.3 - Browser-only tool logic
+(() => {
+  const startup = window.AbudiToolHostStartup;
+  const pageToolIds = startup?.pageToolIds;
+  const expectedToolIds = Array.from(
+    document.querySelectorAll(".tool-card"),
+    card => card.dataset?.toolId
+  );
+  if (
+    startup?.status !== "ready" ||
+    startup.mode !== "metadata-preflight-only" ||
+    !Array.isArray(pageToolIds) ||
+    pageToolIds.length !== expectedToolIds.length ||
+    pageToolIds.some((id, index) => id !== expectedToolIds[index])
+  ) {
+    throw new Error("TOOL_HOST_STARTUP_NOT_READY");
+  }
+})();
 
 // ===== DOM Helpers =====
 const $ = id => document.getElementById(id);
