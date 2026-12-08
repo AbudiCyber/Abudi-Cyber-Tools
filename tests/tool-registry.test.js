@@ -167,6 +167,58 @@ try {
 
   assert.throws(
     () => registry.registerTool({
+      id: "local-tool-external-service",
+      title: "Local Tool with External Service",
+      category: "text",
+      keywords: ["privacy"],
+      mode: "inline",
+      privacy: "local",
+      serviceDependencies: [{ id: "dns-intelligence", apiVersion: 1 }]
+    }),
+    error => error.message === "TOOL_REGISTRY_SERVICE_PRIVACY_CONFLICT"
+  );
+
+  registry.registerService({
+    id: "remote-ai-service",
+    title: "Remote AI Service",
+    privacy: "remote-service",
+    version: "1.0.0",
+    apiVersion: 1,
+    capabilities: ["ai.remote-inference"]
+  });
+
+  assert.throws(
+    () => registry.registerTool({
+      id: "external-tool-remote-service",
+      title: "External Tool with Remote Service",
+      category: "text",
+      keywords: ["privacy"],
+      mode: "inline",
+      privacy: "external-request",
+      capabilities: ["network.dns"],
+      serviceDependencies: [{ id: "remote-ai-service", apiVersion: 1 }]
+    }),
+    error => error.message === "TOOL_REGISTRY_SERVICE_PRIVACY_CONFLICT"
+  );
+
+  const remoteTool = registry.registerTool({
+    id: "remote-tool-external-dependency",
+    title: "Remote Tool with External Dependency",
+    category: "text",
+    keywords: ["privacy"],
+    mode: "inline",
+    privacy: "remote-service",
+    capabilities: ["ai.remote-inference"],
+    serviceDependencies: [{ id: "dns-intelligence", apiVersion: 1 }]
+  });
+  assert.deepEqual(
+    Array.from(remoteTool.serviceDependencies, dependency => dependency.id),
+    ["dns-intelligence"],
+    "A remote-service declaration may disclose a lower-level external-request dependency."
+  );
+
+  assert.throws(
+    () => registry.registerTool({
       id: "incompatible-service-api",
       title: "Incompatible Service API",
       category: "text",
