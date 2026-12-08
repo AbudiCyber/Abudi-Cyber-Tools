@@ -8,6 +8,8 @@ const root = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const script = fs.readFileSync(path.join(root, "script.js"), "utf8");
 const registrySource = fs.readFileSync(path.join(root, "tool-registry-v1-0.js"), "utf8");
+const hostGrantsSource = fs.readFileSync(path.join(root, "tool-host-grants-v1-0.js"), "utf8");
+const hostStartupSource = fs.readFileSync(path.join(root, "tool-host-startup-v1-0.js"), "utf8");
 const capabilityPolicySource = fs.readFileSync(path.join(root, "tool-capability-policy-v1-0.js"), "utf8");
 const contractsSource = fs.readFileSync(path.join(root, "tool-contracts-v1-9.js"), "utf8");
 
@@ -18,6 +20,8 @@ async function main() {
     window.TextEncoder = TextEncoder;
     window.eval(capabilityPolicySource);
 window.eval(registrySource);
+  window.eval(hostGrantsSource);
+  window.eval(hostStartupSource);
     window.eval(contractsSource);
     const input = window.document.getElementById("hashInput");
     const algorithm = window.document.getElementById("hashType");
