@@ -21,9 +21,13 @@ function loadHostStack(window) {
 }
 
 function assertScriptOrder(html, expected) {
+  const sources = Array.from(
+    html.matchAll(/<script\\b[^>]*\\bsrc=["']([^"']+)["'][^>]*>/gi),
+    match => match[1].split("?")[0]
+  );
   let previous = -1;
   for (const file of expected) {
-    const index = html.indexOf(file);
+    const index = sources.findIndex(source => source.endsWith(file));
     assert.ok(index > previous, file + " must load after the previous host dependency.");
     previous = index;
   }
@@ -142,7 +146,7 @@ assertScriptOrder(domainHtml, [
     window.document.querySelector('[data-tool-id="base64"]').dataset.category = "password";
     assert.throws(
       () => window.eval(startupSource),
-      error => error.message === "TOOL_HOST_STARTUP_DOM_INVALID"
+      error => error.message === "TOOL_REGISTRY_CARD_CATEGORY_MISMATCH"
     );
     assert.equal(window.AbudiToolHostStartup, undefined);
   } finally {
