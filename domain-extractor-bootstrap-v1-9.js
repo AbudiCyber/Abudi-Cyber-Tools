@@ -2,7 +2,7 @@
 (() => {
   "use strict";
 
-  const CACHE_VERSION = "1-9-46";
+  const CACHE_VERSION = "1-9-47";
 
   const files = [
     "domain-extractor-errors-v1-9.js",
@@ -86,6 +86,17 @@
   }
 
   async function start() {
+    const hostStartup = window.AbudiToolHostStartup;
+    if (
+      hostStartup?.status !== "ready" ||
+      hostStartup.mode !== "metadata-preflight-only" ||
+      !Array.isArray(hostStartup.pageToolIds) ||
+      hostStartup.pageToolIds.length !== 1 ||
+      hostStartup.pageToolIds[0] !== "domain-extractor"
+    ) {
+      throw new Error("TOOL_HOST_STARTUP_NOT_READY");
+    }
+
     for (const file of files) {
       await load(file);
     }
@@ -95,7 +106,7 @@
   }
 
   window.AbudiDomainBootstrap = Object.freeze({
-    version: "1.10.4",
+    version: "1.10.5",
     start,
     load
   });
