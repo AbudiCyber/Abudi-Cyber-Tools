@@ -22,7 +22,7 @@ function loadHostStack(window) {
 
 function assertScriptOrder(html, expected) {
   const sources = Array.from(
-    html.matchAll(/<script\\b[^>]*\\bsrc=["']([^"']+)["'][^>]*>/gi),
+    html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi),
     match => match[1].split("?")[0]
   );
   let previous = -1;
