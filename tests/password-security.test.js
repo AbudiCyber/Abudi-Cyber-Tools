@@ -8,6 +8,8 @@ const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const script = fs.readFileSync(path.join(root, "script.js"), "utf8");
 const shell = fs.readFileSync(path.join(root, "shell-text-password-1-8-3.js"), "utf8");
 const registrySource = fs.readFileSync(path.join(root, "tool-registry-v1-0.js"), "utf8");
+const hostGrantsSource = fs.readFileSync(path.join(root, "tool-host-grants-v1-0.js"), "utf8");
+const hostStartupSource = fs.readFileSync(path.join(root, "tool-host-startup-v1-0.js"), "utf8");
 const capabilityPolicySource = fs.readFileSync(path.join(root, "tool-capability-policy-v1-0.js"), "utf8");
 const contractsSource = fs.readFileSync(path.join(root, "tool-contracts-v1-9.js"), "utf8");
 
@@ -32,6 +34,8 @@ window.crypto.getRandomValues = array => {
 window.Math.random = () => { throw new Error("Math.random must not be used for password generation"); };
 window.eval(capabilityPolicySource);
 window.eval(registrySource);
+  window.eval(hostGrantsSource);
+  window.eval(hostStartupSource);
 window.eval(contractsSource);
 window.eval(
   script +
@@ -134,6 +138,8 @@ const failureWindow = failureDom.window;
 failureWindow.crypto.getRandomValues = () => { throw new Error("CRYPTO_UNAVAILABLE"); };
 failureWindow.eval(capabilityPolicySource);
 failureWindow.eval(registrySource);
+failureWindow.eval(hostGrantsSource);
+failureWindow.eval(hostStartupSource);
 failureWindow.eval(script);
 failureWindow.document.getElementById("generatePasswordBtn").click();
 const failureResult = failureWindow.document.getElementById("passwordGeneratorResult").textContent;
