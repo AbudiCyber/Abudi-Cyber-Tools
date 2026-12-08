@@ -91,16 +91,16 @@ function waitFor(condition, timeout = 5000) {
     );
 
     assert.ok(window.AbudiDomainBootstrap);
-    assert.equal(window.AbudiDomainBootstrap.version, "1.10.4");
+    assert.equal(window.AbudiDomainBootstrap.version, "1.10.5");
     assert.equal(
       window.document.querySelector('script[src^="domain-extractor-bootstrap-v1-9.js"]').getAttribute("src"),
-      "domain-extractor-bootstrap-v1-9.js?v=1-9-46",
+      "domain-extractor-bootstrap-v1-9.js?v=1-9-47",
       "The bootstrap entry point must carry the current cache version."
     );
     assert.equal(
       Array.from(window.document.querySelectorAll("script[src]"))
         .filter(script => script.src.includes("domain-extractor-") && script.src.includes("?v="))
-        .every(script => new URL(script.src).searchParams.get("v") === "1-9-46"),
+        .every(script => new URL(script.src).searchParams.get("v") === "1-9-47"),
       true,
       "Every dynamically loaded module must use the same cache version."
     );
