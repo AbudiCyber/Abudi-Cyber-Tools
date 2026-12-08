@@ -201,22 +201,6 @@ try {
     error => error.message === "TOOL_REGISTRY_SERVICE_PRIVACY_CONFLICT"
   );
 
-  const remoteTool = registry.registerTool({
-    id: "remote-tool-external-dependency",
-    title: "Remote Tool with External Dependency",
-    category: "text",
-    keywords: ["privacy"],
-    mode: "inline",
-    privacy: "remote-service",
-    capabilities: ["ai.remote-inference"],
-    serviceDependencies: [{ id: "dns-intelligence", apiVersion: 1 }]
-  });
-  assert.deepEqual(
-    Array.from(remoteTool.serviceDependencies, dependency => dependency.id),
-    ["dns-intelligence"],
-    "A remote-service declaration may disclose a lower-level external-request dependency."
-  );
-
   assert.throws(
     () => registry.registerTool({
       id: "incompatible-service-api",
@@ -336,6 +320,24 @@ try {
   assert.throws(
     () => registry.validateDom(window.document),
     error => error.message === "TOOL_REGISTRY_CARD_DUPLICATE"
+  );
+
+  // Add the valid privacy hierarchy fixture after DOM/catalogue invariants,
+  // so it cannot accidentally invalidate the earlier card-count assertions.
+  const remoteTool = registry.registerTool({
+    id: "remote-tool-external-dependency",
+    title: "Remote Tool with External Dependency",
+    category: "text",
+    keywords: ["privacy"],
+    mode: "inline",
+    privacy: "remote-service",
+    capabilities: ["ai.remote-inference"],
+    serviceDependencies: [{ id: "dns-intelligence", apiVersion: 1 }]
+  });
+  assert.deepEqual(
+    Array.from(remoteTool.serviceDependencies, dependency => dependency.id),
+    ["dns-intelligence"],
+    "A remote-service declaration may disclose a lower-level external-request dependency."
   );
 } finally {
   dom.window.close();
