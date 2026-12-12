@@ -1984,7 +1984,7 @@ function response(payload, options = {}) {
   assert.equal(mixedNsecNsec3Result.nsecCoverage.proofComplete, false);
   assert.equal(mixedNsecNsec3Result.nsec3ParameterConsistency.status, "nsec3param-mismatch");
   assert.equal(mixedNsecNsec3Result.nsec3StructuralAnalysisBlocked, true);
-  assert.equal(mixedNsecNsec3Result.nsec3Coverage, undefined);
+  assert.equal(mixedNsecNsec3Result.nsec3Coverage, null);
   assert.equal(mixedNsecNsec3Result.resolverAuthenticatedData, true);
   assert.equal(mixedNsecNsec3Result.dnssecValidation, "not-performed");
   assert.doesNotMatch(
