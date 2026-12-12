@@ -1942,6 +1942,56 @@ function response(payload, options = {}) {
     /NSEC interval match \(structural, unverified\)/
   );
 
+  // Cross-engine isolation: a valid-looking NSEC interval must not turn a
+  // mismatched NSEC3 parameter chain into a DNSSEC trust decision.
+  const mixedNsecNsec3ParameterConflict = await service.lookup("missing.example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      AD: true,
+      Question: [{ name: "missing.example.com.", type: 1 }],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "a.example.com.",
+          type: 47,
+          TTL: 300,
+          data: "z.example.com. A NS SOA RRSIG NSEC DNSKEY"
+        },
+        {
+          name: "example.com.",
+          type: 51,
+          TTL: 300,
+          data: "1 0 13 AABBCCDD"
+        },
+        {
+          name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.com.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA RRSIG"
+        }
+      ]
+    })
+  });
+  const mixedNsecNsec3Result = mixedNsecNsec3ParameterConflict.results[0];
+  assert.equal(mixedNsecNsec3Result.nsecCoverage.status, "covered");
+  assert.equal(mixedNsecNsec3Result.nsecCoverage.cryptographicallyValidated, false);
+  assert.equal(mixedNsecNsec3Result.nsecCoverage.proofComplete, false);
+  assert.equal(mixedNsecNsec3Result.nsec3ParameterConsistency.status, "nsec3param-mismatch");
+  assert.equal(mixedNsecNsec3Result.nsec3StructuralAnalysisBlocked, true);
+  assert.equal(mixedNsecNsec3Result.nsec3Coverage, undefined);
+  assert.equal(mixedNsecNsec3Result.resolverAuthenticatedData, true);
+  assert.equal(mixedNsecNsec3Result.dnssecValidation, "not-performed");
+  assert.doesNotMatch(
+    service.format(mixedNsecNsec3ParameterConflict),
+    /DNSSEC validation: (?:valid|secure)|cryptographically validated: yes/i
+  );
+
   const nsec3AmbiguousNextCloserNxdomain = await service.lookup("alpha.beta.example.com", {
     types: ["A"],
     fetchImpl: async () => response({
