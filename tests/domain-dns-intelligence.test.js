@@ -1992,6 +1992,73 @@ function response(payload, options = {}) {
     /DNSSEC validation: (?:valid|secure)|cryptographically validated: yes/i
   );
 
+  // Cross-engine zone isolation: NSEC and NSEC3 evidence associated with
+  // different SOA zones must not be combined into a denial-of-existence result.
+  const mixedNsecNsec3ZoneConflict = await service.lookup("missing.example.com", {
+    types: ["A"],
+    fetchImpl: async () => response({
+      Status: 3,
+      AD: true,
+      Question: [{ name: "missing.example.com.", type: 1 }],
+      Authority: [
+        {
+          name: "example.com.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.com. hostmaster.example.com. 1 3600 600 86400 300"
+        },
+        {
+          name: "example.net.",
+          type: 6,
+          TTL: 300,
+          data: "ns.example.net. hostmaster.example.net. 1 3600 600 86400 300"
+        },
+        {
+          name: "a.example.com.",
+          type: 47,
+          TTL: 300,
+          data: "z.example.com. A NS SOA RRSIG NSEC DNSKEY"
+        },
+        {
+          name: "example.net.",
+          type: 51,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD"
+        },
+        {
+          name: "OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G.example.net.",
+          type: 50,
+          TTL: 300,
+          data: "1 0 12 AABBCCDD OOIS0F53AMKE3K6DNGIOS5KLBLT6IK7G NS SOA RRSIG"
+        }
+      ]
+    })
+  });
+  const mixedNsecNsec3ZoneResult = mixedNsecNsec3ZoneConflict.results[0];
+  assert.equal(mixedNsecNsec3ZoneResult.nsecCoverage.status, "ambiguous-zone-context");
+  assert.equal(mixedNsecNsec3ZoneResult.nsecCoverage.reason, "NSEC_SOA_ZONE_APEX_CONFLICT");
+  assert.equal(mixedNsecNsec3ZoneResult.nsecCoverage.zoneApex, null);
+  assert.equal(
+    mixedNsecNsec3ZoneResult.nsec3ParameterConsistency.status,
+    "ambiguous-zone-context"
+  );
+  assert.equal(
+    mixedNsecNsec3ZoneResult.nsec3ParameterConsistency.parameterAgreement,
+    "not-assessable"
+  );
+  assert.equal(
+    mixedNsecNsec3ZoneResult.nsec3ParameterConsistency.reason,
+    "SOA_ZONE_APEX_OR_RDATA_CONFLICT"
+  );
+  assert.equal(mixedNsecNsec3ZoneResult.nsec3StructuralAnalysisBlocked, true);
+  assert.equal(mixedNsecNsec3ZoneResult.nsec3Coverage, null);
+  assert.equal(mixedNsecNsec3ZoneResult.resolverAuthenticatedData, true);
+  assert.equal(mixedNsecNsec3ZoneResult.dnssecValidation, "not-performed");
+  assert.doesNotMatch(
+    service.format(mixedNsecNsec3ZoneConflict),
+    /DNSSEC validation: (?:valid|secure)|cryptographically validated: yes/i
+  );
+
   const nsec3AmbiguousNextCloserNxdomain = await service.lookup("alpha.beta.example.com", {
     types: ["A"],
     fetchImpl: async () => response({
