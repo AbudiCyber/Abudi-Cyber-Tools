@@ -2036,7 +2036,7 @@ function response(payload, options = {}) {
   });
   const mixedNsecNsec3ZoneResult = mixedNsecNsec3ZoneConflict.results[0];
   assert.equal(mixedNsecNsec3ZoneResult.nsecCoverage.status, "ambiguous-zone-context");
-  assert.equal(mixedNsecNsec3ZoneResult.nsecCoverage.reason, "NSEC_SOA_ZONE_APEX_CONFLICT");
+  assert.equal(mixedNsecNsec3ZoneResult.nsecCoverage.reason, "SOA_ZONE_APEX_CONFLICT");
   assert.equal(mixedNsecNsec3ZoneResult.nsecCoverage.zoneApex, null);
   assert.equal(
     mixedNsecNsec3ZoneResult.nsec3ParameterConsistency.status,
