@@ -20,7 +20,7 @@ assert.throws(() => parseDnssecTime("20230229000000"), /DNSSEC_RRSIG_TIME_VALUE_
 assert.throws(() => parseDnssecTime("20241301000000"), /DNSSEC_RRSIG_TIME_VALUE_INVALID/);
 assert.throws(() => parseDnssecTime("2024010100000"), /DNSSEC_RRSIG_TIME_FORMAT_INVALID/);
 assert.throws(() => parseDnssecTime("00000229000000"), /DNSSEC_RRSIG_TIME_VALUE_INVALID/);
-assert.throws(() => parseDnssecTime("00000101000000"), /DNSSEC_RRSIG_TIME_VALUE_INVALID/);
+assert.equal(parseDnssecTime("00010101000000"), 2288912640, "four-digit pre-epoch year maps to the 32-bit wire value");
 
 assert.equal(evaluateRrsigTime({ inception: 16, expiration: 32, now: 16 }).status, "time-valid");
 assert.equal(evaluateRrsigTime({ inception: 1, expiration: 16, now: 16 }).status, "time-valid", "expiration instant is inclusive");
