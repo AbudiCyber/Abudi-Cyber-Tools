@@ -13,12 +13,18 @@ assert.throws(() => compareSerial32(0, 0x100000000), /DNSSEC_SERIAL_VALUE_INVALI
 
 assert.equal(parseDnssecTime("19700101000000"), 0);
 assert.equal(parseDnssecTime("20000101000000"), 946684800);
+assert.equal(parseDnssecTime("19691231235959"), 0xFFFFFFFF);
+assert.equal(parseDnssecTime("21060207062815"), 0xFFFFFFFF);
+assert.equal(parseDnssecTime("21060207062816"), 0);
 assert.throws(() => parseDnssecTime("20230229000000"), /DNSSEC_RRSIG_TIME_VALUE_INVALID/);
 assert.throws(() => parseDnssecTime("20241301000000"), /DNSSEC_RRSIG_TIME_VALUE_INVALID/);
 assert.throws(() => parseDnssecTime("2024010100000"), /DNSSEC_RRSIG_TIME_FORMAT_INVALID/);
-assert.throws(() => parseDnssecTime("21060207062816"), /DNSSEC_RRSIG_TIME_OUT_OF_RANGE/);
+assert.throws(() => parseDnssecTime("00000229000000"), /DNSSEC_RRSIG_TIME_VALUE_INVALID/);
+assert.throws(() => parseDnssecTime("00000101000000"), /DNSSEC_RRSIG_TIME_VALUE_INVALID/);
 
 assert.equal(evaluateRrsigTime({ inception: 16, expiration: 32, now: 16 }).status, "time-valid");
+assert.equal(evaluateRrsigTime({ inception: 1, expiration: 16, now: 16 }).status, "time-valid", "expiration instant is inclusive");
+assert.equal(evaluateRrsigTime({ inception: 1, expiration: 16, now: 17 }).status, "expired");
 assert.equal(evaluateRrsigTime({ inception: 17, expiration: 32, now: 16 }).status, "not-yet-valid");
 assert.equal(evaluateRrsigTime({ inception: 1, expiration: 15, now: 16 }).status, "expired");
 assert.equal(evaluateRrsigTime({ inception: 0xFFFFFFF0, expiration: 0x20, now: 0x10 }).status, "time-valid");
