@@ -11,16 +11,18 @@ assert.equal(compareSerial32(0x80000000, 0), "undefined");
 assert.throws(() => compareSerial32(-1, 0), /DNSSEC_SERIAL_VALUE_INVALID/);
 assert.throws(() => compareSerial32(0, 0x100000000), /DNSSEC_SERIAL_VALUE_INVALID/);
 
-assert.equal(parseDnssecTime("19700101000000"), 0);
+assert.equal(parseDnssecTime("19700101000000", 0), 0);
 assert.equal(parseDnssecTime("20000101000000"), 946684800);
-assert.equal(parseDnssecTime("19691231235959"), 0xFFFFFFFF);
-assert.equal(parseDnssecTime("21060207062815"), 0xFFFFFFFF);
-assert.equal(parseDnssecTime("21060207062816"), 0);
+assert.equal(parseDnssecTime("19691231235959", 1765843200), 0xFFFFFFFF);
+assert.equal(parseDnssecTime("21060207062815", 2208988800), 0xFFFFFFFF);
+assert.equal(parseDnssecTime("21060207062816", 2208988800), 0);
 assert.throws(() => parseDnssecTime("20230229000000"), /DNSSEC_RRSIG_TIME_VALUE_INVALID/);
 assert.throws(() => parseDnssecTime("20241301000000"), /DNSSEC_RRSIG_TIME_VALUE_INVALID/);
 assert.throws(() => parseDnssecTime("2024010100000"), /DNSSEC_RRSIG_TIME_FORMAT_INVALID/);
 assert.throws(() => parseDnssecTime("00000229000000"), /DNSSEC_RRSIG_TIME_VALUE_INVALID/);
-assert.equal(parseDnssecTime("00010101000000"), 2288912640, "four-digit pre-epoch year maps to the 32-bit wire value");
+assert.throws(() => parseDnssecTime("00010101000000", 1765843200), /DNSSEC_RRSIG_TIME_OUT_OF_RANGE/);
+assert.throws(() => parseDnssecTime("21060207062816", 1765843200), /DNSSEC_RRSIG_TIME_OUT_OF_RANGE/);
+assert.throws(() => parseDnssecTime("19691231235959", 0x80000000), /DNSSEC_RRSIG_TIME_OUT_OF_RANGE/);
 
 assert.equal(evaluateRrsigTime({ inception: 16, expiration: 32, now: 16 }).status, "time-valid");
 assert.equal(evaluateRrsigTime({ inception: 1, expiration: 16, now: 16 }).status, "time-valid", "expiration instant is inclusive");
