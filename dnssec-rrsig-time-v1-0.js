@@ -27,6 +27,7 @@
   }
 
   function parseDnssecTime(value, now = Math.floor(Date.now() / 1000)) {
+    assertSerial(now, "DNSSEC_VALIDATION_TIME_INVALID");
     if (typeof value !== "string" || !/^\d{14}$/.test(value)) throw new Error("DNSSEC_RRSIG_TIME_FORMAT_INVALID");
     const year = Number(value.slice(0, 4));
     const month = Number(value.slice(4, 6));
