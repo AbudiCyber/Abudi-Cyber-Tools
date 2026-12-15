@@ -26,8 +26,16 @@
     return difference < HALF_RANGE ? "greater" : "less";
   }
 
+  function assertAbsoluteValidationTime(value) {
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new Error("DNSSEC_VALIDATION_TIME_INVALID");
+    }
+    return value;
+  }
+
   function parseDnssecTime(value, now = Math.floor(Date.now() / 1000)) {
-    assertSerial(now, "DNSSEC_VALIDATION_TIME_INVALID");
+    // Validator time is an absolute Unix timestamp, not a 32-bit wire serial.
+    assertAbsoluteValidationTime(now);
     if (typeof value !== "string" || !/^\d{14}$/.test(value)) throw new Error("DNSSEC_RRSIG_TIME_FORMAT_INVALID");
     const year = Number(value.slice(0, 4));
     const month = Number(value.slice(4, 6));
