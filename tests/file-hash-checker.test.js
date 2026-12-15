@@ -7,6 +7,11 @@ const { JSDOM } = require("jsdom");
 const root = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const script = fs.readFileSync(path.join(root, "script.js"), "utf8");
+const registrySource = fs.readFileSync(path.join(root, "tool-registry-v1-0.js"), "utf8");
+const hostGrantsSource = fs.readFileSync(path.join(root, "tool-host-grants-v1-0.js"), "utf8");
+const hostStartupSource = fs.readFileSync(path.join(root, "tool-host-startup-v1-0.js"), "utf8");
+const capabilityPolicySource = fs.readFileSync(path.join(root, "tool-capability-policy-v1-0.js"), "utf8");
+const contractsSource = fs.readFileSync(path.join(root, "tool-contracts-v1-9.js"), "utf8");
 
 function makeFile(name, content, type = "text/plain") {
   const bytes = Buffer.from(content);
@@ -34,6 +39,11 @@ async function main() {
 
   try {
     const { window } = dom;
+    window.eval(capabilityPolicySource);
+window.eval(registrySource);
+  window.eval(hostGrantsSource);
+  window.eval(hostStartupSource);
+    window.eval(contractsSource);
     const input = window.document.getElementById("fileHashInput");
     const result = window.document.getElementById("fileHashResult");
     const expectedHash = createHash("sha256").update("abc").digest("hex");
@@ -49,11 +59,22 @@ async function main() {
       }
     });
 
-    window.eval(script + `\nwindow.__testState = () => ({ lastFileHash, lastFileName, lastFileReport, maxBytes: FILE_HASH_MAX_BYTES });`);
+    window.eval(
+      script +
+      "\nwindow.__testState = () => ({ lastFileHash, lastFileName, lastFileReport, lastFileHashEnvelope, maxBytes: FILE_HASH_MAX_BYTES });"
+    );
 
     setSelectedFile(input, makeFile("sample.txt", "abc"));
     await window.generateFileHash();
     assert.equal(window.__testState().lastFileHash, expectedHash, "SHA-256 must match the known test vector.");
+    assert.equal(window.__testState().lastFileHashEnvelope.status, "success");
+    assert.equal(window.__testState().lastFileHashEnvelope.tool, "file-hash-checker");
+    assert.equal(window.__testState().lastFileHashEnvelope.data.algorithm, "SHA-256");
+    assert.equal(window.__testState().lastFileHashEnvelope.data.digest, expectedHash);
+    assert.equal(window.AbudiToolContracts.isResult(
+      window.__testState().lastFileHashEnvelope,
+      "file-hash-checker"
+    ), true);
     assert.match(result.textContent, /Local-only hash analysis/);
     assert.match(result.textContent, /not an antivirus scan/i);
     assert.equal(window.__testState().lastFileName, "sample.txt");
@@ -65,6 +86,7 @@ async function main() {
     assert.match(result.textContent, /Potentially risky file type/);
     assert.match(result.textContent, /&lt;img|img src=x/);
     assert.equal(window.__testState().lastFileHash.length, 64);
+    assert.equal(window.__testState().lastFileHashEnvelope.data.fileName, "<img src=x onerror=alert(1)>.exe");
 
     assert.equal(window.sanitizeDownloadFileName("..\\evil/name?.exe"), "_evil_name_.exe");
     assert.equal(window.sanitizeDownloadFileName("   "), "file");
@@ -99,6 +121,9 @@ async function main() {
     await window.generateFileHash();
     assert.match(result.textContent, /too large/i);
     assert.equal(window.__testState().lastFileHash, "");
+    assert.equal(window.__testState().lastFileHashEnvelope.status, "failure");
+    assert.equal(window.__testState().lastFileHashEnvelope.error.code, "FILE_TOO_LARGE");
+    assert.equal(window.__testState().lastFileHashEnvelope.error.category, "validation");
 
     setSelectedFile(input, makeFile("report\r\nSHA-256: forged.txt", "metadata"));
     await window.generateFileHash();
@@ -114,6 +139,9 @@ async function main() {
     await window.generateFileHash();
     assert.match(result.textContent, /unavailable in this browser context/i);
     assert.equal(window.__testState().lastFileHash, "");
+    assert.equal(window.__testState().lastFileHashEnvelope.status, "failure");
+    assert.equal(window.__testState().lastFileHashEnvelope.error.code, "CRYPTO_UNAVAILABLE");
+    assert.equal(window.__testState().lastFileHashEnvelope.error.category, "unavailable");
     Object.defineProperty(window.crypto, "subtle", { configurable: true, value: originalSubtle });
 
     const originalDigest = originalSubtle.digest;
@@ -127,6 +155,7 @@ async function main() {
     resolveDigest(Uint8Array.from(Buffer.alloc(32, 7)).buffer);
     await pendingDigest;
     assert.equal(window.__testState().lastFileHash, "", "Clearing during digest must invalidate the result.");
+    assert.equal(window.__testState().lastFileHashEnvelope, null);
     originalSubtle.digest = originalDigest;
 
     let resolveArrayBuffer;
@@ -146,6 +175,7 @@ async function main() {
     ));
     await pending;
     assert.equal(window.__testState().lastFileHash, "", "Clearing must invalidate an in-flight hash operation.");
+    assert.equal(window.__testState().lastFileHashEnvelope, null);
     assert.equal(window.__testState().lastFileName, "");
     assert.match(result.textContent, /Waiting for file input/);
 
@@ -155,11 +185,29 @@ async function main() {
     input.dispatchEvent(new window.Event("change"));
     await pendingOnChange;
     assert.equal(window.__testState().lastFileHash, "", "Changing selection must invalidate an in-flight hash operation.");
+    assert.equal(window.__testState().lastFileHashEnvelope, null);
     assert.match(result.textContent, /selection changed/i);
 
     setSelectedFile(input, null);
     await window.generateFileHash();
     assert.match(result.textContent, /choose a file first/i);
+    assert.equal(window.__testState().lastFileHashEnvelope.status, "failure");
+    assert.equal(window.__testState().lastFileHashEnvelope.error.code, "FILE_INPUT_REQUIRED");
+
+    setSelectedFile(input, {
+      name: "mismatched-size.bin",
+      type: "application/octet-stream",
+      size: 10,
+      lastModified: 0,
+      arrayBuffer: async () => {
+        const bytes = Buffer.from("short");
+        return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      }
+    });
+    await window.generateFileHash();
+    assert.equal(window.__testState().lastFileHashEnvelope.status, "failure");
+    assert.equal(window.__testState().lastFileHashEnvelope.error.code, "FILE_SIZE_MISMATCH");
+    assert.equal(window.__testState().lastFileHash, "");
 
     // Assert internal state through the isolated test-only accessor appended to the VM script.
     console.log("File hash checker regression test: PASS");

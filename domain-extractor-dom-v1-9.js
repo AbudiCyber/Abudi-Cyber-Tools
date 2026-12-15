@@ -9,7 +9,9 @@
       analyzeButton: document.getElementById("a"),
       copyButton: document.getElementById("c"),
       clearButton: document.getElementById("x"),
-      dnsButton: document.getElementById("dns")
+      dnsButton: document.getElementById("dns"),
+      dnssecDoSelect: document.getElementById("dnssec-do"),
+      dnssecCdSelect: document.getElementById("dnssec-cd")
     });
   }
 
@@ -20,7 +22,9 @@
       analyzeButton,
       copyButton,
       clearButton,
-      dnsButton
+      dnsButton,
+      dnssecDoSelect,
+      dnssecCdSelect
     } = getElements();
 
     if (
@@ -29,14 +33,16 @@
       !analyzeButton ||
       !copyButton ||
       !clearButton ||
-      !dnsButton
+      !dnsButton ||
+      !dnssecDoSelect ||
+      !dnssecCdSelect
     ) {
       throw new Error("DOM_NOT_READY");
     }
   }
 
   window.AbudiDomainDOM = Object.freeze({
-    version: "1.9.2",
+    version: "1.9.3",
     getElements,
     validateElements
   });

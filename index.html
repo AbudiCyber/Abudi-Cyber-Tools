@@ -18,13 +18,8 @@
 <input type="search" id="toolSearch" class="tool-search" placeholder="Search tools... example: hash, password, url, ip, encode">
 <button id="clearToolSearch" class="clear-tool-search" type="button" hidden>Clear</button>
 </div>
-<div class="category-pills" aria-label="Tool categories">
+<div class="category-pills" id="toolCategoryPills" aria-label="Tool categories">
 <button type="button" class="category-pill active" data-filter="all">All</button>
-<button type="button" class="category-pill" data-filter="text">Text</button>
-<button type="button" class="category-pill" data-filter="password">Password</button>
-<button type="button" class="category-pill" data-filter="web">Web / URL</button>
-<button type="button" class="category-pill" data-filter="hash">Hash</button>
-<button type="button" class="category-pill" data-filter="validation">Validation</button>
 </div>
 <div id="toolSearchStatus" class="tool-search-status">Showing all tools.</div>
 <div id="noToolsFound" class="no-tools-found tool-hidden">🔎 No tools found. Try another keyword.</div>
@@ -32,7 +27,7 @@
 
 <div class="category-title" data-category-title="text">📝 Text Tools</div>
 
-<div class="card tool-card" data-category="text" data-tool="text analyzer text analysis words characters symbols lines spaces">
+<div class="card tool-card" data-tool-id="text-analyzer" data-category="text" data-tool="text analyzer text analysis words characters symbols lines spaces">
 <h2>📝 Text Analyzer Pro</h2>
 <textarea id="textInput" placeholder="Enter text here..."></textarea>
 <button id="analyzeTextBtn">Analyze Text</button>
@@ -43,7 +38,7 @@
 </div>
 </div>
 
-<div class="card tool-card" data-category="text" data-tool="base64 encoder decoder encode decode text unicode">
+<div class="card tool-card" data-tool-id="base64" data-category="text" data-tool="base64 encoder decoder encode decode text unicode">
 <h2>🔢 Base64 Encoder / Decoder Pro</h2>
 <textarea id="base64Input" placeholder="Enter text..."></textarea>
 <button id="encodeBtn">Encode Base64</button>
@@ -58,7 +53,7 @@
 
 <div class="category-title" data-category-title="password">🔐 Password Tools</div>
 
-<div class="card tool-card" data-category="password" data-tool="password checker password quality length passphrase security">
+<div class="card tool-card" data-tool-id="password-checker" data-category="password" data-tool="password checker password quality length passphrase security">
 <h2>🔐 Password Quality Check</h2>
 <input type="password" id="passwordInput" placeholder="Enter password" autocomplete="off" autocapitalize="none" spellcheck="false">
 <button id="checkPasswordBtn">Check Password</button>
@@ -70,7 +65,7 @@
 </div>
 </div>
 
-<div class="card tool-card" data-category="password" data-tool="password generator random generate symbols numbers uppercase lowercase">
+<div class="card tool-card" data-tool-id="password-generator" data-category="password" data-tool="password generator random generate symbols numbers uppercase lowercase">
 <h2>🎲 Password Generator Pro</h2>
 <select id="passwordLength">
 <option value="8">8</option>
@@ -90,7 +85,7 @@
 
 <div class="category-title" data-category-title="web">🌐 Web & URL Tools</div>
 
-<div class="card tool-card" data-category="web" data-tool="link analyzer url domain status protocol hostname path query">
+<div class="card tool-card" data-tool-id="link-analyzer" data-category="web" data-tool="link analyzer url domain status protocol hostname path query">
 <h2>🔗 Link Analyzer Pro</h2>
 <input type="text" id="linkInput" placeholder="https://example.com">
 <button id="analyzeLinkBtn">Analyze Link</button>
@@ -101,7 +96,7 @@
 </div>
 </div>
 
-<div class="card tool-card" data-category="web" data-tool="url parser analyze protocol hostname pathname query hash params">
+<div class="card tool-card" data-tool-id="url-parser" data-category="web" data-tool="url parser analyze protocol hostname pathname query hash params">
 <h2>📊 URL Parser Pro</h2>
 <input type="text" id="urlParserInput" placeholder="https://example.com/path?query=test#section">
 <button id="parseUrlBtn">Analyze URL</button>
@@ -112,13 +107,13 @@
 </div>
 </div>
 
-<div class="card tool-card" data-category="web" data-tool="domain extractor hostname protocol port path query fragment url">
+<div class="card tool-card" data-tool-id="domain-extractor" data-category="web" data-tool="domain extractor hostname protocol port path query fragment url">
 <h2>🌐 Domain Extractor Pro</h2>
 <p class="privacy-note">🛡️ Extracts URL components locally in your browser.</p>
 <button type="button" onclick="window.location.href='domain-extractor.html'">Open Domain Extractor</button>
 </div>
 
-<div class="card tool-card" data-category="web" data-tool="url encoder decoder encode decode percent encoding decodeURIComponent encodeURIComponent query component">
+<div class="card tool-card" data-tool-id="url-codec" data-category="web" data-tool="url encoder decoder encode decode percent encoding decodeURIComponent encodeURIComponent query component">
 <h2>🧩 URL Encoder / Decoder Pro</h2>
 <textarea id="urlCodecInput" placeholder="Enter URL text or encoded value..."></textarea>
 <button id="urlEncodeBtn">Encode URL</button>
@@ -131,7 +126,7 @@
 </div>
 </div>
 
-<div class="card tool-card" data-category="web" data-tool="ip analyzer ipv4 ipv6 public private loopback network address">
+<div class="card tool-card" data-tool-id="ip-analyzer" data-category="web" data-tool="ip analyzer ipv4 ipv6 public private loopback network address">
 <h2>🌐 IP Analyzer Pro</h2>
 <input type="text" id="ipInput" placeholder="Example: 192.168.1.1 or 2001:db8::1">
 <button id="analyzeIpBtn">Analyze IP</button>
@@ -144,7 +139,7 @@
 
 <div class="category-title" data-category-title="hash">🔐 Hash Tools</div>
 
-<div class="card tool-card" data-category="hash" data-tool="hash generator sha sha-1 sha-256 digest text checksum">
+<div class="card tool-card" data-tool-id="hash-generator" data-category="hash" data-tool="hash generator sha sha-1 sha-256 digest text checksum">
 <h2>🔐 Hash Generator Pro</h2>
 <input type="text" id="hashInput" placeholder="Enter text to hash">
 <select id="hashType">
@@ -160,7 +155,7 @@
 </div>
 </div>
 
-<div class="card tool-card" data-category="hash" data-tool="file hash checker sha-256 file checksum integrity report">
+<div class="card tool-card" data-tool-id="file-hash-checker" data-category="hash" data-tool="file hash checker sha-256 file checksum integrity report">
 <h2>📁 File Hash Checker Pro</h2>
 <input type="file" id="fileHashInput">
 <button id="generateFileHashBtn">Generate File Hash</button>
@@ -175,7 +170,7 @@
 
 <div class="category-title" data-category-title="validation">📧 Validation Tools</div>
 
-<div class="card tool-card" data-category="validation" data-tool="email format checker validate address mail syntax domain valid invalid">
+<div class="card tool-card" data-tool-id="email-validator" data-category="validation" data-tool="email format checker validate address mail syntax domain valid invalid">
 <h2>📧 Email Format Checker</h2>
 <input type="text" id="emailInput" placeholder="Enter email">
 <div class="privacy-note">Supports conventional unquoted ASCII local parts and internationalized domains. Syntax check only; no mailbox or DNS verification.</div>
@@ -187,6 +182,8 @@
 </div>
 </div>
 
+<div id="toolMount" aria-live="polite"></div>
+
 <footer class="site-footer">
 <div class="footer-brand">🛡️ Abudi</div>
 <div class="footer-made">Built with 💖 in Iraq 🇮🇶</div>
@@ -194,6 +191,11 @@
 </footer>
 
 </div>
-<script src="script.js?v=trust-polish-1-8-3"></script>
+<script src="tool-capability-policy-v1-0.js?v=capability-policy-1-1-0"></script>
+<script src="tool-registry-v1-0.js?v=registry-1-2-0"></script>
+<script src="tool-host-grants-v1-0.js?v=host-grants-1-0-0"></script>
+<script src="tool-host-startup-v1-0.js?v=host-startup-1-0-0"></script>
+<script src="tool-contracts-v1-9.js?v=contracts-1-0-1"></script>
+<script src="script.js?v=host-startup-1-0-0"></script>
 </body>
 </html>
