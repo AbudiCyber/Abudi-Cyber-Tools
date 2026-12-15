@@ -12,7 +12,7 @@ assert.throws(() => compareSerial32(-1, 0), /DNSSEC_SERIAL_VALUE_INVALID/);
 assert.throws(() => compareSerial32(0, 0x100000000), /DNSSEC_SERIAL_VALUE_INVALID/);
 
 assert.equal(parseDnssecTime("19700101000000", 0), 0);
-assert.equal(parseDnssecTime("20000101000000"), 946684800);
+assert.equal(parseDnssecTime("20000101000000", 946684800), 946684800);
 assert.equal(parseDnssecTime("19691231235959", 1765843200), 0xFFFFFFFF);
 assert.equal(parseDnssecTime("21060207062815", 2208988800), 0xFFFFFFFF);
 assert.equal(parseDnssecTime("21060207062816", 2208988800), 0);
