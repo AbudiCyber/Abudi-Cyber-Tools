@@ -34,20 +34,25 @@
     const hour = Number(value.slice(8, 10));
     const minute = Number(value.slice(10, 12));
     const second = Number(value.slice(12, 14));
-    if (year < 1970 || month < 1 || month > 12 || day < 1 || hour > 23 || minute > 59 || second > 59) {
+    if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 ||
+        hour > 23 || minute > 59 || second > 59) {
       throw new Error("DNSSEC_RRSIG_TIME_VALUE_INVALID");
     }
-    const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+    // Date.UTC treats years 0-99 specially. setUTCFullYear preserves the
+    // four-digit RFC 4034 year, including years before the Unix epoch.
+    const date = new Date(0);
+    date.setUTCFullYear(year, month - 1, day);
+    date.setUTCHours(hour, minute, second, 0);
     if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 ||
         date.getUTCDate() !== day || date.getUTCHours() !== hour ||
         date.getUTCMinutes() !== minute || date.getUTCSeconds() !== second) {
       throw new Error("DNSSEC_RRSIG_TIME_VALUE_INVALID");
     }
     const seconds = Math.floor(date.getTime() / 1000);
-    if (!Number.isSafeInteger(seconds) || seconds < 0 || seconds > UINT32_MAX) {
-      throw new Error("DNSSEC_RRSIG_TIME_OUT_OF_RANGE");
-    }
-    return seconds;
+    if (!Number.isSafeInteger(seconds)) throw new Error("DNSSEC_RRSIG_TIME_VALUE_INVALID");
+    // RRSIG wire time is an unsigned 32-bit seconds counter. The validator's
+    // RFC 1982 comparison supplies the required +/- 68-year interpretation.
+    return ((seconds % 0x100000000) + 0x100000000) % 0x100000000;
   }
 
   function evaluateRrsigTime({ inception, expiration, now }) {
