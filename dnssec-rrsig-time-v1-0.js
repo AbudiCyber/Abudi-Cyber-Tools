@@ -26,7 +26,7 @@
     return difference < HALF_RANGE ? "greater" : "less";
   }
 
-  function parseDnssecTime(value) {
+  function parseDnssecTime(value, now = Math.floor(Date.now() / 1000)) {
     if (typeof value !== "string" || !/^\d{14}$/.test(value)) throw new Error("DNSSEC_RRSIG_TIME_FORMAT_INVALID");
     const year = Number(value.slice(0, 4));
     const month = Number(value.slice(4, 6));
@@ -50,8 +50,12 @@
     }
     const seconds = Math.floor(date.getTime() / 1000);
     if (!Number.isSafeInteger(seconds)) throw new Error("DNSSEC_RRSIG_TIME_VALUE_INVALID");
-    // RRSIG wire time is an unsigned 32-bit seconds counter. The validator's
-    // RFC 1982 comparison supplies the required +/- 68-year interpretation.
+    // RFC 4034 §3.1.5: a timestamp must be interpretable within half the
+    // 32-bit serial space of the validator's current time. Reject dates whose
+    // presentation year would otherwise alias to a misleading modulo value.
+    if (Math.abs(seconds - now) >= HALF_RANGE) {
+      throw new Error("DNSSEC_RRSIG_TIME_OUT_OF_RANGE");
+    }
     return ((seconds % 0x100000000) + 0x100000000) % 0x100000000;
   }
 
