@@ -62,12 +62,67 @@
     return new Uint8Array(bytes);
   }
 
+  function assertUint16(value, code) {
+    if (!Number.isInteger(value) || value < 0 || value > 0xFFFF) {
+      throw new Error(code);
+    }
+  }
+
+  function assertUint32(value, code) {
+    if (!Number.isInteger(value) || value < 0 || value > 0xFFFFFFFF) {
+      throw new Error(code);
+    }
+  }
+
+  function encodeARecordData(value) {
+    if (typeof value !== "string" ||
+        !/^(0|[1-9][0-9]{0,2})\\.(0|[1-9][0-9]{0,2})\\.(0|[1-9][0-9]{0,2})\\.(0|[1-9][0-9]{0,2})$/.test(value)) {
+      throw new Error("DNSSEC_CANONICAL_A_RDATA_INVALID");
+    }
+    const octets = value.split(".").map(Number);
+    if (octets.some(octet => octet > 255)) {
+      throw new Error("DNSSEC_CANONICAL_A_RDATA_INVALID");
+    }
+    return new Uint8Array(octets);
+  }
+
+  function canonicalizeARecord(record) {
+    if (!record || typeof record !== "object" || Array.isArray(record)) {
+      throw new Error("DNSSEC_CANONICAL_RR_INPUT_INVALID");
+    }
+    if (record.typeCode !== 1) {
+      throw new Error("DNSSEC_CANONICAL_RR_TYPE_UNSUPPORTED");
+    }
+    assertUint16(record.classCode, "DNSSEC_CANONICAL_RR_CLASS_INVALID");
+    assertUint32(record.originalTTL, "DNSSEC_CANONICAL_RR_TTL_INVALID");
+    const owner = canonicalWireName(record.ownerName);
+    const rdata = encodeARecordData(record.rdataText);
+    const output = new Uint8Array(owner.length + 10 + rdata.length);
+    let offset = 0;
+    output.set(owner, offset);
+    offset += owner.length;
+    output[offset++] = 0;
+    output[offset++] = 1;
+    output[offset++] = (record.classCode >>> 8) & 0xFF;
+    output[offset++] = record.classCode & 0xFF;
+    output[offset++] = (record.originalTTL >>> 24) & 0xFF;
+    output[offset++] = (record.originalTTL >>> 16) & 0xFF;
+    output[offset++] = (record.originalTTL >>> 8) & 0xFF;
+    output[offset++] = record.originalTTL & 0xFF;
+    output[offset++] = 0;
+    output[offset++] = rdata.length;
+    output.set(rdata, offset);
+    return output;
+  }
+
   window.AbudiDNSSECRrsetCanonicalization = Object.freeze({
     version: "1.0.0",
     maxPresentationLength: MAX_PRESENTATION_LENGTH,
     maxLabelLength: MAX_LABEL_LENGTH,
     maxWireLength: MAX_WIRE_LENGTH,
     normalizeOwnerName,
-    canonicalWireName
+    canonicalWireName,
+    encodeARecordData,
+    canonicalizeARecord
   });
 })();
