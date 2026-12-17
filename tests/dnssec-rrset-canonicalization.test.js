@@ -127,4 +127,4 @@ for (const invalid of [-1, 0x100000000, 1.5, NaN]) {
   );
 }
 
-console.log("DNSSEC RRset canonicalization owner-name tests passed.");
+console.log("DNSSEC RRset canonicalization tests passed.");
