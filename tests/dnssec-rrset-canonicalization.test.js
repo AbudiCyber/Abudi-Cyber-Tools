@@ -186,4 +186,13 @@ assert.throws(
   /DNSSEC_CANONICAL_RR_TTL_INVALID/
 );
 
+
+const sparseSet = new Array(2);
+sparseSet[1] = aSetInput[0];
+assert.throws(
+  () => engine.canonicalizeARecordSet(sparseSet),
+  /DNSSEC_CANONICAL_RRSET_INPUT_INVALID/,
+  "sparse RRset arrays must fail closed"
+);
+
 console.log("DNSSEC RRset canonicalization tests passed.");
