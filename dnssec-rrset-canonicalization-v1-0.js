@@ -76,7 +76,7 @@
 
   function encodeARecordData(value) {
     if (typeof value !== "string" ||
-        !/^(0|[1-9][0-9]{0,2})\\.(0|[1-9][0-9]{0,2})\\.(0|[1-9][0-9]{0,2})\\.(0|[1-9][0-9]{0,2})$/.test(value)) {
+        !/^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$/.test(value)) {
       throw new Error("DNSSEC_CANONICAL_A_RDATA_INVALID");
     }
     const octets = value.split(".").map(Number);
