@@ -115,6 +115,59 @@
     return output;
   }
 
+  function compareOctetArrays(left, right) {
+    const length = Math.min(left.length, right.length);
+    for (let index = 0; index < length; index += 1) {
+      if (left[index] !== right[index]) return left[index] - right[index];
+    }
+    return left.length - right.length;
+  }
+
+  function canonicalizeARecordSet(records) {
+    if (!Array.isArray(records) || records.length === 0) {
+      throw new Error("DNSSEC_CANONICAL_RRSET_INPUT_INVALID");
+    }
+
+    const first = records[0];
+    if (!first || typeof first !== "object" || Array.isArray(first)) {
+      throw new Error("DNSSEC_CANONICAL_RR_INPUT_INVALID");
+    }
+    const owner = normalizeOwnerName(first.ownerName);
+    const classCode = first.classCode;
+    const originalTTL = first.originalTTL;
+
+    assertUint16(classCode, "DNSSEC_CANONICAL_RR_CLASS_INVALID");
+    assertUint32(originalTTL, "DNSSEC_CANONICAL_RR_TTL_INVALID");
+
+    const prepared = records.map(record => {
+      if (!record || typeof record !== "object" || Array.isArray(record)) {
+        throw new Error("DNSSEC_CANONICAL_RR_INPUT_INVALID");
+      }
+      if (record.typeCode !== 1) {
+        throw new Error("DNSSEC_CANONICAL_RR_TYPE_UNSUPPORTED");
+      }
+      if (normalizeOwnerName(record.ownerName) !== owner) {
+        throw new Error("DNSSEC_CANONICAL_RRSET_OWNER_MISMATCH");
+      }
+      if (record.classCode !== classCode) {
+        throw new Error("DNSSEC_CANONICAL_RRSET_CLASS_MISMATCH");
+      }
+      if (record.originalTTL !== originalTTL) {
+        throw new Error("DNSSEC_CANONICAL_RRSET_TTL_MISMATCH");
+      }
+      const rdata = encodeARecordData(record.rdataText);
+      return { rdata, wire: canonicalizeARecord(record) };
+    });
+
+    prepared.sort((left, right) => compareOctetArrays(left.rdata, right.rdata));
+    for (let index = 1; index < prepared.length; index += 1) {
+      if (compareOctetArrays(prepared[index - 1].rdata, prepared[index].rdata) === 0) {
+        throw new Error("DNSSEC_CANONICAL_RRSET_DUPLICATE_RDATA");
+      }
+    }
+    return prepared.map(item => item.wire);
+  }
+
   window.AbudiDNSSECRrsetCanonicalization = Object.freeze({
     version: "1.0.0",
     maxPresentationLength: MAX_PRESENTATION_LENGTH,
@@ -123,6 +176,7 @@
     normalizeOwnerName,
     canonicalWireName,
     encodeARecordData,
-    canonicalizeARecord
+    canonicalizeARecord,
+    canonicalizeARecordSet
   });
 })();
