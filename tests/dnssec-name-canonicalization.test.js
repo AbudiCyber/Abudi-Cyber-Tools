@@ -20,6 +20,10 @@ const nsec3param = load(
   "domain-dnssec-nsec3-param-consistency-v1-9.js",
   "AbudiDNSSECNsec3ParamConsistency"
 );
+const rrset = load(
+  "dnssec-rrset-canonicalization-v1-0.js",
+  "AbudiDNSSECRrsetCanonicalization"
+);
 
 const accepted = [
   "example.com",
@@ -34,6 +38,11 @@ for (const name of accepted) {
     Array.from(ds.canonicalWireName(name)),
     Array.from(nsec3.canonicalWireName(name)),
     `DS and NSEC3 canonical wire names must agree for ${name}`
+  );
+  assert.deepEqual(
+    Array.from(rrset.canonicalWireName(name)),
+    Array.from(ds.canonicalWireName(name)),
+    `RRset owner canonicalization must agree with DS and NSEC3 for ${name}`
   );
   assert.equal(
     nsec.compareCanonicalNames(name, (name.endsWith(".") ? name.slice(0, -1) : name).toLowerCase()),
@@ -104,11 +113,13 @@ const overlongPresentationName = [
 ].join(".");
 assert.equal(maxWireName.length, 253);
 assert.equal(ds.canonicalWireName(maxWireName).length, 255);
+assert.equal(rrset.canonicalWireName(maxWireName).length, 255);
 assert.equal(nsec3.canonicalWireName(maxWireName).length, 255);
 assert.equal(nsec.compareCanonicalNames(maxWireName, maxWireName), 0);
 assert.equal(overlongPresentationName.length, 254);
 
 for (const [engineName, normalize] of [
+  ["RRset", name => rrset.canonicalWireName(name)],
   ["DS", name => ds.canonicalWireName(name)],
   ["NSEC", name => nsec.compareCanonicalNames(name, name)],
   ["NSEC3", name => nsec3.canonicalWireName(name)]
@@ -172,6 +183,11 @@ const rejected = [
 
 for (const name of rejected) {
   assert.throws(
+    () => rrset.canonicalWireName(name),
+    undefined,
+    `RRset must reject invalid DNS owner name: ${name}`
+  );
+  assert.throws(
     () => ds.canonicalWireName(name),
     undefined,
     `DS must reject invalid DNS owner name: ${name}`
@@ -188,6 +204,7 @@ for (const name of rejected) {
   );
 }
 
+assert.deepEqual(Array.from(rrset.canonicalWireName(".")), [0]);
 assert.deepEqual(Array.from(ds.canonicalWireName(".")), [0]);
 assert.deepEqual(Array.from(nsec3.canonicalWireName(".")), [0]);
 assert.equal(nsec.compareCanonicalNames(".", "example.com"), -1);
