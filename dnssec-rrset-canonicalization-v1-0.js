@@ -68,8 +68,9 @@
     }
   }
 
-  function assertUint32(value, code) {
-    if (!Number.isInteger(value) || value < 0 || value > 0xFFFFFFFF) {
+  function assertDnsTtl(value, code) {
+    // RFC 2181 §8 limits DNS TTL values to the unsigned 31-bit range.
+    if (!Number.isInteger(value) || value < 0 || value > 0x7FFFFFFF) {
       throw new Error(code);
     }
   }
@@ -94,7 +95,7 @@
       throw new Error("DNSSEC_CANONICAL_RR_TYPE_UNSUPPORTED");
     }
     assertUint16(record.classCode, "DNSSEC_CANONICAL_RR_CLASS_INVALID");
-    assertUint32(record.originalTTL, "DNSSEC_CANONICAL_RR_TTL_INVALID");
+    assertDnsTtl(record.originalTTL, "DNSSEC_CANONICAL_RR_TTL_INVALID");
     const owner = canonicalWireName(record.ownerName);
     const rdata = encodeARecordData(record.rdataText);
     const output = new Uint8Array(owner.length + 10 + rdata.length);
@@ -137,7 +138,7 @@
     const originalTTL = first.originalTTL;
 
     assertUint16(classCode, "DNSSEC_CANONICAL_RR_CLASS_INVALID");
-    assertUint32(originalTTL, "DNSSEC_CANONICAL_RR_TTL_INVALID");
+    assertDnsTtl(originalTTL, "DNSSEC_CANONICAL_RR_TTL_INVALID");
 
     const prepared = records.map(record => {
       if (!record || typeof record !== "object" || Array.isArray(record)) {
