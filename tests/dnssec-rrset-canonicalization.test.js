@@ -161,4 +161,29 @@ assert.throws(() => engine.canonicalizeARecordSet([
   aSetInput[0], { ...aSetInput[1], typeCode: 28 }
 ]), /DNSSEC_CANONICAL_RR_TYPE_UNSUPPORTED/);
 
+
+assert.deepEqual(
+  Array.from(engine.canonicalizeARecord({
+    ownerName: "example.com", typeCode: 1, classCode: 1,
+    originalTTL: 0x7FFFFFFF, rdataText: "192.0.2.1"
+  }).slice(17, 21)),
+  [0x7F, 0xFF, 0xFF, 0xFF],
+  "maximum RFC 2181 TTL must be serialized as unsigned 31-bit value"
+);
+for (const invalidTTL of [0x80000000, 0xFFFFFFFF]) {
+  assert.throws(
+    () => engine.canonicalizeARecord({
+      ownerName: "example.com", typeCode: 1, classCode: 1,
+      originalTTL: invalidTTL, rdataText: "192.0.2.1"
+    }),
+    /DNSSEC_CANONICAL_RR_TTL_INVALID/
+  );
+}
+assert.throws(
+  () => engine.canonicalizeARecordSet([
+    { ...aSetInput[0], originalTTL: 0x80000000 }
+  ]),
+  /DNSSEC_CANONICAL_RR_TTL_INVALID/
+);
+
 console.log("DNSSEC RRset canonicalization tests passed.");
