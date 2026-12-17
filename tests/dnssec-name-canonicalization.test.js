@@ -209,4 +209,30 @@ assert.deepEqual(Array.from(ds.canonicalWireName(".")), [0]);
 assert.deepEqual(Array.from(nsec3.canonicalWireName(".")), [0]);
 assert.equal(nsec.compareCanonicalNames(".", "example.com"), -1);
 
+
+const rrsetInputForward = [
+  { ownerName: "Example.COM.", typeCode: 1, classCode: 1, originalTTL: 300, rdataText: "192.0.2.9" },
+  { ownerName: "example.com", typeCode: 1, classCode: 1, originalTTL: 300, rdataText: "192.0.2.3" }
+];
+const rrsetInputReverse = [...rrsetInputForward].reverse();
+const canonicalForward = rrset.canonicalizeARecordSet(rrsetInputForward);
+const canonicalReverse = rrset.canonicalizeARecordSet(rrsetInputReverse);
+assert.deepEqual(
+  canonicalForward.map(record => Array.from(record)),
+  canonicalReverse.map(record => Array.from(record)),
+  "RRset canonical serialization must be independent of input order"
+);
+assert.deepEqual(
+  canonicalForward.map(record => Array.from(record.slice(-4))),
+  [[192, 0, 2, 3], [192, 0, 2, 9]]
+);
+assert.equal(rrsetInputForward[0].rdataText, "192.0.2.9");
+assert.throws(
+  () => rrset.canonicalizeARecordSet([
+    rrsetInputForward[0],
+    { ...rrsetInputForward[1], originalTTL: 301 }
+  ]),
+  /DNSSEC_CANONICAL_RRSET_TTL_MISMATCH/
+);
+
 console.log("DNSSEC shared name canonicalization contract: PASS");
