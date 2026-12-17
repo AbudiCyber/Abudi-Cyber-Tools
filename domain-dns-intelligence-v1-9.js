@@ -384,7 +384,7 @@
       !/^[0-9]{1,3}$/.test(labels) ||
       Number(labels) > ownerName.split(".").length - (ownerName.startsWith("*.") ? 1 : 0) ||
       !/^[0-9]{1,10}$/.test(originalTtl) ||
-      Number(originalTtl) > 0xFFFFFFFF ||
+      Number(originalTtl) > 0x7FFFFFFF ||
       !isValidRrsigTime(expiration) ||
       !isValidRrsigTime(inception) ||
       !/^[0-9]{1,5}$/.test(keyTag) ||
