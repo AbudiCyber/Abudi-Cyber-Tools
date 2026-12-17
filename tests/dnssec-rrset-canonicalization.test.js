@@ -127,4 +127,38 @@ for (const invalid of [-1, 0x100000000, 1.5, NaN]) {
   );
 }
 
+
+const aSetInput = [
+  { ownerName: "example.com", typeCode: 1, classCode: 1, originalTTL: 3600, rdataText: "192.0.2.2" },
+  { ownerName: "EXAMPLE.COM.", typeCode: 1, classCode: 1, originalTTL: 3600, rdataText: "192.0.2.1" }
+];
+const aSet = engine.canonicalizeARecordSet(aSetInput);
+assert.equal(aSet.length, 2);
+assert.deepEqual(Array.from(aSet[0]), [
+  7, 101, 120, 97, 109, 112, 108, 101, 3, 99, 111, 109, 0,
+  0, 1, 0, 1, 0, 0, 14, 16, 0, 4, 192, 0, 2, 1
+]);
+assert.deepEqual(Array.from(aSet[1]), [
+  7, 101, 120, 97, 109, 112, 108, 101, 3, 99, 111, 109, 0,
+  0, 1, 0, 1, 0, 0, 14, 16, 0, 4, 192, 0, 2, 2
+]);
+assert.equal(aSetInput[0].rdataText, "192.0.2.2");
+
+assert.throws(() => engine.canonicalizeARecordSet([]), /DNSSEC_CANONICAL_RRSET_INPUT_INVALID/);
+assert.throws(() => engine.canonicalizeARecordSet([
+  ...aSetInput, { ...aSetInput[1] }
+]), /DNSSEC_CANONICAL_RRSET_DUPLICATE_RDATA/);
+assert.throws(() => engine.canonicalizeARecordSet([
+  aSetInput[0], { ...aSetInput[1], ownerName: "other.example" }
+]), /DNSSEC_CANONICAL_RRSET_OWNER_MISMATCH/);
+assert.throws(() => engine.canonicalizeARecordSet([
+  aSetInput[0], { ...aSetInput[1], classCode: 3 }
+]), /DNSSEC_CANONICAL_RRSET_CLASS_MISMATCH/);
+assert.throws(() => engine.canonicalizeARecordSet([
+  aSetInput[0], { ...aSetInput[1], originalTTL: 7200 }
+]), /DNSSEC_CANONICAL_RRSET_TTL_MISMATCH/);
+assert.throws(() => engine.canonicalizeARecordSet([
+  aSetInput[0], { ...aSetInput[1], typeCode: 28 }
+]), /DNSSEC_CANONICAL_RR_TYPE_UNSUPPORTED/);
+
 console.log("DNSSEC RRset canonicalization tests passed.");
