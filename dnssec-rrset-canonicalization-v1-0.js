@@ -1,7 +1,6 @@
-// Abudi DNSSEC RRset Canonicalization — owner-name contract v1.0
-// Scope: owner-name normalization and canonical DNS wire encoding only.
-// This module does not encode RDATA, sort RRsets, assemble signed data,
-// verify RRSIG cryptography, or validate DNSSEC trust chains.
+// Abudi DNSSEC RRset Canonicalization — strict subset v1.0
+// Supports canonical owner names and A-record RR wire encoding/ordering only.
+// It does not assemble signed data, verify RRSIG cryptography, or build trust chains.
 (() => {
   "use strict";
 
@@ -127,6 +126,12 @@
   function canonicalizeARecordSet(records) {
     if (!Array.isArray(records) || records.length === 0) {
       throw new Error("DNSSEC_CANONICAL_RRSET_INPUT_INVALID");
+    }
+
+    for (let index = 0; index < records.length; index += 1) {
+      if (!Object.prototype.hasOwnProperty.call(records, index)) {
+        throw new Error("DNSSEC_CANONICAL_RRSET_INPUT_INVALID");
+      }
     }
 
     const first = records[0];
