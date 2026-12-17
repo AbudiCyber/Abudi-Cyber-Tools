@@ -73,4 +73,58 @@ assert.throws(
   /DNSSEC_CANONICAL_OWNER_NAME_INVALID/
 );
 
+
+const aRdata = engine.encodeARecordData("192.0.2.1");
+assert.deepEqual(Array.from(aRdata), [192, 0, 2, 1]);
+
+// Fixed canonical RR vector: owner | TYPE=A | CLASS=IN | Original TTL |
+// RDLENGTH=4 | IPv4 RDATA.
+const canonicalA = engine.canonicalizeARecord({
+  ownerName: "Example.COM.",
+  typeCode: 1,
+  classCode: 1,
+  originalTTL: 3600,
+  rdataText: "192.0.2.1"
+});
+assert.deepEqual(Array.from(canonicalA), [
+  7, 101, 120, 97, 109, 112, 108, 101, 3, 99, 111, 109, 0,
+  0, 1, 0, 1, 0, 0, 14, 16, 0, 4, 192, 0, 2, 1
+]);
+
+for (const invalid of [
+  "", "192.0.2", "256.0.2.1", "192.0.2.01", "192.0.2.-1",
+  "192.0.2.1 ", " 192.0.2.1", "192.0.2.1.5", "example.com"
+]) {
+  assert.throws(
+    () => engine.encodeARecordData(invalid),
+    /DNSSEC_CANONICAL_A_RDATA_INVALID/,
+    "must reject invalid A RDATA: " + invalid
+  );
+}
+assert.throws(
+  () => engine.canonicalizeARecord({
+    ownerName: "example.com", typeCode: 28, classCode: 1,
+    originalTTL: 3600, rdataText: "192.0.2.1"
+  }),
+  /DNSSEC_CANONICAL_RR_TYPE_UNSUPPORTED/
+);
+for (const invalid of [-1, 65536, 1.5, NaN]) {
+  assert.throws(
+    () => engine.canonicalizeARecord({
+      ownerName: "example.com", typeCode: 1, classCode: invalid,
+      originalTTL: 3600, rdataText: "192.0.2.1"
+    }),
+    /DNSSEC_CANONICAL_RR_CLASS_INVALID/
+  );
+}
+for (const invalid of [-1, 0x100000000, 1.5, NaN]) {
+  assert.throws(
+    () => engine.canonicalizeARecord({
+      ownerName: "example.com", typeCode: 1, classCode: 1,
+      originalTTL: invalid, rdataText: "192.0.2.1"
+    }),
+    /DNSSEC_CANONICAL_RR_TTL_INVALID/
+  );
+}
+
 console.log("DNSSEC RRset canonicalization owner-name tests passed.");
