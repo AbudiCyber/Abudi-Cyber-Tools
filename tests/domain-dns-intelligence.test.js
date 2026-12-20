@@ -891,30 +891,33 @@ function response(payload, options = {}) {
       "IANA-registered Type Covered mnemonic must be accepted: " + mnemonic
     );
 
-    assert.throws(
-      () => service.parseResponse({
-        Status: 0,
-        Question: [{ name: "cloudflare.com.", type: 1 }],
-        Answer: [
-          {
-            name: "cloudflare.com.",
-            type: 46,
-            TTL: 300,
-            data: mnemonic + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
-          },
-          {
-            name: "cloudflare.com.",
-            type: 46,
-            TTL: 120,
-            data: "TYPE" + code + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. REVG"
-          }
-        ]
-      }, "A", "cloudflare.com")
-    );
+    const parsedTypeAlias = service.parseResponse({
+      Status: 0,
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [
+        {
+          name: "cloudflare.com.",
+          type: 46,
+          TTL: 300,
+          data: mnemonic + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
+        },
+        {
+          name: "cloudflare.com.",
+          type: 46,
+          TTL: 120,
+          data: "TYPE" + code + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. REVG"
+        }
+      ]
+    }, "A", "cloudflare.com");
     assert.deepEqual(
-      parsed.dnssecRecords.map(record => record.rrsigTypeCovered.code),
+      Array.from(parsedTypeAlias.dnssecRecords, record => record.rrsigTypeCovered.code),
       [code, code],
       "Registered mnemonics and their TYPE<number> forms must map to the same code: " + mnemonic
+    );
+    assert.deepEqual(
+      Array.from(parsedTypeAlias.dnssecRecords, record => record.ttl),
+      [300, 120],
+      "Resolver-observed TTLs must remain independent for equivalent Type Covered aliases."
     );
   }
 
