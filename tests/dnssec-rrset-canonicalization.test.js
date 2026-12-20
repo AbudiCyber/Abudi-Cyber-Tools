@@ -232,7 +232,7 @@ assert.equal(associatedA.classCode, 1);
 assert.equal(associatedA.resolverTTL, 120);
 assert.equal(associatedA.originalTTL, 3600);
 assert.equal(associatedA.coveringRrsigCount, 2);
-assert.deepEqual(associatedA.coveringRrsigTTLs, [120, 90]);
+assert.deepEqual(Array.from(associatedA.coveringRrsigTTLs), [120, 90]);
 assert.equal(associatedA.canonicalRecords.length, 2);
 assert.equal(associatedA.cryptographicallyValidated, false);
 assert.equal(associatedA.trustChainValidated, false);
@@ -325,7 +325,7 @@ const differentObservedRrsigTtl = engine.canonicalizeARecordSetFromParsedRespons
     rrsigTypeCovered: { code: 1, originalTTL: 3600, labels: 3 }
   }]
 }, "www.example.com");
-assert.deepEqual(differentObservedRrsigTtl.coveringRrsigTTLs, [90]);
+assert.deepEqual(Array.from(differentObservedRrsigTtl.coveringRrsigTTLs), [90]);
 assert.equal(differentObservedRrsigTtl.originalTTL, 3600);
 assert.throws(
   () => engine.canonicalizeARecordSetFromParsedResponse({
