@@ -56,7 +56,8 @@ assert.equal(engine.normalizeOwnerName(maxName + "."), maxName + ".");
 const rejected = [
   "", " ", "example..com", "example.com..", "-bad.example", "bad-.example",
   "bad_label-.example", "a".repeat(64) + ".example", "example.com\\",
-  "example\\.com", "example.com/path", "éxample.com", "example. com",
+  "example\\.com", "\\001.z.example", "a\\046b.example", "\\200.z.example",
+  "example.com/path", "éxample.com", "example. com",
   "a".repeat(63) + "." + "b".repeat(63) + "." +
     "c".repeat(63) + "." + "d".repeat(62)
 ];

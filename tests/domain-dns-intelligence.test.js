@@ -36,6 +36,16 @@ const dsDnskeyMatchingSource = fs.readFileSync(
   path.join(__dirname, "..", "domain-dnssec-ds-dnskey-matching-v1-9.js"),
   "utf8"
 );
+const rrsetCanonicalizationSource = fs.readFileSync(
+  path.join(__dirname, "..", "dnssec-rrset-canonicalization-v1-0.js"),
+  "utf8"
+);
+const rrsetCanonicalizationWindow = {};
+vm.runInNewContext(rrsetCanonicalizationSource, {
+  window: rrsetCanonicalizationWindow
+});
+const rrsetCanonicalization =
+  rrsetCanonicalizationWindow.AbudiDNSSECRrsetCanonicalization;
 const { webcrypto } = require("node:crypto");
 
 function createService(timerOverrides = {}) {
@@ -669,6 +679,106 @@ function response(payload, options = {}) {
   assert.equal(liveGoogleAResponse.dnssecRecords.length, 1);
   assert.equal(liveGoogleAResponse.resolverAuthenticatedData, true);
 
+  const decrementedResolverTtlResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [
+      { name: "cloudflare.com.", type: 1, TTL: 120, data: "192.0.2.44" },
+      {
+        name: "cloudflare.com.",
+        type: 46,
+        TTL: 120,
+        data: "A 13 2 3600 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
+      }
+    ]
+  }, "A", "cloudflare.com");
+
+  const observedA = decrementedResolverTtlResponse.records[0];
+  const observedRrsig = decrementedResolverTtlResponse.dnssecRecords.find(
+    record => record.type === "RRSIG"
+  );
+  assert.equal(observedA.ttl, 120, "record.ttl remains the resolver-observed TTL");
+  assert.equal(observedRrsig.ttl, 120, "RRSIG record.ttl remains resolver-observed");
+  assert.equal(
+    observedRrsig.rrsigTypeCovered.originalTTL,
+    3600,
+    "RRSIG Original TTL must be exposed as a distinct typed value"
+  );
+
+  const canonicalizedFromRrsig = rrsetCanonicalization.canonicalizeARecord({
+    ownerName: observedA.name,
+    typeCode: 1,
+    classCode: 1,
+    originalTTL: observedRrsig.rrsigTypeCovered.originalTTL,
+    rdataText: observedA.data
+  });
+  const canonicalOwnerWire = rrsetCanonicalization.canonicalWireName(observedA.name);
+  assert.deepEqual(
+    Array.from(canonicalizedFromRrsig.slice(
+      canonicalOwnerWire.length + 4,
+      canonicalOwnerWire.length + 8
+    )),
+    [0, 0, 14, 16],
+    "canonical RR TTL bytes must come from RRSIG Original TTL (3600), not resolver TTL (120)"
+  );
+
+  const conflictingAnswerOriginalTtls = {
+    Status: 0,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [
+      { name: "cloudflare.com.", type: 1, TTL: 120, data: "192.0.2.44" },
+      {
+        name: "cloudflare.com.", type: 46, TTL: 120,
+        data: "A 13 2 3600 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
+      },
+      {
+        name: "cloudflare.com.", type: 46, TTL: 120,
+        data: "A 13 2 7200 20300101000000 20260101000000 12346 cloudflare.com. REVG"
+      }
+    ]
+  };
+  assert.throws(
+    () => service.parseResponse(conflictingAnswerOriginalTtls, "A", "cloudflare.com"),
+    error => error.message === "DNS_RRSIG_ORIGINAL_TTL_MISMATCH",
+    "Conflicting Original TTL values for one covered RRset must fail closed"
+  );
+
+  const conflictingAuthorityOriginalTtls = {
+    Status: 3,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Authority: [
+      {
+        name: "cloudflare.com.", type: 46, TTL: 120,
+        data: "A 13 2 3600 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
+      },
+      {
+        name: "cloudflare.com.", type: 46, TTL: 120,
+        data: "A 13 2 7200 20300101000000 20260101000000 12346 cloudflare.com. REVG"
+      }
+    ]
+  };
+  assert.throws(
+    () => service.parseResponse(conflictingAuthorityOriginalTtls, "A", "cloudflare.com"),
+    error => error.message === "DNS_AUTHORITY_RRSIG_ORIGINAL_TTL_MISMATCH",
+    "Conflicting Authority Original TTL values for one covered RRset must fail closed"
+  );
+
+  const authorityRrsigMetadata = service.parseResponse({
+    Status: 3,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Authority: [{
+      name: "cloudflare.com.",
+      type: 46,
+      TTL: 120,
+      data: "A 13 2 3600 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
+    }]
+  }, "A", "cloudflare.com");
+  assert.equal(
+    authorityRrsigMetadata.authorityRecords[0].rrsigTypeCovered.originalTTL,
+    3600,
+    "Authority RRSIG metadata must preserve Original TTL too"
+  );
+
   const parentZoneSignerResponse = service.parseResponse({
     Status: 0,
     Question: [{ name: "www.cloudflare.com.", type: 1 }],
@@ -696,6 +806,7 @@ function response(payload, options = {}) {
   for (const malformedRrsig of [
     "A 256 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD",
     "A 13 3 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD",
+    "A 13 2 2147483648 20300101000000 20260101000000 12345 cloudflare.com. QUJD",
     "A 13 2 4294967296 20300101000000 20260101000000 12345 cloudflare.com. QUJD",
     "A 13 2 300 20260230000000 20260101000000 12345 cloudflare.com. QUJD",
     "A 13 2 300 20300101000000 20260101000000 65536 cloudflare.com. QUJD",
