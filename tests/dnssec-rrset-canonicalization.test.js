@@ -196,4 +196,148 @@ assert.throws(
   "sparse RRset arrays must fail closed"
 );
 
+
+const parsedAResponse = {
+  classCode: 1,
+  status: 0,
+  truncated: false,
+  records: [
+    { name: "www.example.com", type: "A", ttl: 120, data: "192.0.2.9" },
+    { name: "www.example.com", type: "A", ttl: 120, data: "192.0.2.3" },
+    { name: "elsewhere.example.com", type: "A", ttl: 120, data: "192.0.2.99" }
+  ],
+  dnssecRecords: [
+    {
+      name: "www.example.com", type: "RRSIG", ttl: 120,
+      rrsigTypeCovered: { code: 1, originalTTL: 3600, labels: 3 }
+    },
+    {
+      name: "www.example.com", type: "RRSIG", ttl: 120,
+      rrsigTypeCovered: { code: 1, originalTTL: 3600, labels: 3 }
+    },
+    {
+      name: "www.example.com", type: "RRSIG", ttl: 60,
+      rrsigTypeCovered: { code: 28, originalTTL: 1800, labels: 3 }
+    }
+  ]
+};
+
+const associatedA = engine.canonicalizeARecordSetFromParsedResponse(
+  parsedAResponse,
+  "WWW.EXAMPLE.COM."
+);
+assert.equal(associatedA.ownerName, "www.example.com.");
+assert.equal(associatedA.responseOwnerName, "www.example.com.");
+assert.equal(associatedA.classCode, 1);
+assert.equal(associatedA.resolverTTL, 120);
+assert.equal(associatedA.originalTTL, 3600);
+assert.equal(associatedA.coveringRrsigCount, 2);
+assert.equal(associatedA.canonicalRecords.length, 2);
+assert.equal(associatedA.cryptographicallyValidated, false);
+assert.equal(associatedA.trustChainValidated, false);
+assert.deepEqual(
+  Array.from(associatedA.canonicalRecords[0].slice(-4)),
+  [192, 0, 2, 3]
+);
+assert.deepEqual(
+  Array.from(associatedA.canonicalRecords[1].slice(-4)),
+  [192, 0, 2, 9]
+);
+const associatedOwnerWire = engine.canonicalWireName(associatedA.ownerName);
+assert.deepEqual(
+  Array.from(associatedA.canonicalRecords[0].slice(
+    associatedOwnerWire.length + 4,
+    associatedOwnerWire.length + 8
+  )),
+  [0, 0, 14, 16],
+  "Canonical RR TTL must be Original TTL, not resolver TTL."
+);
+
+const wildcardResponse = {
+  classCode: 1,
+  status: 0,
+  truncated: false,
+  records: [
+    { name: "host.example.com", type: "A", ttl: 60, data: "192.0.2.10" }
+  ],
+  dnssecRecords: [{
+    name: "host.example.com",
+    type: "RRSIG",
+    ttl: 60,
+    rrsigTypeCovered: { code: 1, originalTTL: 300, labels: 2 }
+  }]
+};
+const wildcardCanonical = engine.canonicalizeARecordSetFromParsedResponse(
+  wildcardResponse,
+  "host.example.com"
+);
+assert.equal(wildcardCanonical.ownerName, "*.example.com.");
+
+const withoutCoveringSignature = {
+  ...parsedAResponse,
+  dnssecRecords: parsedAResponse.dnssecRecords.filter(
+    record => record.rrsigTypeCovered.code !== 1
+  )
+};
+assert.throws(
+  () => engine.canonicalizeARecordSetFromParsedResponse(
+    withoutCoveringSignature,
+    "www.example.com"
+  ),
+  /DNSSEC_CANONICAL_A_RRSET_SIGNATURE_MISSING/
+);
+assert.throws(
+  () => engine.canonicalizeARecordSetFromParsedResponse(
+    { ...parsedAResponse, truncated: true },
+    "www.example.com"
+  ),
+  /DNSSEC_CANONICAL_RESPONSE_TRUNCATED/
+);
+assert.throws(
+  () => engine.canonicalizeARecordSetFromParsedResponse(
+    { ...parsedAResponse, classCode: 3 },
+    "www.example.com"
+  ),
+  /DNSSEC_CANONICAL_RESPONSE_CLASS_UNSUPPORTED/
+);
+assert.throws(
+  () => engine.canonicalizeARecordSetFromParsedResponse({
+    ...parsedAResponse,
+    dnssecRecords: [
+      parsedAResponse.dnssecRecords[0],
+      {
+        name: "www.example.com",
+        type: "RRSIG",
+        ttl: 120,
+        rrsigTypeCovered: { code: 1, originalTTL: 7200, labels: 3 }
+      }
+    ]
+  }, "www.example.com"),
+  /DNSSEC_CANONICAL_RRSIG_ORIGINAL_TTL_MISMATCH/
+);
+assert.throws(
+  () => engine.canonicalizeARecordSetFromParsedResponse({
+    ...parsedAResponse,
+    dnssecRecords: [{
+      name: "www.example.com",
+      type: "RRSIG",
+      ttl: 90,
+      rrsigTypeCovered: { code: 1, originalTTL: 3600, labels: 3 }
+    }]
+  }, "www.example.com"),
+  /DNSSEC_CANONICAL_A_RRSET_RRSIG_TTL_MISMATCH/
+);
+assert.throws(
+  () => engine.canonicalizeARecordSetFromParsedResponse({
+    ...parsedAResponse,
+    dnssecRecords: [{
+      name: "other.example.com",
+      type: "RRSIG",
+      ttl: 120,
+      rrsigTypeCovered: { code: 1, originalTTL: 3600, labels: 3 }
+    }]
+  }, "www.example.com"),
+  /DNSSEC_CANONICAL_A_RRSET_SIGNATURE_MISSING/
+);
+
 console.log("DNSSEC RRset canonicalization tests passed.");

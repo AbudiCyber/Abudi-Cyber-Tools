@@ -6,6 +6,8 @@
   "use strict";
 
   const ENDPOINT = "https://dns.google/resolve";
+  // Google Public DNS JSON responses are queried through the IN-class interface.
+  const DNS_CLASS_IN = 1;
   const DEFAULT_TYPES = Object.freeze([
     "A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA"
   ]);
@@ -415,7 +417,7 @@
       throw new Error("DNS_RRSIG_DATA_INVALID");
     }
 
-    return Object.freeze({ name, code, originalTTL: Number(originalTtl) });
+    return Object.freeze({ name, code, originalTTL: Number(originalTtl), labels: Number(labels) });
   }
 
   // Google documents that clients must tolerate DNSSEC RRs in JSON even
@@ -1336,6 +1338,7 @@
     return Object.freeze({
       hostname,
       requestedType,
+      classCode: DNS_CLASS_IN,
       status,
       statusName,
       outcome,

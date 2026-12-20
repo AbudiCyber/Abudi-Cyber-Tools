@@ -684,43 +684,80 @@ function response(payload, options = {}) {
     Question: [{ name: "cloudflare.com.", type: 1 }],
     Answer: [
       { name: "cloudflare.com.", type: 1, TTL: 120, data: "192.0.2.44" },
+      { name: "cloudflare.com.", type: 1, TTL: 120, data: "192.0.2.3" },
       {
-        name: "cloudflare.com.",
-        type: 46,
-        TTL: 120,
+        name: "cloudflare.com.", type: 46, TTL: 120,
         data: "A 13 2 3600 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
+      },
+      {
+        name: "cloudflare.com.", type: 46, TTL: 120,
+        data: "A 13 2 3600 20300101000000 20260101000000 12346 cloudflare.com. REVG"
+      },
+      {
+        name: "cloudflare.com.", type: 46, TTL: 60,
+        data: "AAAA 13 2 1800 20300101000000 20260101000000 12347 cloudflare.com. R0hJ"
       }
     ]
   }, "A", "cloudflare.com");
 
+  assert.equal(decrementedResolverTtlResponse.classCode, 1);
   const observedA = decrementedResolverTtlResponse.records[0];
-  const observedRrsig = decrementedResolverTtlResponse.dnssecRecords.find(
-    record => record.type === "RRSIG"
+  const observedRrsigs = decrementedResolverTtlResponse.dnssecRecords.filter(
+    record => record.type === "RRSIG" &&
+      record.rrsigTypeCovered.code === 1
   );
   assert.equal(observedA.ttl, 120, "record.ttl remains the resolver-observed TTL");
-  assert.equal(observedRrsig.ttl, 120, "RRSIG record.ttl remains resolver-observed");
-  assert.equal(
-    observedRrsig.rrsigTypeCovered.originalTTL,
-    3600,
-    "RRSIG Original TTL must be exposed as a distinct typed value"
-  );
+  assert.equal(observedRrsigs.length, 2);
+  assert.equal(observedRrsigs[0].rrsigTypeCovered.originalTTL, 3600);
+  assert.equal(observedRrsigs[0].rrsigTypeCovered.labels, 2);
 
-  const canonicalizedFromRrsig = rrsetCanonicalization.canonicalizeARecord({
-    ownerName: observedA.name,
-    typeCode: 1,
-    classCode: 1,
-    originalTTL: observedRrsig.rrsigTypeCovered.originalTTL,
-    rdataText: observedA.data
-  });
-  const canonicalOwnerWire = rrsetCanonicalization.canonicalWireName(observedA.name);
+  const canonicalizedFromResponse =
+    rrsetCanonicalization.canonicalizeARecordSetFromParsedResponse(
+      decrementedResolverTtlResponse,
+      "cloudflare.com"
+    );
+  assert.equal(canonicalizedFromResponse.resolverTTL, 120);
+  assert.equal(canonicalizedFromResponse.originalTTL, 3600);
+  assert.equal(canonicalizedFromResponse.coveringRrsigCount, 2);
+  assert.equal(canonicalizedFromResponse.canonicalRecords.length, 2);
+  assert.equal(canonicalizedFromResponse.cryptographicallyValidated, false);
+
+  const canonicalOwnerWire = rrsetCanonicalization.canonicalWireName(
+    canonicalizedFromResponse.ownerName
+  );
   assert.deepEqual(
-    Array.from(canonicalizedFromRrsig.slice(
+    Array.from(canonicalizedFromResponse.canonicalRecords[0].slice(
       canonicalOwnerWire.length + 4,
       canonicalOwnerWire.length + 8
     )),
-    [0, 0, 14, 16],
-    "canonical RR TTL bytes must come from RRSIG Original TTL (3600), not resolver TTL (120)"
+    [0, 0, 14, 16]
   );
+  assert.deepEqual(
+    Array.from(canonicalizedFromResponse.canonicalRecords[0].slice(-4)),
+    [192, 0, 2, 3]
+  );
+
+  const wildcardExpandedResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "host.cloudflare.com.", type: 1 }],
+    Answer: [
+      { name: "host.cloudflare.com.", type: 1, TTL: 60, data: "192.0.2.50" },
+      {
+        name: "host.cloudflare.com.",
+        type: 46,
+        TTL: 60,
+        data: "A 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
+      }
+    ]
+  }, "A", "host.cloudflare.com");
+
+  const wildcardExpandedCanonical =
+    rrsetCanonicalization.canonicalizeARecordSetFromParsedResponse(
+      wildcardExpandedResponse,
+      "host.cloudflare.com"
+    );
+  assert.equal(wildcardExpandedCanonical.ownerName, "*.cloudflare.com.");
+  
 
   const conflictingAnswerOriginalTtls = {
     Status: 0,

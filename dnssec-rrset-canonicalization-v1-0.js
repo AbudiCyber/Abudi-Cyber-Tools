@@ -174,6 +174,205 @@
     return prepared.map(item => item.wire);
   }
 
+
+  function deriveCanonicalOwnerName(ownerName, rrsigLabels) {
+    const normalized = normalizeOwnerName(ownerName);
+    if (
+      !Number.isInteger(rrsigLabels) ||
+      rrsigLabels < 0 ||
+      rrsigLabels > 255
+    ) {
+      throw new Error("DNSSEC_CANONICAL_RRSIG_LABELS_INVALID");
+    }
+
+    const labels = normalized === "."
+      ? []
+      : normalized.slice(0, -1).split(".");
+    const maximumLabels = normalized.startsWith("*.")
+      ? labels.length - 1
+      : labels.length;
+
+    if (rrsigLabels > maximumLabels) {
+      throw new Error("DNSSEC_CANONICAL_RRSIG_LABELS_INVALID");
+    }
+
+    if (normalized.startsWith("*.")) {
+      if (rrsigLabels !== maximumLabels) {
+        throw new Error("DNSSEC_CANONICAL_RRSIG_LABELS_INVALID");
+      }
+      return normalized;
+    }
+
+    if (rrsigLabels === labels.length) return normalized;
+
+    const suffix = rrsigLabels === 0
+      ? ""
+      : labels.slice(-rrsigLabels).join(".");
+    return suffix ? "*." + suffix + "." : "*.";
+  }
+
+  function assertDenseRecords(value, errorCode) {
+    if (!Array.isArray(value)) throw new Error(errorCode);
+    for (let index = 0; index < value.length; index += 1) {
+      if (!Object.prototype.hasOwnProperty.call(value, index)) {
+        throw new Error(errorCode);
+      }
+    }
+  }
+
+  function canonicalizeARecordSetFromParsedResponse(response, ownerName) {
+    if (!response || typeof response !== "object" || Array.isArray(response)) {
+      throw new Error("DNSSEC_CANONICAL_RESPONSE_INVALID");
+    }
+    if (response.classCode !== 1) {
+      throw new Error("DNSSEC_CANONICAL_RESPONSE_CLASS_UNSUPPORTED");
+    }
+    if (response.status !== 0) {
+      throw new Error("DNSSEC_CANONICAL_RESPONSE_NOT_SUCCESSFUL");
+    }
+    if (response.truncated === true) {
+      throw new Error("DNSSEC_CANONICAL_RESPONSE_TRUNCATED");
+    }
+
+    assertDenseRecords(
+      response.records,
+      "DNSSEC_CANONICAL_RESPONSE_RECORDS_INVALID"
+    );
+    assertDenseRecords(
+      response.dnssecRecords,
+      "DNSSEC_CANONICAL_RESPONSE_DNSSEC_RECORDS_INVALID"
+    );
+
+    const responseOwnerName = normalizeOwnerName(ownerName);
+    const aRecords = [];
+
+    for (const record of response.records) {
+      if (!record || typeof record !== "object" || Array.isArray(record)) {
+        throw new Error("DNSSEC_CANONICAL_RESPONSE_RECORD_INVALID");
+      }
+      if (
+        typeof record.name !== "string" ||
+        typeof record.type !== "string" ||
+        !Number.isInteger(record.ttl) ||
+        record.ttl < 0 ||
+        record.ttl > 0x7FFFFFFF ||
+        typeof record.data !== "string"
+      ) {
+        throw new Error("DNSSEC_CANONICAL_RESPONSE_RECORD_INVALID");
+      }
+
+      if (
+        record.type === "A" &&
+        normalizeOwnerName(record.name) === responseOwnerName
+      ) {
+        aRecords.push(record);
+      }
+    }
+
+    if (aRecords.length === 0) {
+      throw new Error("DNSSEC_CANONICAL_A_RRSET_NOT_FOUND");
+    }
+
+    const resolverTTL = aRecords[0].ttl;
+    if (aRecords.some(record => record.ttl !== resolverTTL)) {
+      throw new Error("DNSSEC_CANONICAL_A_RRSET_RESOLVER_TTL_MISMATCH");
+    }
+
+    const matchingSignatures = [];
+    for (const record of response.dnssecRecords) {
+      if (!record || typeof record !== "object" || Array.isArray(record)) {
+        throw new Error("DNSSEC_CANONICAL_RESPONSE_DNSSEC_RECORD_INVALID");
+      }
+      if (record.type !== "RRSIG") continue;
+
+      if (typeof record.name !== "string") {
+        throw new Error("DNSSEC_CANONICAL_RRSIG_OWNER_INVALID");
+      }
+      if (normalizeOwnerName(record.name) !== responseOwnerName) continue;
+
+      const covered = record.rrsigTypeCovered;
+      if (
+        !covered ||
+        typeof covered !== "object" ||
+        !Number.isInteger(covered.code)
+      ) {
+        throw new Error("DNSSEC_CANONICAL_RRSIG_METADATA_INVALID");
+      }
+
+      if (covered.code === 1) matchingSignatures.push(record);
+    }
+
+    if (matchingSignatures.length === 0) {
+      throw new Error("DNSSEC_CANONICAL_A_RRSET_SIGNATURE_MISSING");
+    }
+
+    let originalTTL = null;
+    let canonicalOwnerName = null;
+
+    for (const signature of matchingSignatures) {
+      const covered = signature.rrsigTypeCovered;
+
+      if (
+        !Number.isInteger(signature.ttl) ||
+        signature.ttl < 0 ||
+        signature.ttl > 0x7FFFFFFF ||
+        signature.ttl !== resolverTTL
+      ) {
+        throw new Error("DNSSEC_CANONICAL_A_RRSET_RRSIG_TTL_MISMATCH");
+      }
+
+      assertDnsTtl(
+        covered.originalTTL,
+        "DNSSEC_CANONICAL_RRSIG_ORIGINAL_TTL_INVALID"
+      );
+
+      const derivedOwner = deriveCanonicalOwnerName(
+        signature.name,
+        covered.labels
+      );
+
+      if (
+        canonicalOwnerName !== null &&
+        derivedOwner !== canonicalOwnerName
+      ) {
+        throw new Error("DNSSEC_CANONICAL_RRSIG_OWNER_DERIVATION_MISMATCH");
+      }
+
+      if (
+        originalTTL !== null &&
+        covered.originalTTL !== originalTTL
+      ) {
+        throw new Error("DNSSEC_CANONICAL_RRSIG_ORIGINAL_TTL_MISMATCH");
+      }
+
+      canonicalOwnerName = derivedOwner;
+      originalTTL = covered.originalTTL;
+    }
+
+    const canonicalRecords = canonicalizeARecordSet(
+      aRecords.map(record => ({
+        ownerName: canonicalOwnerName,
+        typeCode: 1,
+        classCode: 1,
+        originalTTL,
+        rdataText: record.data
+      }))
+    );
+
+    return Object.freeze({
+      ownerName: canonicalOwnerName,
+      responseOwnerName,
+      typeCode: 1,
+      classCode: 1,
+      resolverTTL,
+      originalTTL,
+      coveringRrsigCount: matchingSignatures.length,
+      canonicalRecords: Object.freeze(canonicalRecords),
+      cryptographicallyValidated: false,
+      trustChainValidated: false
+    });
+  }
+
   window.AbudiDNSSECRrsetCanonicalization = Object.freeze({
     version: "1.0.0",
     maxPresentationLength: MAX_PRESENTATION_LENGTH,
@@ -183,6 +382,8 @@
     canonicalWireName,
     encodeARecordData,
     canonicalizeARecord,
-    canonicalizeARecordSet
+    canonicalizeARecordSet,
+    deriveCanonicalOwnerName,
+    canonicalizeARecordSetFromParsedResponse
   });
 })();
