@@ -515,11 +515,11 @@ function response(payload, options = {}) {
     ]
   }, "A", "cloudflare.com");
   assert.deepEqual(
-    svcbTypeAliasResponse.dnssecRecords.map(record => record.rrsigTypeCovered.code),
+    Array.from(svcbTypeAliasResponse.dnssecRecords, record => record.rrsigTypeCovered.code),
     [64, 64]
   );
   assert.deepEqual(
-    svcbTypeAliasResponse.dnssecRecords.map(record => record.ttl),
+    Array.from(svcbTypeAliasResponse.dnssecRecords, record => record.ttl),
     [300, 120],
     "Resolver-observed RRSIG TTLs must be preserved rather than treated as an equality contract."
   );
