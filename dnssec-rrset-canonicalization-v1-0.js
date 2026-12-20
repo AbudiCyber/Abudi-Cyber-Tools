@@ -315,10 +315,9 @@
       if (
         !Number.isInteger(signature.ttl) ||
         signature.ttl < 0 ||
-        signature.ttl > 0x7FFFFFFF ||
-        signature.ttl !== resolverTTL
+        signature.ttl > 0x7FFFFFFF
       ) {
-        throw new Error("DNSSEC_CANONICAL_A_RRSET_RRSIG_TTL_MISMATCH");
+        throw new Error("DNSSEC_CANONICAL_RRSIG_TTL_INVALID");
       }
 
       assertDnsTtl(
@@ -366,6 +365,9 @@
       classCode: 1,
       resolverTTL,
       originalTTL,
+      coveringRrsigTTLs: Object.freeze(
+        matchingSignatures.map(signature => signature.ttl)
+      ),
       coveringRrsigCount: matchingSignatures.length,
       canonicalRecords: Object.freeze(canonicalRecords),
       cryptographicallyValidated: false,

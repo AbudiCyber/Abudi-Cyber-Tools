@@ -506,17 +506,22 @@ function response(payload, options = {}) {
     "The same RRSIG RDATA must not be repeated merely with a different TTL."
   );
 
-  assert.throws(
-    () => service.parseResponse({
-      Status: 0,
-      Question: [{ name: "cloudflare.com.", type: 1 }],
-      Answer: [
-        { name: "cloudflare.com.", type: 46, TTL: 300, data: "SVCB 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD" },
-        { name: "cloudflare.com.", type: 46, TTL: 120, data: "TYPE64 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. REVG" }
-      ]
-    }, "A", "cloudflare.com"),
-    error => error.message === "DNS_RRSIG_TTL_MISMATCH",
-    "An IANA RR mnemonic and its TYPE<number> form must identify the same covered RRset."
+  const svcbTypeAliasResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [
+      { name: "cloudflare.com.", type: 46, TTL: 300, data: "SVCB 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD" },
+      { name: "cloudflare.com.", type: 46, TTL: 120, data: "TYPE64 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. REVG" }
+    ]
+  }, "A", "cloudflare.com");
+  assert.deepEqual(
+    svcbTypeAliasResponse.dnssecRecords.map(record => record.rrsigTypeCovered.code),
+    [64, 64]
+  );
+  assert.deepEqual(
+    svcbTypeAliasResponse.dnssecRecords.map(record => record.ttl),
+    [300, 120],
+    "Resolver-observed RRSIG TTLs must be preserved rather than treated as an equality contract."
   );
 
   assert.throws(
@@ -904,8 +909,11 @@ function response(payload, options = {}) {
             data: "TYPE" + code + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. REVG"
           }
         ]
-      }, "A", "cloudflare.com"),
-      error => error.message === "DNS_RRSIG_TTL_MISMATCH",
+      }, "A", "cloudflare.com")
+    );
+    assert.deepEqual(
+      parsed.dnssecRecords.map(record => record.rrsigTypeCovered.code),
+      [code, code],
       "Registered mnemonics and their TYPE<number> forms must map to the same code: " + mnemonic
     );
   }
@@ -1012,18 +1020,17 @@ function response(payload, options = {}) {
     "RRSIGs covering different RRset types at one owner may have different TTLs."
   );
 
-  assert.throws(
-    () => service.parseResponse({
-      Status: 0,
-      Question: [{ name: "cloudflare.com.", type: 1 }],
-      Answer: [
-        { name: "cloudflare.com.", type: 46, TTL: 120, data: "a 13 2 300 1795991714 1795811714 34505 cloudflare.com. QUJD" },
-        { name: "cloudflare.com.", type: 1, TTL: 300, data: "192.0.2.25" }
-      ]
-    }, "A", "cloudflare.com"),
-    error => error.message === "DNS_RRSIG_TTL_MISMATCH",
-    "An RRSIG covering A must carry the same received TTL as the A RRset, regardless of answer order."
-  );
+  const differingResolverTtls = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [
+      { name: "cloudflare.com.", type: 46, TTL: 120, data: "a 13 2 300 1795991714 1795811714 34505 cloudflare.com. QUJD" },
+      { name: "cloudflare.com.", type: 1, TTL: 300, data: "192.0.2.25" }
+    ]
+  }, "A", "cloudflare.com");
+  assert.equal(differingResolverTtls.records[0].ttl, 300);
+  assert.equal(differingResolverTtls.dnssecRecords[0].ttl, 120);
+  assert.equal(differingResolverTtls.dnssecRecords[0].rrsigTypeCovered.originalTTL, 300);
 
   assert.throws(
     () => service.parseResponse({
@@ -3692,30 +3699,25 @@ function response(payload, options = {}) {
     "Non-zero Base32hex padding bits must be rejected as a non-canonical encoding."
   );
 
-  assert.throws(
-    () => service.parseResponse({
-      Status: 3,
-      Question: [{ name: "missing.example.net.", type: 1 }],
-      Authority: [
-        { name: "example.net.", type: 6, TTL: 900, data: "ns.example.net. hostmaster.example.net. 1 3600 600 86400 300" },
-        { name: "example.net.", type: 46, TTL: 800, data: "SOA 13 2 900 20300101000000 20260101000000 12345 example.net. QUJD" }
-      ]
-    }, "A", "missing.example.net"),
-    error => error.message === "DNS_AUTHORITY_RRSIG_TTL_MISMATCH",
-    "Authority RRSIG TTL must match the TTL of its covered SOA RRset."
-  );
-  assert.throws(
-    () => service.parseResponse({
-      Status: 3,
-      Question: [{ name: "missing.example.net.", type: 1 }],
-      Authority: [
-        { name: "example.net.", type: 46, TTL: 800, data: "SOA 13 2 900 20300101000000 20260101000000 12345 example.net. QUJD" },
-        { name: "example.net.", type: 6, TTL: 900, data: "ns.example.net. hostmaster.example.net. 1 3600 600 86400 300" }
-      ]
-    }, "A", "missing.example.net"),
-    error => error.message === "DNS_AUTHORITY_RRSIG_TTL_MISMATCH",
-    "Authority RRSIG TTL validation must not depend on Answer/Authority record order."
-  );
+  const authorityRrsigTtlBeforeRrset = service.parseResponse({
+    Status: 3,
+    Question: [{ name: "missing.example.net.", type: 1 }],
+    Authority: [
+      { name: "example.net.", type: 6, TTL: 900, data: "ns.example.net. hostmaster.example.net. 1 3600 600 86400 300" },
+      { name: "example.net.", type: 46, TTL: 800, data: "SOA 13 2 900 20300101000000 20260101000000 12345 example.net. QUJD" }
+    ]
+  }, "A", "missing.example.net");
+  const authorityRrsigTtlBeforeRrsetReversed = service.parseResponse({
+    Status: 3,
+    Question: [{ name: "missing.example.net.", type: 1 }],
+    Authority: [
+      { name: "example.net.", type: 46, TTL: 800, data: "SOA 13 2 900 20300101000000 20260101000000 12345 example.net. QUJD" },
+      { name: "example.net.", type: 6, TTL: 900, data: "ns.example.net. hostmaster.example.net. 1 3600 600 86400 300" }
+    ]
+  }, "A", "missing.example.net");
+  assert.equal(authorityRrsigTtlBeforeRrset.authorityRecords[1].ttl, 800);
+  assert.equal(authorityRrsigTtlBeforeRrsetReversed.authorityRecords[0].ttl, 800);
+  assert.equal(authorityRrsigTtlBeforeRrset.authorityRecords[1].rrsigTypeCovered.originalTTL, 900);
 
   assert.throws(
     () => service.parseResponse({

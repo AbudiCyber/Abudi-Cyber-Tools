@@ -26,7 +26,7 @@ The Original TTL is constrained to the RFC 2181 TTL range: inclusive 0 through 2
 
 Canonical RR serialization receives an explicit `originalTTL` property and writes that value into the canonical RR TTL field. The serializer does not read a generic `ttl` property. A caller that cannot identify one unambiguous covering RRSIG Original TTL must not canonicalize the RRset. Conflicting Original TTL values for the same owner and Type Covered are rejected in both Answer and Authority sections.
 
-The existing resolver-TTL consistency checks remain separate: response TTLs for the covered RRset and its RRSIG evidence are checked independently from the Original TTL used in canonical serialization. Passing those response checks does not authenticate DNSSEC data.
+Resolver-observed TTLs are preserved independently for covered RRsets and each RRSIG record. The parser does not require received RRSIG TTLs to equal the received covered-RRset TTL, nor does it require separate RRSIG records to have equal received TTLs. A validating resolver applies the RFC 4035 §5.3.3 TTL cap using the received RRset TTL, received RRSIG TTL, Original TTL, and signature-expiration bound. This project does not perform that validation step. Canonical serialization still uses only the unambiguous RRSIG Original TTL; received TTLs never replace it.
 
 ## Supported owner-name presentation profile
 
@@ -52,6 +52,6 @@ Acceptance requires fixed wire-octet vectors, positive and negative owner-name p
 ## Standards references
 
 - RFC 4034 §§3.1.4, 6.2, and 6.3: RRSIG Original TTL, canonical RR form, and RRset ordering.
-- RFC 4035 §§2.2 and 5.3.2: RRSIG/covered-RRset relationships and reconstruction of signed data.
+- RFC 4035 §§2.2, 5.3.2, and 5.3.3: authoritative-zone RRSIG constraints, reconstruction of signed data, and the post-validation minimum-TTL cap.
 - RFC 2181 §8: TTL values are unsigned and range from 0 through 2^31-1.
 - RFC 1035 §§2.3.4 and 5.1: DNS label octets and master-file presentation syntax.

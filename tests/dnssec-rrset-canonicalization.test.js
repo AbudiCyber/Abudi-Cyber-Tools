@@ -212,7 +212,7 @@ const parsedAResponse = {
       rrsigTypeCovered: { code: 1, originalTTL: 3600, labels: 3 }
     },
     {
-      name: "www.example.com", type: "RRSIG", ttl: 120,
+      name: "www.example.com", type: "RRSIG", ttl: 90,
       rrsigTypeCovered: { code: 1, originalTTL: 3600, labels: 3 }
     },
     {
@@ -232,6 +232,7 @@ assert.equal(associatedA.classCode, 1);
 assert.equal(associatedA.resolverTTL, 120);
 assert.equal(associatedA.originalTTL, 3600);
 assert.equal(associatedA.coveringRrsigCount, 2);
+assert.deepEqual(associatedA.coveringRrsigTTLs, [120, 90]);
 assert.equal(associatedA.canonicalRecords.length, 2);
 assert.equal(associatedA.cryptographicallyValidated, false);
 assert.equal(associatedA.trustChainValidated, false);
@@ -315,18 +316,17 @@ assert.throws(
   }, "www.example.com"),
   /DNSSEC_CANONICAL_RRSIG_ORIGINAL_TTL_MISMATCH/
 );
-assert.throws(
-  () => engine.canonicalizeARecordSetFromParsedResponse({
-    ...parsedAResponse,
-    dnssecRecords: [{
-      name: "www.example.com",
-      type: "RRSIG",
-      ttl: 90,
-      rrsigTypeCovered: { code: 1, originalTTL: 3600, labels: 3 }
-    }]
-  }, "www.example.com"),
-  /DNSSEC_CANONICAL_A_RRSET_RRSIG_TTL_MISMATCH/
-);
+const differentObservedRrsigTtl = engine.canonicalizeARecordSetFromParsedResponse({
+  ...parsedAResponse,
+  dnssecRecords: [{
+    name: "www.example.com",
+    type: "RRSIG",
+    ttl: 90,
+    rrsigTypeCovered: { code: 1, originalTTL: 3600, labels: 3 }
+  }]
+}, "www.example.com");
+assert.deepEqual(differentObservedRrsigTtl.coveringRrsigTTLs, [90]);
+assert.equal(differentObservedRrsigTtl.originalTTL, 3600);
 assert.throws(
   () => engine.canonicalizeARecordSetFromParsedResponse({
     ...parsedAResponse,

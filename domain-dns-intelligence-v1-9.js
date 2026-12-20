@@ -923,7 +923,6 @@
     });
 
     const authorityRrsetTtls = new Map();
-    const authorityRrsigTtls = new Map();
     const authorityRrsigOriginalTtls = new Map();
     for (const record of normalizedAuthority) {
       const key = record.name + "|" + record.typeCode;
@@ -937,12 +936,6 @@
         const covered = record.rrsigTypeCovered;
         const coveredKey = record.name + "|" +
           (covered.code === null ? covered.name : "TYPECODE:" + covered.code);
-        const previous = authorityRrsigTtls.get(coveredKey);
-        if (previous !== undefined && previous !== record.ttl) {
-          throw new Error("DNS_AUTHORITY_RRSIG_TTL_MISMATCH");
-        }
-        authorityRrsigTtls.set(coveredKey, record.ttl);
-
         const previousOriginalTTL = authorityRrsigOriginalTtls.get(coveredKey);
         if (
           previousOriginalTTL !== undefined &&
@@ -954,17 +947,9 @@
       }
     }
 
-    // Validate after indexing every RRset so response ordering cannot bypass
-    // the RRSIG-to-covered-RRset TTL consistency check.
-    for (const record of normalizedAuthority) {
-      if (record.typeCode !== 46) continue;
-      const covered = record.rrsigTypeCovered;
-      if (covered.code === null) continue;
-      const coveredTtl = authorityRrsetTtls.get(record.name + "|" + covered.code);
-      if (coveredTtl !== undefined && coveredTtl !== record.ttl) {
-        throw new Error("DNS_AUTHORITY_RRSIG_TTL_MISMATCH");
-      }
-    }
+    // Resolver-observed RRSIG TTLs are retained independently. Their
+    // received values may differ from the covered RRset TTL; validators
+    // apply the RFC 4035 §5.3.3 minimum-TTL rule after signature validation.
 
     const rrsetTtls = new Map();
     const seenRecords = new Set();
@@ -1026,19 +1011,12 @@
 
     // RFC 4034 §3: each RRSIG TTL is associated with its Type Covered RRset.
     // Different covered types at one owner may legitimately have different TTLs.
-    const rrsigTtls = new Map();
     const rrsigOriginalTtls = new Map();
     for (const record of normalizedAnswers) {
       if (record.typeCode !== 46) continue;
       const covered = record.rrsigTypeCovered;
       const coveredKey = record.name + "|" +
         (covered.code === null ? covered.name : "TYPECODE:" + covered.code);
-      const previousTtl = rrsigTtls.get(coveredKey);
-      if (previousTtl !== undefined && previousTtl !== record.ttl) {
-        throw new Error("DNS_RRSIG_TTL_MISMATCH");
-      }
-      rrsigTtls.set(coveredKey, record.ttl);
-
       const previousOriginalTTL = rrsigOriginalTtls.get(coveredKey);
       if (
         previousOriginalTTL !== undefined &&
@@ -1048,12 +1026,9 @@
       }
       rrsigOriginalTtls.set(coveredKey, covered.originalTTL);
 
-      if (covered.code !== null) {
-        const coveredRrsetTtl = rrsetTtls.get(record.name + "|" + covered.code);
-        if (coveredRrsetTtl !== undefined && coveredRrsetTtl !== record.ttl) {
-          throw new Error("DNS_RRSIG_TTL_MISMATCH");
-        }
-      }
+      // Do not require the resolver-observed RRSIG TTL to equal the
+      // covered RRset TTL. RFC 4035 §5.3.3 applies a minimum-TTL cap after
+      // authentication; Original TTL remains separate canonicalization data.
     }
 
     // CNAME redirects one owner; DNAME redirects every strict descendant
