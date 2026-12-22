@@ -55,3 +55,10 @@ Acceptance requires fixed wire-octet vectors, positive and negative owner-name p
 - RFC 4035 §§2.2, 5.3.2, and 5.3.3: authoritative-zone RRSIG constraints, reconstruction of signed data, and the post-validation minimum-TTL cap.
 - RFC 2181 §8: TTL values are unsigned and range from 0 through 2^31-1.
 - RFC 1035 §§2.3.4 and 5.1: DNS label octets and master-file presentation syntax.
+
+
+## Application integration contract
+
+The browser application loads `dnssec-rrset-canonicalization-v1-0.js` through the versioned Bootstrap module list after DNS Intelligence is loaded. The Runtime Contracts module requires the canonicalizer API before application startup can pass validation. Browser Smoke verifies module load order, required API availability, a negative missing-module contract, and parser-to-canonicalizer interoperability with distinct resolver-observed RRSIG TTLs.
+
+This integration coverage proves module availability and interoperability for the tested parsed-response shape. It does not mean ordinary DNS lookup output is automatically rewritten to canonical records, does not establish authenticated DNS data, and does not perform RRSIG cryptographic verification or trust-chain validation.
