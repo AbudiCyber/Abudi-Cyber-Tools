@@ -821,6 +821,24 @@ function response(payload, options = {}) {
     "Authority RRSIG metadata must preserve Original TTL too"
   );
 
+  // The root zone can sign a DS RRset at a TLD delegation even when the
+  // RRSIG is returned in Authority rather than Answer.
+  const rootSignerAuthorityResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "com.", type: 43 }],
+    Authority: [{
+      name: "com.",
+      type: 46,
+      TTL: 3600,
+      data: "DS 13 1 3600 20300101000000 20260101000000 12345 . QUJD"
+    }]
+  }, "DS", "com");
+  assert.equal(rootSignerAuthorityResponse.authorityRecords.length, 1);
+  assert.equal(rootSignerAuthorityResponse.authorityRecords[0].type, "RRSIG");
+  assert.equal(rootSignerAuthorityResponse.authorityRecords[0].rrsigTypeCovered.code, 43);
+  assert.equal(rootSignerAuthorityResponse.authorityRecords[0].rrsigTypeCovered.labels, 1);
+  assert.equal(rootSignerAuthorityResponse.authorityRecords[0].rrsigTypeCovered.originalTTL, 3600);
+
   const parentZoneSignerResponse = service.parseResponse({
     Status: 0,
     Question: [{ name: "www.cloudflare.com.", type: 1 }],
