@@ -274,6 +274,33 @@ const wildcardCanonical = engine.canonicalizeARecordSetFromParsedResponse(
 );
 assert.equal(wildcardCanonical.ownerName, "*.example.com.");
 
+// Every covering RRSIG for the same expanded owner must derive the same
+// canonical wildcard owner. A conflicting Labels value must fail closed.
+assert.throws(
+  () => engine.canonicalizeARecordSetFromParsedResponse({
+    ...wildcardResponse,
+    dnssecRecords: [
+      wildcardResponse.dnssecRecords[0],
+      {
+        name: "host.example.com",
+        type: "RRSIG",
+        ttl: 60,
+        rrsigTypeCovered: { code: 1, originalTTL: 300, labels: 3 }
+      }
+    ]
+  }, "host.example.com"),
+  /DNSSEC_CANONICAL_RRSIG_OWNER_DERIVATION_MISMATCH/
+);
+
+assert.throws(
+  () => engine.deriveCanonicalOwnerName("host.example.com", 4),
+  /DNSSEC_CANONICAL_RRSIG_LABELS_INVALID/
+);
+assert.throws(
+  () => engine.deriveCanonicalOwnerName("*.example.com", 1),
+  /DNSSEC_CANONICAL_RRSIG_LABELS_INVALID/
+);
+
 const withoutCoveringSignature = {
   ...parsedAResponse,
   dnssecRecords: parsedAResponse.dnssecRecords.filter(
