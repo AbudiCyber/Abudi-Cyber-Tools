@@ -396,12 +396,18 @@
     }
 
     let normalizedSigner;
-    try {
-      normalizedSigner = normalizeAnswerName(signerName, "DNS_RRSIG_DATA_INVALID");
-    } catch {
-      throw new Error("DNS_RRSIG_DATA_INVALID");
+    if (signerName === ".") {
+      // The root is a valid signer zone for every DNS owner name.
+      normalizedSigner = ".";
+    } else {
+      try {
+        normalizedSigner = normalizeAnswerName(signerName, "DNS_RRSIG_DATA_INVALID");
+      } catch {
+        throw new Error("DNS_RRSIG_DATA_INVALID");
+      }
     }
     if (
+      normalizedSigner !== "." &&
       ownerName !== normalizedSigner &&
       !ownerName.endsWith("." + normalizedSigner)
     ) {

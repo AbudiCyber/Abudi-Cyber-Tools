@@ -833,6 +833,32 @@ function response(payload, options = {}) {
   }, "A", "www.cloudflare.com");
   assert.equal(parentZoneSignerResponse.dnssecRecords.length, 1);
 
+  // RFC 4034: the root zone is a valid signer for a DS RRset at a TLD
+  // delegation. The root presentation name must not be normalized as empty.
+  const rootZoneSignerDsResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "com.", type: 43 }],
+    Answer: [
+      {
+        name: "com.",
+        type: 43,
+        TTL: 3600,
+        data: "12345 13 2 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      {
+        name: "com.",
+        type: 46,
+        TTL: 3600,
+        data: "DS 13 1 3600 20300101000000 20260101000000 12345 . QUJD"
+      }
+    ]
+  }, "DS", "com");
+  assert.equal(rootZoneSignerDsResponse.records.length, 1);
+  assert.equal(rootZoneSignerDsResponse.records[0].type, "DS");
+  assert.equal(rootZoneSignerDsResponse.dnssecRecords.length, 1);
+  assert.equal(rootZoneSignerDsResponse.dnssecRecords[0].rrsigTypeCovered.code, 43);
+  assert.equal(rootZoneSignerDsResponse.dnssecRecords[0].rrsigTypeCovered.originalTTL, 3600);
+
   const mnemonicAlgorithmRrsig = service.parseResponse({
     Status: 0,
     Question: [{ name: "cloudflare.com.", type: 1 }],
