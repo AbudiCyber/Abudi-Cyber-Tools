@@ -99,7 +99,7 @@ function waitFor(condition, timeout = 5000) {
     );
     assert.equal(
       Array.from(window.document.querySelectorAll("script[src]"))
-        .filter(script => /(?:^|\/)(?:domain-|dnssec-)[^/?]+\.js(?:\?|$)/.test(script.src))
+        .filter(script => /(?:^|\/)(?:domain-|dnssec-|public-suffix-list-)[^/?]+\.js(?:\?|$)/.test(script.src))
         .every(script => new URL(script.src).searchParams.get("v") === "1-9-49"),
       true,
       "Every dynamically loaded module must use the same cache version."
@@ -107,6 +107,15 @@ function waitFor(condition, timeout = 5000) {
     const loadedModuleScripts = Array.from(
       window.document.querySelectorAll("script[src]")
     ).map(script => script.src);
+    const publicSuffixListModuleIndex = loadedModuleScripts.findIndex(src =>
+      src.includes("public-suffix-list-v1-9.js")
+    );
+    assert.ok(publicSuffixListModuleIndex >= 0, "Public suffix list module must be loaded.");
+    assert.equal(
+      new URL(loadedModuleScripts[publicSuffixListModuleIndex]).searchParams.get("v"),
+      "1-9-49",
+      "The dynamically loaded public suffix list must use the current cache version."
+    );
     const nsecCoverageModuleIndex = loadedModuleScripts.findIndex(src =>
       src.includes("domain-dnssec-nsec-coverage-v1-9.js")
     );
