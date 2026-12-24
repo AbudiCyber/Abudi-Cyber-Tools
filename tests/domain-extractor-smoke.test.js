@@ -99,7 +99,7 @@ function waitFor(condition, timeout = 5000) {
     );
     assert.equal(
       Array.from(window.document.querySelectorAll("script[src]"))
-        .filter(script => script.src.includes("?v="))
+        .filter(script => /(?:^|\/)(?:domain-|dnssec-)[^/?]+\.js(?:\?|$)/.test(script.src))
         .every(script => new URL(script.src).searchParams.get("v") === "1-9-49"),
       true,
       "Every dynamically loaded module must use the same cache version."
