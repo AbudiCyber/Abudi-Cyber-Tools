@@ -209,6 +209,13 @@ assert.deepEqual(Array.from(ds.canonicalWireName(".")), [0]);
 assert.deepEqual(Array.from(nsec3.canonicalWireName(".")), [0]);
 assert.equal(nsec.compareCanonicalNames(".", "example.com"), -1);
 
+// Empty string is a legacy internal root alias in NSEC/NSEC3 helpers only.
+// Public owner-name wire encoders require the explicit presentation form ".".
+assert.equal(nsec.compareCanonicalNames("", "."), 0);
+assert.deepEqual(Array.from(nsec3.canonicalWireName("")), [0]);
+assert.throws(() => rrset.canonicalWireName(""));
+assert.throws(() => ds.canonicalWireName(""));
+
 
 const rrsetInputForward = [
   { ownerName: "Example.COM.", typeCode: 1, classCode: 1, originalTTL: 300, rdataText: "192.0.2.9" },
