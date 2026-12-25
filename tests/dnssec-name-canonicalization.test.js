@@ -116,6 +116,12 @@ assert.equal(ds.canonicalWireName(maxWireName).length, 255);
 assert.equal(rrset.canonicalWireName(maxWireName).length, 255);
 assert.equal(nsec3.canonicalWireName(maxWireName).length, 255);
 assert.equal(nsec.compareCanonicalNames(maxWireName, maxWireName), 0);
+const maxAbsoluteName = maxWireName + ".";
+assert.equal(maxAbsoluteName.length, 254);
+assert.equal(ds.canonicalWireName(maxAbsoluteName).length, 255);
+assert.equal(rrset.canonicalWireName(maxAbsoluteName).length, 255);
+assert.equal(nsec3.canonicalWireName(maxAbsoluteName).length, 255);
+assert.equal(nsec.compareCanonicalNames(maxAbsoluteName, maxWireName), 0);
 assert.equal(overlongPresentationName.length, 254);
 
 for (const [engineName, normalize] of [
