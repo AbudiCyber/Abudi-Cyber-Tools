@@ -354,6 +354,66 @@ const differentObservedRrsigTtl = engine.canonicalizeARecordSetFromParsedRespons
 }, "www.example.com");
 assert.deepEqual(Array.from(differentObservedRrsigTtl.coveringRrsigTTLs), [90]);
 assert.equal(differentObservedRrsigTtl.originalTTL, 3600);
+
+// Resolver-observed TTL must be homogeneous within the selected A RRset.
+assert.throws(
+  () => engine.canonicalizeARecordSetFromParsedResponse({
+    ...parsedAResponse,
+    records: [
+      parsedAResponse.records[0],
+      { ...parsedAResponse.records[1], ttl: 119 }
+    ]
+  }, "www.example.com"),
+  /DNSSEC_CANONICAL_A_RRSET_RESOLVER_TTL_MISMATCH/
+);
+
+// RRSIG presentation TTL is independently bounded by the DNS TTL range.
+assert.throws(
+  () => engine.canonicalizeARecordSetFromParsedResponse({
+    ...parsedAResponse,
+    dnssecRecords: [{
+      name: "www.example.com",
+      type: "RRSIG",
+      ttl: 0x80000000,
+      rrsigTypeCovered: { code: 1, originalTTL: 3600, labels: 3 }
+    }]
+  }, "www.example.com"),
+  /DNSSEC_CANONICAL_RRSIG_TTL_INVALID/
+);
+
+// Every parsed DNSSEC record collection must be dense.
+const sparseDnssecRecords = new Array(2);
+sparseDnssecRecords[0] = parsedAResponse.dnssecRecords[0];
+assert.throws(
+  () => engine.canonicalizeARecordSetFromParsedResponse({
+    ...parsedAResponse,
+    dnssecRecords: sparseDnssecRecords
+  }, "www.example.com"),
+  /DNSSEC_CANONICAL_RESPONSE_DNSSEC_RECORDS_INVALID/
+);
+
+// Missing and malformed RRSIG metadata must never be treated as a covering
+// signature or silently fall back to the resolver-observed TTL.
+for (const invalidMetadata of [
+  null,
+  {},
+  { code: 1, originalTTL: 3600 },
+  { code: 1, originalTTL: 0x80000000, labels: 3 },
+  { code: 1, originalTTL: 3600, labels: -1 },
+  { code: 1, originalTTL: 3600, labels: 256 }
+]) {
+  assert.throws(
+    () => engine.canonicalizeARecordSetFromParsedResponse({
+      ...parsedAResponse,
+      dnssecRecords: [{
+        name: "www.example.com",
+        type: "RRSIG",
+        ttl: 120,
+        rrsigTypeCovered: invalidMetadata
+      }]
+    }, "www.example.com")
+  );
+}
 assert.throws(
   () => engine.canonicalizeARecordSetFromParsedResponse({
     ...parsedAResponse,
