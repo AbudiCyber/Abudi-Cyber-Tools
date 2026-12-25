@@ -314,6 +314,29 @@ function waitFor(condition, timeout = 5000) {
     assert.equal(integratedRrset.canonicalRecords.length, 2);
     assert.equal(integratedRrset.cryptographicallyValidated, false);
 
+    // Exercise wildcard expansion through the real DNS parser boundary,
+    // not only with a hand-built canonicalizer input.
+    const parsedWildcardRrsetFixture = window.AbudiDNSIntelligence.parseResponse({
+      Status: 0,
+      Question: [{ name: "host.example.com.", type: 1 }],
+      Answer: [
+        { name: "host.example.com.", type: 1, TTL: 60, data: "192.0.2.10" },
+        { name: "host.example.com.", type: 46, TTL: 60,
+          data: "A 13 2 300 20300101000000 20260101000000 12345 example.com. QUJD" }
+      ]
+    }, "A", "host.example.com");
+    const integratedWildcardRrset = window.AbudiDNSSECRrsetCanonicalization
+      .canonicalizeARecordSetFromParsedResponse(
+        parsedWildcardRrsetFixture,
+        "host.example.com"
+      );
+    assert.equal(integratedWildcardRrset.responseOwnerName, "host.example.com.");
+    assert.equal(integratedWildcardRrset.ownerName, "*.example.com.");
+    assert.equal(integratedWildcardRrset.originalTTL, 300);
+    assert.equal(integratedWildcardRrset.coveringRrsigCount, 1);
+    assert.equal(integratedWildcardRrset.canonicalRecords.length, 1);
+    assert.equal(integratedWildcardRrset.cryptographicallyValidated, false);
+
     const originalNsecCoverage = window.AbudiDNSSECNsecCoverage;
     window.AbudiDNSSECNsecCoverage = Object.freeze({ ...originalNsecCoverage, evaluateNsecNoDataProof: undefined });
     assert.throws(() => window.AbudiDomainRuntime.validate(), error => error?.message === "DNSSEC_NSEC_COVERAGE_NOT_READY");
