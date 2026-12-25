@@ -43,6 +43,18 @@ The owner-name normalizer accepts a deliberate ASCII presentation subset, not ev
 
 DNS wire labels can represent arbitrary octets, and DNS master-file presentation syntax can escape them. This engine intentionally does not attempt to parse those representations. It fails closed rather than guessing how escaped or non-ASCII input should map to wire octets.
 
+## Cross-engine root-name compatibility
+
+The current exported DNSSEC name APIs do not have identical empty-string behavior:
+
+- RRset `canonicalWireName("")` rejects the empty string.
+- DS `canonicalWireName("")` rejects the empty string.
+- NSEC `compareCanonicalNames("", ".")` accepts the empty string as an alias for the root name.
+- NSEC3 `canonicalWireName("")` accepts the empty string as an alias for the root name.
+- The explicit root presentation name `.` is accepted by all four APIs.
+
+This is the observed compatibility contract of the current implementations, not a claim that an empty string is a valid DNS presentation name. Resolver-facing names should use the explicit root form `.`. The shared name-canonicalization regression test pins the existing API distinction. Do not harmonize these APIs by changing runtime behavior until all call sites and downstream consumers have been audited.
+
 ## Evidence and acceptance boundaries
 
 A successful canonicalization result proves only that the input satisfied this engine's documented A-record subset and was serialized using the supplied Original TTL. It does not prove that the resolver response is authentic, that an RRSIG is cryptographically valid, or that a DNSSEC chain of trust is established.
