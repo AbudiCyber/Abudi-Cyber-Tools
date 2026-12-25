@@ -209,8 +209,9 @@ assert.deepEqual(Array.from(ds.canonicalWireName(".")), [0]);
 assert.deepEqual(Array.from(nsec3.canonicalWireName(".")), [0]);
 assert.equal(nsec.compareCanonicalNames(".", "example.com"), -1);
 
-// Empty string is a legacy internal root alias in NSEC/NSEC3 helpers only.
-// Public owner-name wire encoders require the explicit presentation form ".".
+// Empty string remains a legacy root alias in the exported NSEC comparator
+// and NSEC3 wire-name encoder. RRset and DS public wire encoders reject it.
+// Resolver-facing DNS presentation names must use the explicit root form ".".
 assert.equal(nsec.compareCanonicalNames("", "."), 0);
 assert.deepEqual(Array.from(nsec3.canonicalWireName("")), [0]);
 assert.throws(() => rrset.canonicalWireName(""));
