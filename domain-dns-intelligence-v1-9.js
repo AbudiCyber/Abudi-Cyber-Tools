@@ -6,6 +6,8 @@
   "use strict";
 
   const ENDPOINT = "https://dns.google/resolve";
+  // Google Public DNS JSON responses are queried through the IN-class interface.
+  const DNS_CLASS_IN = 1;
   const DEFAULT_TYPES = Object.freeze([
     "A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA"
   ]);
@@ -384,7 +386,7 @@
       !/^[0-9]{1,3}$/.test(labels) ||
       Number(labels) > ownerName.split(".").length - (ownerName.startsWith("*.") ? 1 : 0) ||
       !/^[0-9]{1,10}$/.test(originalTtl) ||
-      Number(originalTtl) > 0xFFFFFFFF ||
+      Number(originalTtl) > 0x7FFFFFFF ||
       !isValidRrsigTime(expiration) ||
       !isValidRrsigTime(inception) ||
       !/^[0-9]{1,5}$/.test(keyTag) ||
@@ -394,12 +396,18 @@
     }
 
     let normalizedSigner;
-    try {
-      normalizedSigner = normalizeAnswerName(signerName, "DNS_RRSIG_DATA_INVALID");
-    } catch {
-      throw new Error("DNS_RRSIG_DATA_INVALID");
+    if (signerName === ".") {
+      // The root is a valid signer zone for every DNS owner name.
+      normalizedSigner = ".";
+    } else {
+      try {
+        normalizedSigner = normalizeAnswerName(signerName, "DNS_RRSIG_DATA_INVALID");
+      } catch {
+        throw new Error("DNS_RRSIG_DATA_INVALID");
+      }
     }
     if (
+      normalizedSigner !== "." &&
       ownerName !== normalizedSigner &&
       !ownerName.endsWith("." + normalizedSigner)
     ) {
@@ -415,7 +423,7 @@
       throw new Error("DNS_RRSIG_DATA_INVALID");
     }
 
-    return Object.freeze({ name, code });
+    return Object.freeze({ name, code, originalTTL: Number(originalTtl), labels: Number(labels) });
   }
 
   // Google documents that clients must tolerate DNSSEC RRs in JSON even
@@ -900,12 +908,17 @@
         throw new Error("DNS_AUTHORITY_RECORD_INVALID");
       }
       const data = validateRecordText(record.data);
+      const name = normalizeAnswerName(record.name, "DNS_AUTHORITY_RECORD_INVALID");
+      const rrsigTypeCovered = record.type === 46
+        ? normalizeRrsigTypeCovered(data, name)
+        : null;
       return Object.freeze({
-        name: normalizeAnswerName(record.name, "DNS_AUTHORITY_RECORD_INVALID"),
+        name,
         type: TYPE_CODES[record.type] || "TYPE" + record.type,
         typeCode: record.type,
         ttl: record.TTL,
         data,
+        rrsigTypeCovered,
         soa: record.type === 6 ? parseSoaRdata(data) : null,
         nsec: record.type === 47 ? parseNsecRdata(data) : null,
         nsec3: record.type === 50
@@ -916,7 +929,7 @@
     });
 
     const authorityRrsetTtls = new Map();
-    const authorityRrsigTtls = new Map();
+    const authorityRrsigOriginalTtls = new Map();
     for (const record of normalizedAuthority) {
       const key = record.name + "|" + record.typeCode;
       if (record.typeCode !== 46) {
@@ -926,28 +939,23 @@
         }
         authorityRrsetTtls.set(key, record.ttl);
       } else {
-        const covered = normalizeRrsigTypeCovered(record.data, record.name);
+        const covered = record.rrsigTypeCovered;
         const coveredKey = record.name + "|" +
           (covered.code === null ? covered.name : "TYPECODE:" + covered.code);
-        const previous = authorityRrsigTtls.get(coveredKey);
-        if (previous !== undefined && previous !== record.ttl) {
-          throw new Error("DNS_AUTHORITY_RRSIG_TTL_MISMATCH");
+        const previousOriginalTTL = authorityRrsigOriginalTtls.get(coveredKey);
+        if (
+          previousOriginalTTL !== undefined &&
+          previousOriginalTTL !== covered.originalTTL
+        ) {
+          throw new Error("DNS_AUTHORITY_RRSIG_ORIGINAL_TTL_MISMATCH");
         }
-        authorityRrsigTtls.set(coveredKey, record.ttl);
+        authorityRrsigOriginalTtls.set(coveredKey, covered.originalTTL);
       }
     }
 
-    // Validate after indexing every RRset so response ordering cannot bypass
-    // the RRSIG-to-covered-RRset TTL consistency check.
-    for (const record of normalizedAuthority) {
-      if (record.typeCode !== 46) continue;
-      const covered = normalizeRrsigTypeCovered(record.data, record.name);
-      if (covered.code === null) continue;
-      const coveredTtl = authorityRrsetTtls.get(record.name + "|" + covered.code);
-      if (coveredTtl !== undefined && coveredTtl !== record.ttl) {
-        throw new Error("DNS_AUTHORITY_RRSIG_TTL_MISMATCH");
-      }
-    }
+    // Resolver-observed RRSIG TTLs are retained independently. Their
+    // received values may differ from the covered RRset TTL; validators
+    // apply the RFC 4035 §5.3.3 minimum-TTL rule after signature validation.
 
     const rrsetTtls = new Map();
     const seenRecords = new Set();
@@ -1009,23 +1017,24 @@
 
     // RFC 4034 §3: each RRSIG TTL is associated with its Type Covered RRset.
     // Different covered types at one owner may legitimately have different TTLs.
-    const rrsigTtls = new Map();
+    const rrsigOriginalTtls = new Map();
     for (const record of normalizedAnswers) {
       if (record.typeCode !== 46) continue;
       const covered = record.rrsigTypeCovered;
       const coveredKey = record.name + "|" +
         (covered.code === null ? covered.name : "TYPECODE:" + covered.code);
-      const previousTtl = rrsigTtls.get(coveredKey);
-      if (previousTtl !== undefined && previousTtl !== record.ttl) {
-        throw new Error("DNS_RRSIG_TTL_MISMATCH");
+      const previousOriginalTTL = rrsigOriginalTtls.get(coveredKey);
+      if (
+        previousOriginalTTL !== undefined &&
+        previousOriginalTTL !== covered.originalTTL
+      ) {
+        throw new Error("DNS_RRSIG_ORIGINAL_TTL_MISMATCH");
       }
-      rrsigTtls.set(coveredKey, record.ttl);
-      if (covered.code !== null) {
-        const coveredRrsetTtl = rrsetTtls.get(record.name + "|" + covered.code);
-        if (coveredRrsetTtl !== undefined && coveredRrsetTtl !== record.ttl) {
-          throw new Error("DNS_RRSIG_TTL_MISMATCH");
-        }
-      }
+      rrsigOriginalTtls.set(coveredKey, covered.originalTTL);
+
+      // Do not require the resolver-observed RRSIG TTL to equal the
+      // covered RRset TTL. RFC 4035 §5.3.3 applies a minimum-TTL cap after
+      // authentication; Original TTL remains separate canonicalization data.
     }
 
     // CNAME redirects one owner; DNAME redirects every strict descendant
@@ -1175,7 +1184,10 @@
         name: record.name,
         type: record.type,
         ttl: record.ttl,
-        data: record.data
+        data: record.data,
+        ...(record.rrsigTypeCovered
+          ? { rrsigTypeCovered: record.rrsigTypeCovered }
+          : {})
       });
 
       if (record.typeCode === 39 && dnameRecordSet.has(record)) {
@@ -1307,6 +1319,7 @@
     return Object.freeze({
       hostname,
       requestedType,
+      classCode: DNS_CLASS_IN,
       status,
       statusName,
       outcome,
@@ -1354,6 +1367,9 @@
         type: record.type,
         ttl: record.ttl,
         data: record.data,
+        ...(record.rrsigTypeCovered
+          ? { rrsigTypeCovered: record.rrsigTypeCovered }
+          : {}),
         nsec: record.nsec,
         nsec3: record.nsec3,
         nsec3param: record.nsec3param

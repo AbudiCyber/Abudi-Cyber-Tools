@@ -36,6 +36,16 @@ const dsDnskeyMatchingSource = fs.readFileSync(
   path.join(__dirname, "..", "domain-dnssec-ds-dnskey-matching-v1-9.js"),
   "utf8"
 );
+const rrsetCanonicalizationSource = fs.readFileSync(
+  path.join(__dirname, "..", "dnssec-rrset-canonicalization-v1-0.js"),
+  "utf8"
+);
+const rrsetCanonicalizationWindow = {};
+vm.runInNewContext(rrsetCanonicalizationSource, {
+  window: rrsetCanonicalizationWindow
+});
+const rrsetCanonicalization =
+  rrsetCanonicalizationWindow.AbudiDNSSECRrsetCanonicalization;
 const { webcrypto } = require("node:crypto");
 
 function createService(timerOverrides = {}) {
@@ -496,17 +506,22 @@ function response(payload, options = {}) {
     "The same RRSIG RDATA must not be repeated merely with a different TTL."
   );
 
-  assert.throws(
-    () => service.parseResponse({
-      Status: 0,
-      Question: [{ name: "cloudflare.com.", type: 1 }],
-      Answer: [
-        { name: "cloudflare.com.", type: 46, TTL: 300, data: "SVCB 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD" },
-        { name: "cloudflare.com.", type: 46, TTL: 120, data: "TYPE64 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. REVG" }
-      ]
-    }, "A", "cloudflare.com"),
-    error => error.message === "DNS_RRSIG_TTL_MISMATCH",
-    "An IANA RR mnemonic and its TYPE<number> form must identify the same covered RRset."
+  const svcbTypeAliasResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [
+      { name: "cloudflare.com.", type: 46, TTL: 300, data: "SVCB 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD" },
+      { name: "cloudflare.com.", type: 46, TTL: 120, data: "TYPE64 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. REVG" }
+    ]
+  }, "A", "cloudflare.com");
+  assert.deepEqual(
+    Array.from(svcbTypeAliasResponse.dnssecRecords, record => record.rrsigTypeCovered.code),
+    [64, 64]
+  );
+  assert.deepEqual(
+    Array.from(svcbTypeAliasResponse.dnssecRecords, record => record.ttl),
+    [300, 120],
+    "Resolver-observed RRSIG TTLs must be preserved rather than treated as an equality contract."
   );
 
   assert.throws(
@@ -669,6 +684,161 @@ function response(payload, options = {}) {
   assert.equal(liveGoogleAResponse.dnssecRecords.length, 1);
   assert.equal(liveGoogleAResponse.resolverAuthenticatedData, true);
 
+  const decrementedResolverTtlResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [
+      { name: "cloudflare.com.", type: 1, TTL: 120, data: "192.0.2.44" },
+      { name: "cloudflare.com.", type: 1, TTL: 120, data: "192.0.2.3" },
+      {
+        name: "cloudflare.com.", type: 46, TTL: 120,
+        data: "A 13 2 3600 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
+      },
+      {
+        name: "cloudflare.com.", type: 46, TTL: 120,
+        data: "A 13 2 3600 20300101000000 20260101000000 12346 cloudflare.com. REVG"
+      },
+      {
+        name: "cloudflare.com.", type: 46, TTL: 60,
+        data: "AAAA 13 2 1800 20300101000000 20260101000000 12347 cloudflare.com. R0hJ"
+      }
+    ]
+  }, "A", "cloudflare.com");
+
+  assert.equal(decrementedResolverTtlResponse.classCode, 1);
+  const observedA = decrementedResolverTtlResponse.records[0];
+  const observedRrsigs = decrementedResolverTtlResponse.dnssecRecords.filter(
+    record => record.type === "RRSIG" &&
+      record.rrsigTypeCovered.code === 1
+  );
+  assert.equal(observedA.ttl, 120, "record.ttl remains the resolver-observed TTL");
+  assert.equal(observedRrsigs.length, 2);
+  assert.equal(observedRrsigs[0].rrsigTypeCovered.originalTTL, 3600);
+  assert.equal(observedRrsigs[0].rrsigTypeCovered.labels, 2);
+
+  const canonicalizedFromResponse =
+    rrsetCanonicalization.canonicalizeARecordSetFromParsedResponse(
+      decrementedResolverTtlResponse,
+      "cloudflare.com"
+    );
+  assert.equal(canonicalizedFromResponse.resolverTTL, 120);
+  assert.equal(canonicalizedFromResponse.originalTTL, 3600);
+  assert.equal(canonicalizedFromResponse.coveringRrsigCount, 2);
+  assert.equal(canonicalizedFromResponse.canonicalRecords.length, 2);
+  assert.equal(canonicalizedFromResponse.cryptographicallyValidated, false);
+
+  const canonicalOwnerWire = rrsetCanonicalization.canonicalWireName(
+    canonicalizedFromResponse.ownerName
+  );
+  assert.deepEqual(
+    Array.from(canonicalizedFromResponse.canonicalRecords[0].slice(
+      canonicalOwnerWire.length + 4,
+      canonicalOwnerWire.length + 8
+    )),
+    [0, 0, 14, 16]
+  );
+  assert.deepEqual(
+    Array.from(canonicalizedFromResponse.canonicalRecords[0].slice(-4)),
+    [192, 0, 2, 3]
+  );
+
+  const wildcardExpandedResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "host.cloudflare.com.", type: 1 }],
+    Answer: [
+      { name: "host.cloudflare.com.", type: 1, TTL: 60, data: "192.0.2.50" },
+      {
+        name: "host.cloudflare.com.",
+        type: 46,
+        TTL: 60,
+        data: "A 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
+      }
+    ]
+  }, "A", "host.cloudflare.com");
+
+  const wildcardExpandedCanonical =
+    rrsetCanonicalization.canonicalizeARecordSetFromParsedResponse(
+      wildcardExpandedResponse,
+      "host.cloudflare.com"
+    );
+  assert.equal(wildcardExpandedCanonical.ownerName, "*.cloudflare.com.");
+  
+
+  const conflictingAnswerOriginalTtls = {
+    Status: 0,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [
+      { name: "cloudflare.com.", type: 1, TTL: 120, data: "192.0.2.44" },
+      {
+        name: "cloudflare.com.", type: 46, TTL: 120,
+        data: "A 13 2 3600 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
+      },
+      {
+        name: "cloudflare.com.", type: 46, TTL: 120,
+        data: "A 13 2 7200 20300101000000 20260101000000 12346 cloudflare.com. REVG"
+      }
+    ]
+  };
+  assert.throws(
+    () => service.parseResponse(conflictingAnswerOriginalTtls, "A", "cloudflare.com"),
+    error => error.message === "DNS_RRSIG_ORIGINAL_TTL_MISMATCH",
+    "Conflicting Original TTL values for one covered RRset must fail closed"
+  );
+
+  const conflictingAuthorityOriginalTtls = {
+    Status: 3,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Authority: [
+      {
+        name: "cloudflare.com.", type: 46, TTL: 120,
+        data: "A 13 2 3600 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
+      },
+      {
+        name: "cloudflare.com.", type: 46, TTL: 120,
+        data: "A 13 2 7200 20300101000000 20260101000000 12346 cloudflare.com. REVG"
+      }
+    ]
+  };
+  assert.throws(
+    () => service.parseResponse(conflictingAuthorityOriginalTtls, "A", "cloudflare.com"),
+    error => error.message === "DNS_AUTHORITY_RRSIG_ORIGINAL_TTL_MISMATCH",
+    "Conflicting Authority Original TTL values for one covered RRset must fail closed"
+  );
+
+  const authorityRrsigMetadata = service.parseResponse({
+    Status: 3,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Authority: [{
+      name: "cloudflare.com.",
+      type: 46,
+      TTL: 120,
+      data: "A 13 2 3600 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
+    }]
+  }, "A", "cloudflare.com");
+  assert.equal(
+    authorityRrsigMetadata.authorityRecords[0].rrsigTypeCovered.originalTTL,
+    3600,
+    "Authority RRSIG metadata must preserve Original TTL too"
+  );
+
+  // The root zone can sign a DS RRset at a TLD delegation even when the
+  // RRSIG is returned in Authority rather than Answer.
+  const rootSignerAuthorityResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "com.", type: 43 }],
+    Authority: [{
+      name: "com.",
+      type: 46,
+      TTL: 3600,
+      data: "DS 13 1 3600 20300101000000 20260101000000 12345 . QUJD"
+    }]
+  }, "DS", "com");
+  assert.equal(rootSignerAuthorityResponse.authorityRecords.length, 1);
+  assert.equal(rootSignerAuthorityResponse.authorityRecords[0].type, "RRSIG");
+  assert.equal(rootSignerAuthorityResponse.authorityRecords[0].rrsigTypeCovered.code, 43);
+  assert.equal(rootSignerAuthorityResponse.authorityRecords[0].rrsigTypeCovered.labels, 1);
+  assert.equal(rootSignerAuthorityResponse.authorityRecords[0].rrsigTypeCovered.originalTTL, 3600);
+
   const parentZoneSignerResponse = service.parseResponse({
     Status: 0,
     Question: [{ name: "www.cloudflare.com.", type: 1 }],
@@ -680,6 +850,32 @@ function response(payload, options = {}) {
     }]
   }, "A", "www.cloudflare.com");
   assert.equal(parentZoneSignerResponse.dnssecRecords.length, 1);
+
+  // RFC 4034: the root zone is a valid signer for a DS RRset at a TLD
+  // delegation. The root presentation name must not be normalized as empty.
+  const rootZoneSignerDsResponse = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "com.", type: 43 }],
+    Answer: [
+      {
+        name: "com.",
+        type: 43,
+        TTL: 3600,
+        data: "12345 13 2 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      {
+        name: "com.",
+        type: 46,
+        TTL: 3600,
+        data: "DS 13 1 3600 20300101000000 20260101000000 12345 . QUJD"
+      }
+    ]
+  }, "DS", "com");
+  assert.equal(rootZoneSignerDsResponse.records.length, 1);
+  assert.equal(rootZoneSignerDsResponse.records[0].type, "DS");
+  assert.equal(rootZoneSignerDsResponse.dnssecRecords.length, 1);
+  assert.equal(rootZoneSignerDsResponse.dnssecRecords[0].rrsigTypeCovered.code, 43);
+  assert.equal(rootZoneSignerDsResponse.dnssecRecords[0].rrsigTypeCovered.originalTTL, 3600);
 
   const mnemonicAlgorithmRrsig = service.parseResponse({
     Status: 0,
@@ -696,6 +892,7 @@ function response(payload, options = {}) {
   for (const malformedRrsig of [
     "A 256 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD",
     "A 13 3 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD",
+    "A 13 2 2147483648 20300101000000 20260101000000 12345 cloudflare.com. QUJD",
     "A 13 2 4294967296 20300101000000 20260101000000 12345 cloudflare.com. QUJD",
     "A 13 2 300 20260230000000 20260101000000 12345 cloudflare.com. QUJD",
     "A 13 2 300 20300101000000 20260101000000 65536 cloudflare.com. QUJD",
@@ -738,27 +935,33 @@ function response(payload, options = {}) {
       "IANA-registered Type Covered mnemonic must be accepted: " + mnemonic
     );
 
-    assert.throws(
-      () => service.parseResponse({
-        Status: 0,
-        Question: [{ name: "cloudflare.com.", type: 1 }],
-        Answer: [
-          {
-            name: "cloudflare.com.",
-            type: 46,
-            TTL: 300,
-            data: mnemonic + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
-          },
-          {
-            name: "cloudflare.com.",
-            type: 46,
-            TTL: 120,
-            data: "TYPE" + code + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. REVG"
-          }
-        ]
-      }, "A", "cloudflare.com"),
-      error => error.message === "DNS_RRSIG_TTL_MISMATCH",
+    const parsedTypeAlias = service.parseResponse({
+      Status: 0,
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [
+        {
+          name: "cloudflare.com.",
+          type: 46,
+          TTL: 300,
+          data: mnemonic + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. QUJD"
+        },
+        {
+          name: "cloudflare.com.",
+          type: 46,
+          TTL: 120,
+          data: "TYPE" + code + " 13 2 300 20300101000000 20260101000000 12345 cloudflare.com. REVG"
+        }
+      ]
+    }, "A", "cloudflare.com");
+    assert.deepEqual(
+      Array.from(parsedTypeAlias.dnssecRecords, record => record.rrsigTypeCovered.code),
+      [code, code],
       "Registered mnemonics and their TYPE<number> forms must map to the same code: " + mnemonic
+    );
+    assert.deepEqual(
+      Array.from(parsedTypeAlias.dnssecRecords, record => record.ttl),
+      [300, 120],
+      "Resolver-observed TTLs must remain independent for equivalent Type Covered aliases."
     );
   }
 
@@ -864,18 +1067,17 @@ function response(payload, options = {}) {
     "RRSIGs covering different RRset types at one owner may have different TTLs."
   );
 
-  assert.throws(
-    () => service.parseResponse({
-      Status: 0,
-      Question: [{ name: "cloudflare.com.", type: 1 }],
-      Answer: [
-        { name: "cloudflare.com.", type: 46, TTL: 120, data: "a 13 2 300 1795991714 1795811714 34505 cloudflare.com. QUJD" },
-        { name: "cloudflare.com.", type: 1, TTL: 300, data: "192.0.2.25" }
-      ]
-    }, "A", "cloudflare.com"),
-    error => error.message === "DNS_RRSIG_TTL_MISMATCH",
-    "An RRSIG covering A must carry the same received TTL as the A RRset, regardless of answer order."
-  );
+  const differingResolverTtls = service.parseResponse({
+    Status: 0,
+    Question: [{ name: "cloudflare.com.", type: 1 }],
+    Answer: [
+      { name: "cloudflare.com.", type: 46, TTL: 120, data: "a 13 2 300 1795991714 1795811714 34505 cloudflare.com. QUJD" },
+      { name: "cloudflare.com.", type: 1, TTL: 300, data: "192.0.2.25" }
+    ]
+  }, "A", "cloudflare.com");
+  assert.equal(differingResolverTtls.records[0].ttl, 300);
+  assert.equal(differingResolverTtls.dnssecRecords[0].ttl, 120);
+  assert.equal(differingResolverTtls.dnssecRecords[0].rrsigTypeCovered.originalTTL, 300);
 
   assert.throws(
     () => service.parseResponse({
@@ -3544,30 +3746,25 @@ function response(payload, options = {}) {
     "Non-zero Base32hex padding bits must be rejected as a non-canonical encoding."
   );
 
-  assert.throws(
-    () => service.parseResponse({
-      Status: 3,
-      Question: [{ name: "missing.example.net.", type: 1 }],
-      Authority: [
-        { name: "example.net.", type: 6, TTL: 900, data: "ns.example.net. hostmaster.example.net. 1 3600 600 86400 300" },
-        { name: "example.net.", type: 46, TTL: 800, data: "SOA 13 2 900 20300101000000 20260101000000 12345 example.net. QUJD" }
-      ]
-    }, "A", "missing.example.net"),
-    error => error.message === "DNS_AUTHORITY_RRSIG_TTL_MISMATCH",
-    "Authority RRSIG TTL must match the TTL of its covered SOA RRset."
-  );
-  assert.throws(
-    () => service.parseResponse({
-      Status: 3,
-      Question: [{ name: "missing.example.net.", type: 1 }],
-      Authority: [
-        { name: "example.net.", type: 46, TTL: 800, data: "SOA 13 2 900 20300101000000 20260101000000 12345 example.net. QUJD" },
-        { name: "example.net.", type: 6, TTL: 900, data: "ns.example.net. hostmaster.example.net. 1 3600 600 86400 300" }
-      ]
-    }, "A", "missing.example.net"),
-    error => error.message === "DNS_AUTHORITY_RRSIG_TTL_MISMATCH",
-    "Authority RRSIG TTL validation must not depend on Answer/Authority record order."
-  );
+  const authorityRrsigTtlBeforeRrset = service.parseResponse({
+    Status: 3,
+    Question: [{ name: "missing.example.net.", type: 1 }],
+    Authority: [
+      { name: "example.net.", type: 6, TTL: 900, data: "ns.example.net. hostmaster.example.net. 1 3600 600 86400 300" },
+      { name: "example.net.", type: 46, TTL: 800, data: "SOA 13 2 900 20300101000000 20260101000000 12345 example.net. QUJD" }
+    ]
+  }, "A", "missing.example.net");
+  const authorityRrsigTtlBeforeRrsetReversed = service.parseResponse({
+    Status: 3,
+    Question: [{ name: "missing.example.net.", type: 1 }],
+    Authority: [
+      { name: "example.net.", type: 46, TTL: 800, data: "SOA 13 2 900 20300101000000 20260101000000 12345 example.net. QUJD" },
+      { name: "example.net.", type: 6, TTL: 900, data: "ns.example.net. hostmaster.example.net. 1 3600 600 86400 300" }
+    ]
+  }, "A", "missing.example.net");
+  assert.equal(authorityRrsigTtlBeforeRrset.authorityRecords[1].ttl, 800);
+  assert.equal(authorityRrsigTtlBeforeRrsetReversed.authorityRecords[0].ttl, 800);
+  assert.equal(authorityRrsigTtlBeforeRrset.authorityRecords[1].rrsigTypeCovered.originalTTL, 900);
 
   assert.throws(
     () => service.parseResponse({

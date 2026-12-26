@@ -91,22 +91,31 @@ function waitFor(condition, timeout = 5000) {
     );
 
     assert.ok(window.AbudiDomainBootstrap);
-    assert.equal(window.AbudiDomainBootstrap.version, "1.10.5");
+    assert.equal(window.AbudiDomainBootstrap.version, "1.10.7");
     assert.equal(
       window.document.querySelector('script[src^="domain-extractor-bootstrap-v1-9.js"]').getAttribute("src"),
-      "domain-extractor-bootstrap-v1-9.js?v=1-9-47",
+      "domain-extractor-bootstrap-v1-9.js?v=1-9-49",
       "The bootstrap entry point must carry the current cache version."
     );
     assert.equal(
       Array.from(window.document.querySelectorAll("script[src]"))
-        .filter(script => script.src.includes("domain-extractor-") && script.src.includes("?v="))
-        .every(script => new URL(script.src).searchParams.get("v") === "1-9-47"),
+        .filter(script => /(?:^|\/)(?:domain-|dnssec-|public-suffix-list-)[^/?]+\.js(?:\?|$)/.test(script.src))
+        .every(script => new URL(script.src).searchParams.get("v") === "1-9-49"),
       true,
       "Every dynamically loaded module must use the same cache version."
     );
     const loadedModuleScripts = Array.from(
       window.document.querySelectorAll("script[src]")
     ).map(script => script.src);
+    const publicSuffixListModuleIndex = loadedModuleScripts.findIndex(src =>
+      src.includes("public-suffix-list-v1-9.js")
+    );
+    assert.ok(publicSuffixListModuleIndex >= 0, "Public suffix list module must be loaded.");
+    assert.equal(
+      new URL(loadedModuleScripts[publicSuffixListModuleIndex]).searchParams.get("v"),
+      "1-9-49",
+      "The dynamically loaded public suffix list must use the current cache version."
+    );
     const nsecCoverageModuleIndex = loadedModuleScripts.findIndex(src =>
       src.includes("domain-dnssec-nsec-coverage-v1-9.js")
     );
@@ -116,7 +125,13 @@ function waitFor(condition, timeout = 5000) {
     const dnsIntelligenceModuleIndex = loadedModuleScripts.findIndex(src =>
       src.includes("domain-dns-intelligence-v1-9.js")
     );
+    const rrsetCanonicalizationModuleIndex = loadedModuleScripts.findIndex(src =>
+      src.includes("dnssec-rrset-canonicalization-v1-0.js")
+    );
     assert.ok(nsecCoverageModuleIndex >= 0, "NSEC coverage module must be loaded.");
+    assert.ok(rrsetCanonicalizationModuleIndex >= 0, "DNSSEC RRset canonicalization module must be loaded.");
+    assert.ok(dnsIntelligenceModuleIndex < rrsetCanonicalizationModuleIndex);
+    assert.equal(typeof window.AbudiDNSSECRrsetCanonicalization?.canonicalizeARecordSetFromParsedResponse, "function");
     assert.ok(dnsIntelligenceModuleIndex >= 0, "DNS intelligence module must be loaded.");
     assert.ok(
       nsecCoverageModuleIndex < dnsIntelligenceModuleIndex,
@@ -259,7 +274,8 @@ function waitFor(condition, timeout = 5000) {
       ["AbudiDNSSECNsecCoverage", "DNSSEC_NSEC_COVERAGE_NOT_READY"],
       ["AbudiDNSSECNsec3HashRange", "DNSSEC_NSEC3_HASH_RANGE_NOT_READY"],
       ["AbudiDNSSECNsec3ParamConsistency", "DNSSEC_NSEC3_PARAM_CONSISTENCY_NOT_READY"],
-      ["AbudiDNSSECDsDnskeyMatching", "DNSSEC_DS_DNSKEY_MATCHING_NOT_READY"]
+      ["AbudiDNSSECDsDnskeyMatching", "DNSSEC_DS_DNSKEY_MATCHING_NOT_READY"],
+      ["AbudiDNSSECRrsetCanonicalization", "DNSSEC_RRSET_CANONICALIZATION_NOT_READY"]
     ];
 
     for (const [globalName, expectedError] of runtimeDependencyCases) {
@@ -276,6 +292,50 @@ function waitFor(condition, timeout = 5000) {
         globalName + " must pass runtime validation after restoration."
       );
     }
+
+    const parsedRrsetFixture = window.AbudiDNSIntelligence.parseResponse({
+      Status: 0,
+      Question: [{ name: "cloudflare.com.", type: 1 }],
+      Answer: [
+        { name: "cloudflare.com.", type: 1, TTL: 120, data: "192.0.2.44" },
+        { name: "cloudflare.com.", type: 1, TTL: 120, data: "192.0.2.3" },
+        { name: "cloudflare.com.", type: 46, TTL: 120,
+          data: "A 13 2 3600 20300101000000 20260101000000 12345 cloudflare.com. QUJD" },
+        { name: "cloudflare.com.", type: 46, TTL: 90,
+          data: "A 13 2 3600 20300101000000 20260101000000 12346 cloudflare.com. REVG" }
+      ]
+    }, "A", "cloudflare.com");
+    const integratedRrset = window.AbudiDNSSECRrsetCanonicalization
+      .canonicalizeARecordSetFromParsedResponse(parsedRrsetFixture, "cloudflare.com");
+    assert.equal(integratedRrset.resolverTTL, 120);
+    assert.equal(integratedRrset.originalTTL, 3600);
+    assert.equal(integratedRrset.coveringRrsigCount, 2);
+    assert.deepEqual(Array.from(integratedRrset.coveringRrsigTTLs), [120, 90]);
+    assert.equal(integratedRrset.canonicalRecords.length, 2);
+    assert.equal(integratedRrset.cryptographicallyValidated, false);
+
+    // Exercise wildcard expansion through the real DNS parser boundary,
+    // not only with a hand-built canonicalizer input.
+    const parsedWildcardRrsetFixture = window.AbudiDNSIntelligence.parseResponse({
+      Status: 0,
+      Question: [{ name: "host.example.com.", type: 1 }],
+      Answer: [
+        { name: "host.example.com.", type: 1, TTL: 60, data: "192.0.2.10" },
+        { name: "host.example.com.", type: 46, TTL: 60,
+          data: "A 13 2 300 20300101000000 20260101000000 12345 example.com. QUJD" }
+      ]
+    }, "A", "host.example.com");
+    const integratedWildcardRrset = window.AbudiDNSSECRrsetCanonicalization
+      .canonicalizeARecordSetFromParsedResponse(
+        parsedWildcardRrsetFixture,
+        "host.example.com"
+      );
+    assert.equal(integratedWildcardRrset.responseOwnerName, "host.example.com.");
+    assert.equal(integratedWildcardRrset.ownerName, "*.example.com.");
+    assert.equal(integratedWildcardRrset.originalTTL, 300);
+    assert.equal(integratedWildcardRrset.coveringRrsigCount, 1);
+    assert.equal(integratedWildcardRrset.canonicalRecords.length, 1);
+    assert.equal(integratedWildcardRrset.cryptographicallyValidated, false);
 
     const originalNsecCoverage = window.AbudiDNSSECNsecCoverage;
     window.AbudiDNSSECNsecCoverage = Object.freeze({ ...originalNsecCoverage, evaluateNsecNoDataProof: undefined });

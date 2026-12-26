@@ -131,6 +131,15 @@
       ])
     }),
     Object.freeze({
+      errorCode: "DNSSEC_RRSET_CANONICALIZATION_NOT_READY",
+      checks: Object.freeze([
+        () => window.AbudiDNSSECRrsetCanonicalization?.canonicalWireName,
+        () => window.AbudiDNSSECRrsetCanonicalization?.canonicalizeARecordSet,
+        () => window.AbudiDNSSECRrsetCanonicalization?.canonicalizeARecordSetFromParsedResponse,
+        () => window.AbudiDNSSECRrsetCanonicalization?.deriveCanonicalOwnerName
+      ])
+    }),
+    Object.freeze({
       errorCode: "DOMAIN_ACTIONS_NOT_READY",
       checks: Object.freeze([
         () => window.AbudiDomainActions?.bindAllActions
@@ -162,7 +171,7 @@
   }
 
   window.AbudiDomainContracts = Object.freeze({
-    version: "1.10.0",
+    version: "1.10.1",
     validateModules
   });
 })();
