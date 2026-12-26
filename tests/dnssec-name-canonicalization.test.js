@@ -97,6 +97,59 @@ assert.equal(parameterConsistency.status, "consistent");
 assert.equal(parameterConsistency.zoneApex, "xn--bcher-kva.example");
 assert.equal(parameterConsistency.parameterAgreement, "matched");
 
+// The longest valid NSEC3 owner suffix is constrained by its 32-octet
+// SHA-1 hash label plus the separating dot. Exercise that derived zone apex
+// through the actual NSEC3PARAM evaluate path, including absolute root-dot
+// presentation names.
+const maxNsec3Zone = [
+  "a".repeat(63),
+  "b".repeat(63),
+  "c".repeat(63),
+  "d".repeat(28)
+].join(".");
+const maxNsec3Owner = "0".repeat(32) + "." + maxNsec3Zone + ".";
+assert.equal(maxNsec3Zone.length, 220);
+assert.equal(maxNsec3Owner.length, 254);
+const maxNsec3ParameterConsistency = nsec3param.evaluate([
+  {
+    name: maxNsec3Zone + ".",
+    type: "SOA",
+    typeCode: 6,
+    data: "ns.example. hostmaster.example. 1 3600 600 86400 300"
+  },
+  {
+    name: maxNsec3Owner,
+    type: "NSEC3",
+    typeCode: 50,
+    nsec3: {
+      hashAlgorithm: 1,
+      flags: 0,
+      iterations: 0,
+      saltHex: null,
+      nextHashedOwner: "1".repeat(32),
+      types: ["A", "RRSIG"],
+      usable: true,
+      ignored: false
+    }
+  },
+  {
+    name: maxNsec3Zone + ".",
+    type: "NSEC3PARAM",
+    typeCode: 51,
+    nsec3param: {
+      hashAlgorithm: 1,
+      flags: 0,
+      iterations: 0,
+      saltHex: null,
+      usable: true,
+      ignored: false
+    }
+  }
+]);
+assert.equal(maxNsec3ParameterConsistency.status, "consistent");
+assert.equal(maxNsec3ParameterConsistency.zoneApex, maxNsec3Zone);
+assert.equal(maxNsec3ParameterConsistency.parameterAgreement, "matched");
+
 // RFC 1035 §2.3.4: presentation-form names are at most 253 octets;
 // the wire form adds one length octet per label and the terminating root octet.
 const maxWireName = [
